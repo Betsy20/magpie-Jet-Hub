@@ -241,29 +241,19 @@ if (live()) {
     )
     const ws = u6.windows ?? []
     console.log('trae 合并后 windows =', JSON.stringify(ws.map((w) => w.name + ' ' + w.display)))
-    ok(ws.length === 3, `22 个包应产出 1 条最近到期主窗 + 2 条明细窗（空包过滤），实际 ${ws.length} 条`)
+    ok(ws.length === 2, `22 个包应收敛为「最近到期主窗 + 1 条总积分副窗」共 2 条，实际 ${ws.length} 条`)
     ok(String(ws[0]?.name).startsWith('最近到期 · 签到奖励') && ws[0]?.aside !== true, `第一条应为无 aside 的「最近到期 · 签到奖励」，实际 ${JSON.stringify(ws[0])}`)
     ok(ws[0]?.limit === 100 && ws[0]?.amount === 0 && ws[0]?.used === 0, `最近到期批次应为 100/已用 0，实际 ${JSON.stringify(ws[0])}`)
     ok(ws[0]?.runsOutAt === T0 + DAY && ws[0]?.runsOut === 100, `最近到期主窗 runsOutAt/runsOut 应取最近一批（100），实际 ${JSON.stringify(ws[0])}`)
     ok(ws[0]?.credits === true, `还有其他未到期包时应标记 credits=true 防止误判停用，实际 ${JSON.stringify(ws[0]?.credits)}`)
     ok(Number(ws[0]?.span) >= 30 * 86400, `一次性过期批次 span 应 >= 30 天，实际 ${JSON.stringify(ws[0]?.span)}`)
     ok(ws[0]?.resetsAt === undefined, `一次性积分不应设置 resetsAt，实际 ${ws[0]?.resetsAt}`)
-    const bonus = ws.find((w) => String(w.name).startsWith('签到奖励'))
-    ok(bonus !== undefined, '合并后应还有「签到奖励」这一条明细')
-    ok(bonus && String(bonus.name).includes('×20'), `合并条目名字应带 ×20，实际 ${bonus?.name}`)
-    ok(bonus && bonus.limit === 2000 && bonus.amount === 0, `合并后 total=2000 且已用 amount=0，实际 ${bonus?.limit}/${bonus?.amount}`)
-    ok(bonus && String(bonus.name).includes('到期'), `合并条目名字应带到期日（用户要求「能看到过期时间」），实际 ${bonus?.name}`)
-    ok(bonus && bonus.aside === true, `多包账号明细窗应标 aside=true，实际 ${bonus?.aside}`)
-    // 明细窗排序首判据仍是**到期时间**，不是额度。
-    ok(
-      String(ws[1]?.name).startsWith('签到奖励'),
-      `明细窗中到期更早的组应排前面（该组最早 T0+DAY 早于主套餐 T0+30*DAY），实际明细第一条是 ${ws[1]?.name}`,
-    )
+    const totalW = ws[1]
+    ok(totalW !== undefined && totalW.aside === true, `第二条应为 aside=true 的总积分副窗，实际 ${JSON.stringify(totalW)}`)
+    ok(String(totalW?.name).startsWith('总积分 ×21'), `汇总副窗应带 ×21，实际 ${totalW?.name}`)
+    ok(totalW && totalW.limit === 2500 && totalW.amount === 0 && totalW.used === 0, `合并后 total=2500 且已用 amount=0/used=0，实际 ${JSON.stringify(totalW)}`)
+    ok(totalW && String(totalW.name).includes('到期') && String(totalW.name).includes('~'), `汇总副窗名字应带到期区间，实际 ${totalW?.name}`)
     ok(ws.every((w) => w.limit > 0), '合并后不该留下 0/0 的空包')
-
-    // 到期时间取合并组里最早的那个并写入 runsOutAt（不写 resetsAt）
-    ok(bonus && bonus.runsOutAt === T0 + DAY && bonus.runsOut === 100 && bonus.resetsAt === undefined,
-      `合并组 runsOutAt/runsOut 应取最早一批（T0+DAY, 100），实际 ${JSON.stringify(bonus)}`)
 
     // aside 压到最后
     const u7 = toMagpieUsage(
@@ -336,8 +326,12 @@ if (live()) {
     )
     const ws9 = u9.windows ?? []
     ok(
-      String(ws9[0]?.name).startsWith('最近到期 · 主套餐') && String(ws9[1]?.name).startsWith('主套餐'),
-      `到期更早（且额度更大）的主套餐应作为最近到期主窗且排明细第一，实际是 ${JSON.stringify(ws9.map((w) => w.name))}`,
+      ws9.length === 2 &&
+        String(ws9[0]?.name).startsWith('最近到期 · 主套餐') &&
+        ws9[0]?.runsOutAt === T0 + 5 * DAY &&
+        ws9[1]?.aside === true &&
+        String(ws9[1]?.name).startsWith('总积分 ×21'),
+      `到期更早的主套餐应作为最近到期主窗且汇总为 2 条，实际是 ${JSON.stringify(ws9.map((w) => w.name))}`,
     )
 
     const u10 = toMagpieUsage(
@@ -359,8 +353,12 @@ if (live()) {
     )
     const ws10 = u10.windows ?? []
     ok(
-      String(ws10[0]?.name).startsWith('最近到期 · 小包') && String(ws10[1]?.name).startsWith('小包'),
-      `到期判据必须压过额度判据：小包额度小但先过期，应作为最近到期主窗且排明细第一，实际是 ${JSON.stringify(ws10.map((w) => w.name))}`,
+      ws10.length === 2 &&
+        String(ws10[0]?.name).startsWith('最近到期 · 小包') &&
+        ws10[0]?.runsOutAt === T0 + DAY &&
+        ws10[1]?.aside === true &&
+        String(ws10[1]?.name).startsWith('总积分 ×51'),
+      `到期判据必须压过额度判据：小包先过期应作为最近到期主窗且汇总为 2 条，实际是 ${JSON.stringify(ws10.map((w) => w.name))}`,
     )
 
     // 同一到期档（都没有到期时间）仍按 each 降序 —— 保住旧语义。
@@ -1348,20 +1346,27 @@ if (live()) {
   // 8.1 TRAE 3 账号真实形态：有 0/100 历史耗尽包，最快可用包分别在 1h / 58h / 96h 到期
   {
     const mkTrae = (id, packs) => toMagpieUsage({ provider: 'trae', accountId: id, nickname: id, balance: { total: packs.reduce((s, p) => s + p.remaining, 0), packages: packs } }, 'trae')
-    const s1 = toMagpieSeat('trae-1h', 'jet-hub-trae', mkTrae('t1', [
+    const u1 = mkTrae('t1', [
       { name: '签到奖励', unit: 'credits', remaining: 100, total: 100, used: 0, active: true, deductionEndTime: now + 1 * H },
       { name: '每月登录赠送', unit: 'credits', remaining: 500, total: 500, used: 0, active: true, deductionEndTime: now + 72 * H },
       ...Array.from({ length: 10 }, (_, i) => ({ name: '签到奖励', unit: 'credits', remaining: 100, total: 100, used: 0, active: true, deductionEndTime: now + (i + 5) * D })),
-    ]), now)
-    const s2 = toMagpieSeat('trae-58h-used', 'jet-hub-trae', mkTrae('t2', [
+    ])
+    const u2 = mkTrae('t2', [
       { name: '签到奖励', unit: 'credits', remaining: 0, total: 100, used: 100, active: true, deductionEndTime: now + 1 * H },
       { name: '签到奖励', unit: 'credits', remaining: 86.08, total: 100, used: 13.92, active: true, deductionEndTime: now + 58 * H },
       { name: '每月登录赠送', unit: 'credits', remaining: 500, total: 500, used: 0, active: true, deductionEndTime: now + 96 * H },
-    ]), now)
-    const s3 = toMagpieSeat('trae-96h', 'jet-hub-trae', mkTrae('t3', [
+    ])
+    const u3 = mkTrae('t3', [
       { name: '每月登录赠送', unit: 'credits', remaining: 500, total: 500, used: 0, active: true, deductionEndTime: now + 96 * H },
       { name: '签到奖励', unit: 'credits', remaining: 100, total: 100, used: 0, active: true, deductionEndTime: now + 11 * D },
-    ]), now)
+    ])
+    for (const [tag, u] of [['t1', u1], ['t2', u2], ['t3', u3]]) {
+      ok(u.windows.length === 2 && !u.windows[0].aside && u.windows[1].aside === true && String(u.windows[1].name).startsWith('总积分'),
+        `8.1 ${tag} 多包应收敛为 2 窗（1 主窗 + 1 aside 总积分），实际 ${JSON.stringify(u.windows)}`)
+    }
+    const s1 = toMagpieSeat('trae-1h', 'jet-hub-trae', u1, now)
+    const s2 = toMagpieSeat('trae-58h-used', 'jet-hub-trae', u2, now)
+    const s3 = toMagpieSeat('trae-96h', 'jet-hub-trae', u3, now)
     ok(s1.credits && s2.credits && s3.credits, '8.1 TRAE 多包应带 credits=true')
     const paced = rankPace([s3, s2, s1]).map((s) => s.key)
     const smart = rankSmart([s3, s2, s1]).map((s) => s.key)
@@ -1377,7 +1382,7 @@ if (live()) {
     ok(sLow.weekLow === true && seatTier(sLow) === 0, `8.1 TRAE 95% 临期批应 WeekLow=true 且 tier=0，实际 ${JSON.stringify(sLow)}`)
   }
 
-  // 8.2 跨渠道路由组 (TRAE 1h > LobsterAI 12.5h > DuMate 18d > CodeArts 21d > QoderCN 未知)
+  // 8.2 跨渠道路由组 (TRAE 1h > LobsterAI 12.5h > CodeArts 21d > QoderCN 未知)
   {
     const sTrae = toMagpieSeat('trae', 'jet-hub-trae', toMagpieUsage({
       provider: 'trae', accountId: 'a', nickname: 'a',
@@ -1386,21 +1391,31 @@ if (live()) {
         { name: '新用户福利', unit: 'credits', remaining: 4000, total: 4000, used: 0, active: true, deductionEndTime: now + 11 * D },
       ] },
     }, 'trae'), now)
-    const sLob = toMagpieSeat('lobsterai', 'jet-hub-lobsterai', toMagpieUsage({
+    const uLob = toMagpieUsage({
       provider: 'lobsterai', accountId: 'b', nickname: 'b',
       balance: { total: 3300, packages: [
         { name: '每日登录奖励', unit: 'credit', remaining: 100, total: 100, used: 0, active: true, deductionEndTime: now + 12.5 * H },
         ...Array.from({ length: 29 }, (_, i) => ({ name: '每日登录奖励', unit: 'credit', remaining: 100, total: 100, used: 0, active: true, deductionEndTime: now + (i + 2) * D })),
         { name: '邀请奖励', unit: 'credit', remaining: 300, total: 300, used: 0, active: true, deductionEndTime: now + 10 * D },
       ] },
-    }, 'lobsterai'), now)
-    const sCa = toMagpieSeat('codearts', 'jet-hub-codearts', toMagpieUsage({
+    }, 'lobsterai')
+    ok(uLob.windows.length === 2 && !uLob.windows[0].aside && uLob.windows[1].aside === true && String(uLob.windows[1].name).startsWith('总积分 ×31'),
+      `8.2 LobsterAI 应收敛为 2 窗，实际 ${JSON.stringify(uLob.windows)}`)
+    const sLob = toMagpieSeat('lobsterai', 'jet-hub-lobsterai', uLob, now)
+    const uCa2 = toMagpieUsage({
       provider: 'codearts', accountId: 'c', nickname: 'c',
       balance: { total: 17150, expiringTotal: 150, packages: [
         { name: '基础积分包', unit: 'credit', remaining: 2000, total: 2000, used: 0, active: true, deductionEndTime: now + 21 * D },
         { name: '赠送积分包', unit: 'credit', remaining: 15150, total: 15150, used: 0, active: true, expiringRemaining: 150 },
       ] },
-    }, 'codearts'), now)
+    }, 'codearts')
+    ok(
+      uCa2.windows.length === 2 &&
+        String(uCa2.windows[1].name).includes('含 150 即将到期') &&
+        !String(uCa2.windows[1].name).includes('基础积分包'),
+      `8.2 CodeArts 应收敛为 2 窗并保留临期提示，实际 ${JSON.stringify(uCa2.windows)}`,
+    )
+    const sCa = toMagpieSeat('codearts', 'jet-hub-codearts', uCa2, now)
     const sQod = toMagpieSeat('qodercn', 'jet-hub-qodercn', toMagpieUsage({
       provider: 'qodercn', accountId: 'd', nickname: 'd',
       balance: { total: 2100, packages: [

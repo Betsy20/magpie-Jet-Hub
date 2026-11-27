@@ -2720,6 +2720,7 @@ function toMagpieUsage(reading, provider) {
       realExpiries: p.realExpiries,
       count: p.count,
       anyExpiryUnknown: p.anyExpiryUnknown,
+      expiringRemaining: p.expiringRemaining,
       dailyResetMs,
     }
   })
@@ -2826,9 +2827,60 @@ function toMagpieUsage(reading, provider) {
           }
           primaryWindows.push(single.w)
         } else {
-          for (const e of positiveEntries) {
-            e.w.aside = true
-            detailWindows.push(e.w)
+          if (positiveEntries.length === 1) {
+            const only = positiveEntries[0]
+            only.w.aside = true
+            delete only.w.credits
+            detailWindows.push(only.w)
+          } else {
+            const byUnit = new Map()
+            for (const e of positiveEntries) {
+              let grp = byUnit.get(e.uk)
+              if (grp === undefined) {
+                grp = []
+                byUnit.set(e.uk, grp)
+              }
+              grp.push(e)
+            }
+            for (const [uk, grp] of byUnit) {
+              const sumCount = grp.reduce((s, e) => s + (Number(e.count) || 1), 0)
+              const sumRem = round2(grp.reduce((s, e) => s + e.remaining, 0))
+              const sumLim = round2(grp.reduce((s, e) => s + (e.isWallet ? e.remaining : (e.effectiveLimit > 0 ? e.effectiveLimit : e.remaining)), 0))
+              const sumUsed = Math.max(0, round2(sumLim - sumRem))
+              const sumPct = sumLim > 0 ? Math.min(100, Math.max(0, round2((sumUsed / sumLim) * 100))) : 0
+              const summaryUnit = grp[0].unit
+              const activeItems = grp.flatMap((e) => (e.rawItems || []).filter((item) => item && item.active !== false && !item.exclusive))
+              let untils = activeItems.filter((item) => item.remaining > 0 && Number.isFinite(item.until) && item.until > 0).map((item) => item.until)
+              if (untils.length === 0) {
+                untils = activeItems.filter((item) => Number.isFinite(item.until) && item.until > 0).map((item) => item.until)
+              }
+              untils.sort((a, b2) => a - b2)
+              let summaryTitle = uk === 'token' ? '总额度' : '总积分'
+              if (sumCount > 1) summaryTitle = `${summaryTitle} ×${sumCount}`
+              if (untils.length > 0) {
+                const firstMs = untils[0]
+                const lastMs = untils[untils.length - 1]
+                const crossYear = new Date(firstMs).getFullYear() !== new Date(lastMs).getFullYear()
+                const first = dateLabel(firstMs, now, crossYear)
+                const last = dateLabel(lastMs, now, crossYear)
+                if (first !== '') {
+                  summaryTitle += last === '' || last === first ? ` · ${first} 到期` : ` · ${first}~${last} 到期`
+                }
+              }
+              const sumExpRem = round2(grp.reduce((s, e) => s + (Number(e.expiringRemaining) || 0), 0))
+              if (sumExpRem > 0) {
+                summaryTitle += `（含 ${fmtNum(sumExpRem)} 即将到期）`
+              }
+              detailWindows.push({
+                name: summaryTitle,
+                unit: summaryUnit,
+                used: sumPct,
+                display: `${fmtScaled(sumRem, summaryUnit)} / ${fmtScaled(sumLim, summaryUnit)} ${summaryUnit}`.trim(),
+                amount: sumUsed,
+                limit: sumLim,
+                aside: true,
+              })
+            }
           }
           const totalPosRem = round2(positiveEntries.reduce((s, e) => s + e.remaining, 0))
           const hasReserve = round2(totalPosRem - batch.remaining) > 0
