@@ -1402,6 +1402,13 @@ if (live()) {
     ok(uLob.windows.length === 2 && !uLob.windows[0].aside && uLob.windows[1].aside === true && String(uLob.windows[1].name).startsWith('总积分 ×31'),
       `8.2 LobsterAI 应收敛为 2 窗，实际 ${JSON.stringify(uLob.windows)}`)
     const sLob = toMagpieSeat('lobsterai', 'jet-hub-lobsterai', uLob, now)
+    const sCa21d = toMagpieSeat('codearts', 'jet-hub-codearts', toMagpieUsage({
+      provider: 'codearts', accountId: 'c-21d', nickname: 'c-21d',
+      balance: { total: 17000, packages: [
+        { name: '基础积分包', unit: 'credit', remaining: 2000, total: 2000, used: 0, active: true, deductionEndTime: now + 21 * D },
+        { name: '赠送积分包', unit: 'credit', remaining: 15000, total: 15000, used: 0, active: true },
+      ] },
+    }, 'codearts'), now)
     const uCa2 = toMagpieUsage({
       provider: 'codearts', accountId: 'c', nickname: 'c',
       balance: { total: 17150, expiringTotal: 150, packages: [
@@ -1410,12 +1417,20 @@ if (live()) {
       ] },
     }, 'codearts')
     ok(
-      uCa2.windows.length === 2 &&
-        String(uCa2.windows[1].name).includes('含 150 即将到期') &&
-        !String(uCa2.windows[1].name).includes('基础积分包'),
-      `8.2 CodeArts 应收敛为 2 窗并保留临期提示，实际 ${JSON.stringify(uCa2.windows)}`,
+      uCa2.windows.length === 3 &&
+        uCa2.windows[0]?.name === '每日积分' &&
+        uCa2.windows[0]?.display === '150 / 150 credit' &&
+        uCa2.windows[0]?.credits === true &&
+        uCa2.windows[0]?.span === 86400 &&
+        uCa2.windows[1]?.aside === true &&
+        String(uCa2.windows[1]?.name).startsWith('基础积分包') &&
+        uCa2.windows[2]?.aside === true &&
+        uCa2.windows[2]?.name === '赠送积分包' &&
+        uCa2.windows[2]?.balance === 15000 &&
+        !uCa2.windows.some((w) => String(w.name).includes('即将到期')),
+      `8.2 CodeArts 应把 150 临期额度拆为每日积分主窗、基础+赠送压 aside，实际 ${JSON.stringify(uCa2.windows)}`,
     )
-    const sCa = toMagpieSeat('codearts', 'jet-hub-codearts', uCa2, now)
+    const sCaDaily = toMagpieSeat('codearts-daily', 'jet-hub-codearts', uCa2, now)
     const sQod = toMagpieSeat('qodercn', 'jet-hub-qodercn', toMagpieUsage({
       provider: 'qodercn', accountId: 'd', nickname: 'd',
       balance: { total: 2100, packages: [
@@ -1423,10 +1438,12 @@ if (live()) {
       ] },
     }, 'qodercn'), now)
     ok(sLob.pace > 7.5 && sQod.pace < 0.15, `8.2 LobsterAI 12.5h pace(${sLob.pace.toFixed(2)}) 应远大于 QoderCN(${sQod.pace.toFixed(3)})`)
-    const gSmart = rankSmart([sQod, sCa, sLob, sTrae]).map((s) => s.key)
-    const gPace = rankPace([sQod, sCa, sLob, sTrae]).map((s) => s.key)
+    const gSmart = rankSmart([sQod, sCa21d, sLob, sTrae]).map((s) => s.key)
+    const gPace = rankPace([sQod, sCa21d, sLob, sTrae]).map((s) => s.key)
     ok(gSmart.join(',') === 'trae,lobsterai,codearts,qodercn', `8.2 组内 Smart 顺序错误：${gSmart}`)
     ok(gPace.join(',') === 'trae,lobsterai,codearts,qodercn', `8.2 组内 Pace 顺序错误：${gPace}`)
+    ok(rankSmart([sCa21d, sCaDaily])[0].key === 'codearts-daily', '8.2 带每日 150 临期的 CodeArts 在 Smart 下应优先于仅 21 天包')
+    ok(rankPace([sCa21d, sCaDaily])[0].key === 'codearts-daily', '8.2 带每日 150 临期的 CodeArts 在 Pace 下应优先于仅 21 天包')
   }
 
   // 8.3 Marvis 每日 10M token + 受限态
@@ -1648,6 +1665,117 @@ if (live()) {
     ok(sQUnused.left === undefined && sQUsed.left === undefined && sQUnused.used === 0 && sQUsed.used === 36,
       `8.12 QoderCN 两账号都必须按配额口径比较，实际 ${JSON.stringify({ sQUnused, sQUsed })}`)
     ok(rankPace([sQUsed, sQUnused])[0].key === 'q-0', '8.12 QoderCN 未用账号 Pace 应优于已用 36% 账号')
+  }
+
+  // 8.13 CodeArts 赠送积分包拆分 1 天临期/每日积分：部分消耗保持当天基线、用尽回退基础包、仅每日不留空赠送包
+  {
+    const baseEnd = now + 24 * D
+    // ① 实机形态（基础 500 + 赠送 16100 含 100 临期）→ 每日 100/100 主窗 + 基础/赠送 aside，until 仍取真实套餐到期
+    const u1 = toMagpieUsage({
+      provider: 'codearts', accountId: 'ca-split-1', nickname: 'ca-split-1',
+      balance: { total: 16600, expiringTotal: 100, packages: [
+        { name: '基础积分包', unit: 'credit', remaining: 500, total: 500, used: 0, active: true, deductionEndTime: baseEnd },
+        { name: '赠送积分包', unit: 'credit', remaining: 16100, total: 16100, used: 0, active: true, expiringRemaining: 100 },
+      ] },
+    }, 'codearts')
+    ok(
+      u1.windows.length === 3 &&
+        u1.windows[0]?.name === '每日积分' &&
+        u1.windows[0]?.limit === 100 &&
+        u1.windows[0]?.amount === 0 &&
+        u1.windows[0]?.resetsAt > now &&
+        u1.windows[0]?.resetsAt <= now + D &&
+        u1.windows[0]?.credits === true &&
+        u1.windows[1]?.aside === true &&
+        String(u1.windows[1]?.name).startsWith('基础积分包') &&
+        u1.windows[2]?.aside === true &&
+        u1.windows[2]?.balance === 16000 &&
+        u1.balance === '16600 credit' &&
+        u1.until === baseEnd,
+      `8.13① 实机形态拆分不符：${JSON.stringify(u1)}`,
+    )
+
+    // ② 当天消耗 40 每日积分（剩余 16060 含 60 临期）→ 每日积分守住首见 100 基线（60/100, used=40%），长期部分保持 16000 不重复扣减
+    const u2 = toMagpieUsage({
+      provider: 'codearts', accountId: 'ca-split-1', nickname: 'ca-split-1',
+      balance: { total: 16560, expiringTotal: 60, packages: [
+        { name: '基础积分包', unit: 'credit', remaining: 500, total: 500, used: 0, active: true, deductionEndTime: baseEnd },
+        { name: '赠送积分包', unit: 'credit', remaining: 16060, total: 16100, used: 40, active: true, expiringRemaining: 60 },
+      ] },
+    }, 'codearts')
+    ok(
+      u2.windows[0]?.name === '每日积分' &&
+        u2.windows[0]?.display === '60 / 100 credit' &&
+        u2.windows[0]?.amount === 40 &&
+        u2.windows[0]?.used === 40 &&
+        u2.windows[2]?.name === '赠送积分包' &&
+        u2.windows[2]?.balance === 16000,
+      `8.13② 当天消耗后应保持 100 基线且长期部分不重复计入本日已用：${JSON.stringify(u2.windows)}`,
+    )
+
+    // ②b 既有历史已用 1000 + 当日消耗 40（总计 17100, 已用 1040, 剩余 16060, 含 60 临期）→ 每日 60/100，赠送 16000/17000
+    toMagpieUsage({
+      provider: 'codearts', accountId: 'ca-hist-1', nickname: 'ca-hist-1',
+      balance: { total: 16100, expiringTotal: 100, packages: [
+        { name: '赠送积分包', unit: 'credit', remaining: 16100, total: 17100, used: 1000, active: true, expiringRemaining: 100 },
+      ] },
+    }, 'codearts')
+    const uHist = toMagpieUsage({
+      provider: 'codearts', accountId: 'ca-hist-1', nickname: 'ca-hist-1',
+      balance: { total: 16060, expiringTotal: 60, packages: [
+        { name: '赠送积分包', unit: 'credit', remaining: 16060, total: 17100, used: 1040, active: true, expiringRemaining: 60 },
+      ] },
+    }, 'codearts')
+    ok(
+      uHist.windows[0]?.display === '60 / 100 credit' &&
+        uHist.windows[1]?.aside === true &&
+        uHist.windows[1]?.display === '16000 / 17000 credit',
+      `8.13②b 历史已用应精确留在赠送积分包分母上：${JSON.stringify(uHist.windows)}`,
+    )
+
+    // ③ 每日额度已耗尽（expiringRemaining 为 0 / 缺失）→ 回到 2 窗：最近到期基础包 + 总积分 ×2
+    const u3 = toMagpieUsage({
+      provider: 'codearts', accountId: 'ca-split-1', nickname: 'ca-split-1',
+      balance: { total: 16500, packages: [
+        { name: '基础积分包', unit: 'credit', remaining: 500, total: 500, used: 0, active: true, deductionEndTime: baseEnd },
+        { name: '赠送积分包', unit: 'credit', remaining: 16000, total: 16100, used: 100, active: true },
+      ] },
+    }, 'codearts')
+    ok(
+      u3.windows.length === 2 &&
+        String(u3.windows[0]?.name).startsWith('最近到期 · 基础积分包') &&
+        u3.windows[0]?.credits === true &&
+        u3.windows[1]?.aside === true &&
+        String(u3.windows[1]?.name).startsWith('总积分 ×2'),
+      `8.13③ 每日用尽后应回退基础积分包主窗：${JSON.stringify(u3.windows)}`,
+    )
+
+    // ④ 赠送积分包里仅有今日 100（没有长期赠送余量）→ 拆出每日 100，不留 0/0 赠送包
+    const u4 = toMagpieUsage({
+      provider: 'codearts', accountId: 'ca-daily-only', nickname: 'ca-daily-only',
+      balance: { total: 100, expiringTotal: 100, packages: [
+        { name: '赠送积分包', unit: 'credit', remaining: 100, total: 100, used: 0, active: true, expiringRemaining: 100 },
+      ] },
+    }, 'codearts')
+    ok(
+      u4.windows.length === 1 &&
+        u4.windows[0]?.name === '每日积分' &&
+        u4.windows[0]?.display === '100 / 100 credit' &&
+        u4.windows[0]?.credits === undefined,
+      `8.13④ 仅每日积分时不该留空赠送包也不该设 credits=true：${JSON.stringify(u4.windows)}`,
+    )
+
+    // ⑤ 非 codearts 渠道带 expiringRemaining（回归护栏）不得误拆
+    const uOther = toMagpieUsage({
+      provider: 'x', accountId: 'other-1', nickname: 'other-1',
+      balance: { total: 500, expiringTotal: 50, packages: [
+        { name: '赠送积分包', unit: 'credit', remaining: 500, total: 500, used: 0, active: true, expiringRemaining: 50 },
+      ] },
+    }, 'x')
+    ok(
+      uOther.windows.length === 1 && String(uOther.windows[0]?.name).includes('含 50 即将到期'),
+      `8.13⑤ 非 codearts 不得走 CodeArts 拆分分支：${JSON.stringify(uOther.windows)}`,
+    )
   }
 }
 

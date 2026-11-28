@@ -2427,6 +2427,63 @@ async function withRollingIncomeWindow(base, provider, container, accountId, log
 }
 
 /**
+ * CodeArts 上游把「仅 1 天/当日有效」的每日签到临期额度并入 `赠送积分包` 的
+ * `expiringRemaining`，未单列资源包。这里在尚未存在每日桶且 `赠送积分包`
+ * 含正数 `expiringRemaining` 时，将这笔临期额度拆成独立的 `每日积分` 包
+ * （走 `dailyTotalOf` 首见基线 + 次日零点重置），并从 `赠送积分包` 中扣减对应额度
+ * 且剥离 `expiringRemaining`，避免主路由被长期基础积分包延后且避免副窗重复提示。
+ */
+function splitCodeArtsExpiringPackages(rawPackages, acctId, isDailyName) {
+  if (!Array.isArray(rawPackages) || rawPackages.length === 0) return rawPackages
+  if (rawPackages.some((p) => isDailyName(p?.name))) return rawPackages
+  let changed = false
+  const out = []
+  for (const p of rawPackages) {
+    const name = String(p?.name ?? '').trim()
+    const rem = Number(p?.remaining) || 0
+    const expRem = Number(p?.expiringRemaining) || 0
+    if (name !== '赠送积分包' || p?.active === false || !(rem > 0) || !(expRem > 0)) {
+      out.push(p)
+      continue
+    }
+    const splitRem = round2(Math.min(expRem, rem))
+    if (!(splitRem > 0)) {
+      out.push(p)
+      continue
+    }
+    changed = true
+    const dailyBase = dailyTotalOf(`codearts\u0000${acctId}\u0000每日积分`, splitRem)
+    out.push({
+      name: '每日积分',
+      unit: p?.unit ?? 'credit',
+      remaining: splitRem,
+      total: splitRem,
+      used: 0,
+      totalKnown: false,
+      active: true,
+      cycleStartTime: '',
+      cycleEndTime: '',
+      expiredTime: '',
+    })
+    const restRem = round2(Math.max(0, rem - splitRem))
+    if (restRem > 0) {
+      const tot = Number(p?.total) || 0
+      const u = Number(p?.used) || 0
+      const restTot = tot > 0 ? round2(Math.max(restRem, tot - dailyBase)) : 0
+      const restUsed = restTot > 0 ? round2(Math.max(0, restTot - restRem)) : u
+      const { expiringRemaining: _drop, ...restBase } = p
+      out.push({
+        ...restBase,
+        remaining: restRem,
+        total: restTot,
+        used: restUsed,
+      })
+    }
+  }
+  return changed ? out : rawPackages
+}
+
+/**
  * 把本体的余额读数翻译成 magpie 的 `auth.usage` 返回形状。
  */
 function toMagpieUsage(reading, provider) {
@@ -2441,8 +2498,10 @@ function toMagpieUsage(reading, provider) {
   }
 
   const now = Date.now()
-  const rawPackages = Array.isArray(b.packages) ? b.packages : []
+  const rawList = Array.isArray(b.packages) ? b.packages : []
   const isDailyName = (n) => isDailyPool(n) || String(n ?? '').trim() === '每日签到有礼'
+  const acctId = String(reading?.accountId ?? reading?.id ?? '')
+  const rawPackages = provider === 'codearts' ? splitCodeArtsExpiringPackages(rawList, acctId, isDailyName) : rawList
   const isDailyProvider = DAILY_RESET_PROVIDERS.has(provider)
 
   // 过滤 0/0 空套餐，同时保留负数（MonkeyCode 透支扣费）。
@@ -2528,7 +2587,6 @@ function toMagpieUsage(reading, provider) {
     return b2.remaining - a.remaining
   })
 
-  const acctId = String(reading?.accountId ?? reading?.id ?? '')
   const entries = packages.map((p) => {
     const total = Number(p.total) || 0
     const remaining = Number(p.remaining) || 0
