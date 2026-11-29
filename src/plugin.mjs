@@ -751,7 +751,7 @@ const balanceCache = new Map()
  * 存储位置：与模型缓存同目录的 `jet-hub-daily-baseline.json`（容器层，
  * 丢了最多让当天第一次读数退化成钱包语义，不影响正确性）。
  */
-const DAILY_POOL_NAMES = ['每日积分', '每日赠送', '每日额度', '每日签到奖励']
+const DAILY_POOL_NAMES = ['每日积分', '每日赠送', '每日额度', '每日签到奖励', '每日签到有礼']
 /**
  * 哪些渠道的哪些**钱包型**池子可以用「历史最高余额」当下限分母。
  *
@@ -1809,6 +1809,147 @@ function groupName(name) {
   return cut === '' ? raw : cut
 }
 
+function round2(n) {
+  const v = Number(n)
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0
+}
+
+function unitKey(unit) {
+  const u = String(unit ?? '').trim().toLowerCase()
+  if (u === 'credits') return 'credit'
+  if (u === 'tokens') return 'token'
+  if (u === 'points') return 'point'
+  return u
+}
+
+const UTC8_OFFSET_MS = 8 * 3600_000
+const SPAN_DAILY_SEC = 86_400
+const SPAN_MONTH_SEC = 30 * 86_400
+const DAILY_RESET_PROVIDERS = new Set(['marvis'])
+const EXCLUSIVE_POOL_MARK = '独立池'
+
+function isExclusivePool(name) {
+  return String(name ?? '').includes(EXCLUSIVE_POOL_MARK)
+}
+
+/** 下一个北京时间（UTC+8）零点时刻（毫秒时间戳）。 */
+function nextMidnightUtc8(now = Date.now()) {
+  const shifted = now + UTC8_OFFSET_MS
+  return Math.floor(shifted / 86_400_000 + 1) * 86_400_000 - UTC8_OFFSET_MS
+}
+
+/**
+ * 解析包的文本时间戳：带显式时区按 ISO 解析；无时区日期时间串按 UTC+8 解释。
+ */
+function parsePackageTimeMs(raw) {
+  if (typeof raw !== 'string') return undefined
+  const s = raw.trim()
+  if (s === '') return undefined
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const ms = Date.parse(s)
+    return Number.isFinite(ms) && ms > 0 ? ms : undefined
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$/.exec(s)
+  if (m !== null) {
+    const [, y, mo, d, h, mi, sec] = m
+    const utcMs = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec))
+    const back = new Date(utcMs)
+    if (
+      back.getUTCFullYear() === Number(y) &&
+      back.getUTCMonth() === Number(mo) - 1 &&
+      back.getUTCDate() === Number(d) &&
+      back.getUTCHours() === Number(h) &&
+      back.getUTCMinutes() === Number(mi) &&
+      back.getUTCSeconds() === Number(sec)
+    ) {
+      return utcMs - UTC8_OFFSET_MS
+    }
+    return undefined
+  }
+  const ms = Date.parse(s)
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined
+}
+
+/**
+ * 解析一个原始包的「实际最近失效/重置时刻」，区分月周期重置（如 Free Plan）与一次性过期。
+ */
+function effectiveExpiryOf(p, now) {
+  const dedRaw = Number(p?.deductionEndTime)
+  const dedMs = Number.isFinite(dedRaw) && dedRaw > 0 ? dedRaw : undefined
+  const cycEndMs = parsePackageTimeMs(p?.cycleEndTime)
+  const expMs = parsePackageTimeMs(p?.expiredTime)
+  // WorkBuddy/CodeBuddy 体验版套餐 cycleEndTime 为本月底，而 deductionEndTime 在 2034 年：按本月周期重置算。
+  if (dedMs !== undefined && cycEndMs !== undefined && cycEndMs > now && cycEndMs + 86_400_000 < dedMs) {
+    return { until: cycEndMs, isCycleReset: true, realExpiry: dedMs }
+  }
+  if (dedMs !== undefined) {
+    return { until: dedMs, isCycleReset: false, realExpiry: dedMs }
+  }
+  if (cycEndMs !== undefined) {
+    return { until: cycEndMs, isCycleReset: true, realExpiry: undefined }
+  }
+  if (expMs !== undefined) {
+    return { until: expMs, isCycleReset: false, realExpiry: expMs }
+  }
+  return { until: undefined, isCycleReset: false, realExpiry: undefined }
+}
+
+/**
+ * 一次性过期包传给 magpie 的 span（秒）：
+ * 保证 span >= 24h（不被 CapUsed 当作限流窗提前压后）且 now + span > targetMs（保证 Pace/expiring 恒触发）。
+ */
+function expiringSpanSec(targetMs, now) {
+  const diffSec = Math.ceil((targetMs - now) / 1000)
+  return Math.max(SPAN_MONTH_SEC, diffSec + SPAN_DAILY_SEC)
+}
+
+/**
+ * 从原始积分包里找出「最快过期的有效有余量批次（1 小时同批窗口）」：
+ * 用于主路由窗（不被大总额或已用光的旧包稀释 Pace/Lapsing）。
+ */
+function soonestExpiringBatch(rawItems, now) {
+  const eligible = (Array.isArray(rawItems) ? rawItems : []).filter(
+    (item) =>
+      item &&
+      item.active !== false &&
+      item.exclusive !== true &&
+      Number.isFinite(item.until) &&
+      item.until > now &&
+      Number(item.remaining) > 0,
+  )
+  if (eligible.length === 0) return undefined
+  let minUntil = eligible[0].until
+  for (const item of eligible) {
+    if (item.until < minUntil) minUntil = item.until
+  }
+  const cutoff = minUntil + 3600_000
+  const batchItems = eligible.filter((item) => item.until <= cutoff)
+  let sumRem = 0
+  let sumLim = 0
+  for (const item of batchItems) {
+    const r = Number(item.remaining) || 0
+    const t = Number(item.total) || 0
+    sumRem += r
+    sumLim += t >= r && t > 0 ? t : r
+  }
+  const remaining = round2(sumRem)
+  const limit = round2(sumLim)
+  if (!(remaining > 0) || !(limit > 0)) return undefined
+  const usedAmt = Math.max(0, round2(limit - remaining))
+  const isCycleReset = batchItems.every((item) => item.isCycleReset === true)
+  const first = batchItems[0]
+  return {
+    until: minUntil,
+    remaining,
+    limit,
+    usedAmt,
+    isCycleReset,
+    count: batchItems.length,
+    name: first.groupName,
+    unit: first.unit,
+  }
+}
+
 /**
  * 同名同单位的积分包合并成一条。
  *
@@ -1817,16 +1958,11 @@ function groupName(name) {
  * magpie 就把卡片撑成一长列 —— 用户看到的是「积分包占比太大」，整块用量页被
  * 一堆 100/100 淹没，真正的「每月登录赠送 500」反而找不到。
  *
- * 合并语义：`total` / `remaining` 求和，`resetsAt` 取**最早**到期的那一份
- * （最近要过期的先提醒），只有整组都 `active === false` 才标 `aside`。
- * 合并后 `count > 1` 的条在名字后面加 `×N`，让人知道它代表几个包。
- *
- * ⚠️ 「最早到期」会抹掉组内其余包的日期（实测 trae 的 31 条签到奖励到期日
- * 分散在 10-31 到 11-30 整整一个月），所以这里把**每一份的到期时间都留下**
- * （`untils`），交给 `toMagpieUsage` 在排序和文案里用 —— 用户 m07331 要的是
- * 「看到每个积分包的过期时间，并按到期顺序展示」。
+ * 合并语义：`total` / `remaining` 求和，`until` 取**最早**到期的那一份，
+ * 只有整组都 `active === false` 才标 `allInactive`。同时保留组内全部有效包明细 `rawItems`，
+ * 以便路由层精准提取「最快过期、尚有余量」的批次。
  */
-function mergePackages(list) {
+function mergePackages(list, now = Date.now()) {
   const byKey = new Map()
   for (const p of list) {
     // 分组与显示都用剥掉日期的名字（见 groupName 的注释），否则一笔一个组。
@@ -1835,12 +1971,17 @@ function mergePackages(list) {
     const total = Number(p?.total) || 0
     const remaining = Number(p?.remaining) || 0
     const used = Number(p?.used) || (total > 0 ? Math.max(0, total - remaining) : 0)
-    const until = Number(p?.deductionEndTime)
+    const eff = effectiveExpiryOf(p, now)
+    const until = eff.until
     const hasUntil = Number.isFinite(until) && until > 0
-    // 这一份包**有没有周期/到期**信息（三者任一非空即算有）。
+    const exclusive = isExclusivePool(p?.name)
+    const expiryUnknown = p?.expiryUnknown === true
+    const expiringRemaining = Number(p?.expiringRemaining) > 0 ? Number(p.expiringRemaining) : 0
+    // 这一份包**有没有周期/到期**信息（五者任一非空即算有）。
     // 它是「这是配额还是钱包」的关键判据之一，见下面 wallet 的注释。
     const hasCycle =
       hasUntil ||
+      expiryUnknown ||
       String(p?.cycleStartTime ?? '').trim() !== '' ||
       String(p?.cycleEndTime ?? '').trim() !== '' ||
       String(p?.expiredTime ?? '').trim() !== ''
@@ -1849,44 +1990,92 @@ function mergePackages(list) {
     // `remaining`，面板**不得**把两者并列显示，否则每次消耗后都是 `100/100 →
     // 98/98` 这种「分母跟着余额跑」的假读数（用户 2026-11-05 报障）。
     const totalKnownFalse = p?.totalKnown === false
+    const active = p?.active !== false
+    const rawItem = {
+      groupName: name,
+      unit,
+      remaining,
+      total,
+      used,
+      until: hasUntil ? until : undefined,
+      realExpiry: eff.realExpiry,
+      isCycleReset: eff.isCycleReset,
+      active,
+      exclusive,
+      expiryUnknown,
+      expiringRemaining,
+    }
     const key = `${name}\u0000${unit}`
     const cur = byKey.get(key)
     if (cur === undefined) {
       byKey.set(key, {
         name,
         unit,
-        total,
-        remaining,
-        used,
-        count: 1,
-        // 组内**单个包**的最大额度 —— 排序用它而不是平均值，见 toMagpieUsage 的注释
-        each: total,
-        allInactive: p?.active === false,
-        until: hasUntil ? until : undefined,
-        // 组内每个包的到期时间（去重升序）。合并后仍要能逐个报出来。
-        untils: hasUntil ? [until] : [],
-        // 组内**任一份**是钱包 ⇒ 整组按钱包显示（合并只会让 total/remaining 更不可信）
+        rawItems: [rawItem],
         anyTotalUnknown: totalKnownFalse,
-        // 组内**每一份**都没有周期信息 ⇒ 才有可能是钱包（见 toMagpieUsage）
         allCycleless: !hasCycle,
+        exclusive,
+        anyExpiryUnknown: expiryUnknown,
+        expiringRemaining,
       })
       continue
     }
-    cur.total += total
-    cur.remaining += remaining
-    cur.used += used
-    cur.count += 1
-    if (total > cur.each) cur.each = total
-    cur.allInactive = cur.allInactive && p?.active === false
+    cur.rawItems.push(rawItem)
     cur.anyTotalUnknown = cur.anyTotalUnknown || totalKnownFalse
     cur.allCycleless = cur.allCycleless && !hasCycle
-    if (hasUntil) {
-      cur.untils.push(until)
-      if (cur.until === undefined || until < cur.until) cur.until = until
-    }
+    cur.exclusive = cur.exclusive || exclusive
+    cur.anyExpiryUnknown = cur.anyExpiryUnknown || expiryUnknown
+    cur.expiringRemaining += expiringRemaining
   }
-  for (const g of byKey.values()) g.untils.sort((a, b) => a - b)
-  return [...byKey.values()]
+  const out = []
+  for (const g of byKey.values()) {
+    const activeItems = g.rawItems.filter((item) => item.active !== false)
+    const allInactive = activeItems.length === 0
+    const counted = allInactive ? g.rawItems : activeItems
+    let total = 0
+    let remaining = 0
+    let used = 0
+    let each = 0
+    const untils = []
+    const realExpiries = []
+    for (const item of counted) {
+      total += item.total
+      remaining += item.remaining
+      used += item.used
+      if (item.total > each) each = item.total
+      if (Number.isFinite(item.until) && item.until > 0) untils.push(item.until)
+      // ⚠ 周期重置包的 `realExpiry` 是**套餐最终到期**，WorkBuddy/CodeBuddy 体验版把它
+      //    写成 2034 年的哨兵值（`deductionEndTime` 恒定在 2034-12-28）。它不是「这批
+      //    额度何时作废」，而是「订阅哪天彻底结束」—— 拿它当顶层 `until` 会让卡片报出
+      //    3000 天后的到期日（2026-11-30 审查实测：`Until 2034-12-28`），比不报还误导。
+      //    顶层 `until` 只收**一次性过期**（`isCycleReset === false`）的真实到期。
+      if (item.isCycleReset !== true && Number.isFinite(item.realExpiry) && item.realExpiry > 0) {
+        realExpiries.push(item.realExpiry)
+      }
+    }
+    untils.sort((a, b) => a - b)
+    realExpiries.sort((a, b) => a - b)
+    out.push({
+      name: g.name,
+      unit: g.unit,
+      total,
+      remaining,
+      used,
+      count: counted.length,
+      each,
+      allInactive,
+      until: untils[0],
+      untils,
+      realExpiries,
+      rawItems: g.rawItems,
+      anyTotalUnknown: g.anyTotalUnknown,
+      allCycleless: g.allCycleless,
+      exclusive: g.exclusive,
+      anyExpiryUnknown: g.anyExpiryUnknown,
+      expiringRemaining: round2(g.expiringRemaining),
+    })
+  }
+  return out
 }
 
 /**
@@ -2206,17 +2395,23 @@ async function withRollingIncomeWindow(base, provider, container, accountId, log
        * ⇒ 先判文案里有没有「欠费」，有就返回负数。
        */
       let rawLeft
+      const rawText = typeof w.display === 'string' && w.display !== ''
+        ? w.display
+        : typeof w.text === 'string'
+          ? w.text
+          : undefined
       if (typeof w.balance === 'number') {
         rawLeft = w.balance
-      } else if (typeof w.text === 'string') {
-        const num = Number.parseFloat(w.text.replace(/[^\d.-]/g, ''))
-        rawLeft = Number.isFinite(num) && /欠费/.test(w.text) ? -Math.abs(num) : num
+      } else if (rawText !== undefined) {
+        const num = Number.parseFloat(rawText.replace(/[^\d.-]/g, ''))
+        rawLeft = Number.isFinite(num) && /欠费/.test(rawText) ? -Math.abs(num) : num
       } else {
         rawLeft = Number.NaN
       }
       // 负余额按 0 处理（用户口径：显示 0 = 已用尽，不显示成欠费）
       const left = Number.isFinite(rawLeft) ? Math.max(0, rawLeft) : 0
-      const used = Math.min(100, Math.round(((totalCredit - left) / totalCredit) * 100))
+      const usedAmt = Math.max(0, Math.round((totalCredit - left) * 100) / 100)
+      const used = Math.min(100, Math.max(0, Math.round((usedAmt / totalCredit) * 10000) / 100))
       return {
         name: w.name,
         unit: 'credit',
@@ -2225,11 +2420,74 @@ async function withRollingIncomeWindow(base, provider, container, accountId, log
         // `fmtNum` 会把 `700` 渲染成 `700`（整数不带 .00），所以这里统一两位小数，
         // 免得出现「0 / 700 credit」这种一边有小数一边没有的读法。
         display: `${left.toFixed(2)} / ${totalCredit.toFixed(2)} credit`,
-        amount: left,
+        amount: usedAmt,
         limit: totalCredit,
+        span: Number.isFinite(w.span) && w.span > 0 ? w.span : 30 * 86_400,
+        ...(w.aside === true ? { aside: true } : {}),
+        ...(w.credits === true ? { credits: true } : {}),
+        ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : {}),
+        ...(w.runsOutAt !== undefined ? { runsOutAt: w.runsOutAt } : {}),
+        ...(w.runsOut !== undefined ? { runsOut: w.runsOut } : {}),
       }
     }),
   }
+}
+
+/**
+ * CodeArts 上游把「仅 1 天/当日有效」的每日签到临期额度并入 `赠送积分包` 的
+ * `expiringRemaining`，未单列资源包。这里在尚未存在每日桶且 `赠送积分包`
+ * 含正数 `expiringRemaining` 时，将这笔临期额度拆成独立的 `每日积分` 包
+ * （走 `dailyTotalOf` 首见基线 + 次日零点重置），并从 `赠送积分包` 中扣减对应额度
+ * 且剥离 `expiringRemaining`，避免主路由被长期基础积分包延后且避免副窗重复提示。
+ */
+function splitCodeArtsExpiringPackages(rawPackages, acctId, isDailyName) {
+  if (!Array.isArray(rawPackages) || rawPackages.length === 0) return rawPackages
+  if (rawPackages.some((p) => isDailyName(p?.name))) return rawPackages
+  let changed = false
+  const out = []
+  for (const p of rawPackages) {
+    const name = String(p?.name ?? '').trim()
+    const rem = Number(p?.remaining) || 0
+    const expRem = Number(p?.expiringRemaining) || 0
+    if (name !== '赠送积分包' || p?.active === false || !(rem > 0) || !(expRem > 0)) {
+      out.push(p)
+      continue
+    }
+    const splitRem = round2(Math.min(expRem, rem))
+    if (!(splitRem > 0)) {
+      out.push(p)
+      continue
+    }
+    changed = true
+    const dailyBase = dailyTotalOf(`codearts\u0000${acctId}\u0000每日积分`, splitRem)
+    out.push({
+      name: '每日积分',
+      unit: p?.unit ?? 'credit',
+      remaining: splitRem,
+      total: splitRem,
+      used: 0,
+      totalKnown: false,
+      active: true,
+      cycleStartTime: '',
+      cycleEndTime: '',
+      expiredTime: '',
+    })
+    const restRem = round2(Math.max(0, rem - splitRem))
+    if (restRem > 0) {
+      const tot = Number(p?.total) || 0
+      const u = Number(p?.used) || 0
+      const restTot = tot > 0 ? round2(Math.max(restRem, tot - dailyBase)) : 0
+      const restUsed = restTot > 0 ? round2(Math.max(0, restTot - restRem)) : u
+      const { expiringRemaining: _drop, ...restBase } = p
+      out.push({
+        ...restBase,
+        remaining: restRem,
+        total: restTot,
+        used: restUsed,
+      })
+    }
+  }
+  return changed ? out : rawPackages
 }
 
 /**
@@ -2238,17 +2496,6 @@ async function withRollingIncomeWindow(base, provider, container, accountId, log
 function toMagpieUsage(reading, provider) {
   // 用量卡标题同样不带前缀（与供应商卡片名一致，见 config() 里那处说明）。
   const plan = NAMES[provider] ?? provider
-  // ⚠️ `reading.error` 不等于「没有数据」。上游对「本次查询失败但还有上一次快照」的情形是
-  // 故意把快照一起回传的（`vendor/lib/jet-hub-rpc.js` 的注释：「`stale` 照样回传
-  // （用户宁可看到『昨天 12:00 的 6493』也不要空白）但必须带 `error` 说明这是历史数据」）。
-  //
-  // 但 magpie 一见 `error` 就整块只画错误、不画 `windows`（`app.js` 的 `accountQuota`：
-  // `if (!q || q.error || !q.windows?.length) { …只画一句错误文案 … }`）。两边相加的结果就是
-  // 截图里那个自相矛盾的卡片：一个数字都没显示，只显示一句「本次查询失败，
-  // 显示的是上一次成功读到的数据」—— 说自己显示了旧数据，而画面上什么都没有。
-  //
-  // 所以：有快照就照常画 `windows`，并把「本次没刷新到」写进条目名字（magpie 的
-  // window 没有 tooltip 位，只能放名字）；真没快照才回 `error`。
   const staleNote = reading?.error ? humanizeUsageError(reading.error) : undefined
 
   const b = reading?.balance
@@ -2257,51 +2504,92 @@ function toMagpieUsage(reading, provider) {
     return staleNote !== undefined ? { plan, error: staleNote, windows: [] } : { plan, windows: [] }
   }
 
-  // ⚠️ 过滤 total=0 的空套餐：本体照样会返回 `{total:0, remaining:0}` 的条目
-  //    （astudio 的「会员积分」实测就是这样），画成卡片就是「0/0、可用 100%」，
-  //    纯误导。有 remaining 没有 total 的（按量计费）保留。
-  //
-  // ⚠️⚠️ **负数必须保留**（2026-11-09 用户报「都变成负数了，还不如之前的」）：
-  //    MonkeyCode 欠费账号的「积分余额」上游给的是 `total=-10.402,
-  //    remaining=-10.402`（实测 3 个账号：-10.402 / -39.721 / -16.616）。
-  //    旧过滤式只留 `> 0`，把这条**整个丢掉** ⇒ 卡片上一点欠费痕迹都没有，
-  //    用户反而看不到「这个号已经透支了」。⇒ 改成只掐掉「恰好都是 0」的空包。
+  const now = Date.now()
+  const rawList = Array.isArray(b.packages) ? b.packages : []
+  const isDailyName = (n) => isDailyPool(n) || String(n ?? '').trim() === '每日签到有礼'
+  const acctId = String(reading?.accountId ?? reading?.id ?? '')
+  const rawPackages = provider === 'codearts' ? splitCodeArtsExpiringPackages(rawList, acctId, isDailyName) : rawList
+  const isDailyProvider = DAILY_RESET_PROVIDERS.has(provider)
+
+  // 过滤 0/0 空套餐，同时保留负数（MonkeyCode 透支扣费）。
   const packages = mergePackages(
-    (Array.isArray(b.packages) ? b.packages : []).filter((p) => {
+    rawPackages.filter((p) => {
       const t = Number(p?.total) || 0
       const r = Number(p?.remaining) || 0
-      // 空包判定：total 与 remaining **都为 0** 才丢（负数是真实欠费，要留）
       return t !== 0 || r !== 0
     }),
+    now,
   )
-  // 排序：**快到期的排前面**，aside（已失效）压到最后。
-  //
-  // 首判据是到期时间（用户 m07331：「按到期顺序展示」）—— 先过期的先花，
-  // 让用户一眼看到「哪个包马上要浪费」。magpie 的卡片行**只画前 2 条**
-  // （`app.js` 的 `accountQuotaLine` 里 `ws.slice(0, 2)`），所以排序不是装饰：
-  // 排在第三位之后的包连名字都只能进 tooltip。
-  //
-  // 无到期时间的（astudio 的「星火积分」、qoder 的「资源包」实测都没有）
-  // 排在**有到期的之后**：它们不会被浪费，不着急。
-  //
-  // 同档再按**组内单包最大额度**（`each`）降序 —— 既不是合并后的总余额，
-  // 也不是平均值：
-  // · 总余额不行：「签到奖励 ×20 = 2000」按总额会排到「每月登录赠送 = 500」前面，
-  //   但前者是 20 个 100 的小包，后者才是真正的主套餐。
-  // · 平均值不行：某家返回「1 个 500 的大包 + 19 个 1 的小包」时平均被稀释到 25，
-  //   主套餐会被压到小包后面（2026-10-29 三审指出的脆弱点）。
-  // · 最大值天然把「至少有一个大包」的组排在「全是一堆小包」的组前面。
+
+  // 上游明确返回 0 余额且无 0 以外的包（如 AutoClaw 0、Qoder 空资源包、ZCode 0/0）：
+  // 不能回传 `windows: []`（magpie 会当成 unknown = FreshPace），而要发一条 spent 主窗（tier 2）。
+  if (packages.length === 0) {
+    if (staleNote !== undefined) return { plan, error: staleNote, windows: [] }
+    const unit0 = String(rawPackages[0]?.unit ?? (provider === 'zcode' ? 'token' : '积分'))
+    const name0 = String(rawPackages[0]?.name ?? (unitKey(unit0) === 'token' ? '总额度' : '总积分'))
+    const isDailyZero = isDailyProvider || provider === 'zcode' || isDailyName(name0)
+    const zeroWin = {
+      name: name0,
+      unit: unit0,
+      balance: 0,
+      ...(isDailyZero ? { span: SPAN_DAILY_SEC, resetsAt: nextMidnightUtc8(now) } : {}),
+    }
+    return {
+      plan,
+      user: reading?.nickname !== undefined ? String(reading.nickname) : '',
+      balance: `0 ${unit0}`.trim(),
+      windows: [zeroWin],
+    }
+  }
+
+  // 并发限流百分比窗（如 Gemini 的「5 小时窗口」与「周窗口」，unit === '%'）：
+  // 不合并、不设 aside，每条都是独立的并发硬限流窗。
+  const pctActive = packages.filter((g) => !g.allInactive && !g.exclusive && unitKey(g.unit) === '%')
+  // 只有**全部**包都是活跃百分比窗时才走这条捷径。早退分支只发 pctWindows，
+  // 条件若只比「活跃非独有包」，同账号里的独立池（AStudio 星火）与停用包会被
+  // 整条丢掉 —— 那是信息丢失，不是简化（2026-11-30 审查实测：Gemini 5 小时窗
+  // + 独立池时，独立池那条窗与顶层余额一起消失）。
+  if (pctActive.length > 0 && pctActive.length === packages.length) {
+    const pctWindows = pctActive.map((p) => {
+      const rem = round2(Math.min(100, Math.max(0, Number(p.remaining) || 0)))
+      const usedPct = round2(Math.max(0, Math.min(100, 100 - rem)))
+      const span = /5\s*(?:小时|h)/i.test(p.name)
+        ? 5 * 3600
+        : /(?:周|week)/i.test(p.name)
+          ? 7 * SPAN_DAILY_SEC
+          : SPAN_DAILY_SEC
+      return {
+        name: p.name,
+        unit: '%',
+        used: usedPct,
+        display: `${fmtNum(rem)} / 100 %`,
+        amount: usedPct,
+        limit: 100,
+        span,
+        ...(Number.isFinite(p.until) && p.until > now ? { resetsAt: p.until } : {}),
+      }
+    })
+    if (staleNote !== undefined && pctWindows.length > 0) {
+      pctWindows[0].name = `${pctWindows[0].name} · 本次未刷新，显示上次数据`
+    }
+    const pctUntils = pctWindows.map((w) => w.resetsAt).filter((t) => Number.isFinite(t) && t > 0)
+    return {
+      plan,
+      user: reading?.nickname !== undefined ? String(reading.nickname) : '',
+      ...(pctUntils.length ? { until: Math.min(...pctUntils) } : {}),
+      windows: pctWindows,
+    }
+  }
+
+  // 渲染期过期重算：仅当整组内最晚的截止时刻也已过去，整组才算已过期作废。
+  for (const g of packages) {
+    g.expired = g.untils.length > 0 && g.untils[g.untils.length - 1] <= now
+  }
+
   const untilRank = (p) => (Number.isFinite(p.until) && p.until > 0 ? p.until : Number.POSITIVE_INFINITY)
-  // 渲染期过期重算：上游的 `active`/`expired` 在快照路径会冻结（officeace 的
-  // stale 缓存原样返回，过期每日桶仍 active=true；trae 干脆硬编码 true），
-  // 只有 `deductionEndTime` 是「这批积分何时作废」的硬事实（credits.d.ts:245-263）。
-  // 在这里按当前时间重算，过期组与 allInactive 一样压后、改 text 窗口，
-  // 否则过期桶会画成「100 / 100 · 剩余 100%」还占住卡片前两行（2026-11-09 用户截图）。
-  const now = Date.now()
-  for (const g of packages) g.expired = Number.isFinite(g.until) && g.until > 0 && g.until <= now
   packages.sort((a, b2) => {
-    const aAside = a.allInactive || a.expired ? 1 : 0
-    const bAside = b2.allInactive || b2.expired ? 1 : 0
+    const aAside = a.allInactive || a.expired || a.exclusive ? 1 : 0
+    const bAside = b2.allInactive || b2.expired || b2.exclusive ? 1 : 0
     if (aAside !== bAside) return aAside - bAside
     const au = untilRank(a)
     const bu = untilRank(b2)
@@ -2309,221 +2597,466 @@ function toMagpieUsage(reading, provider) {
     if (a.each !== b2.each) return b2.each - a.each
     return b2.remaining - a.remaining
   })
-  const windows = packages.map((p) => {
+
+  const entries = packages.map((p) => {
     const total = Number(p.total) || 0
     const remaining = Number(p.remaining) || 0
     const used = Number(p.used) || (total > 0 ? Math.max(0, total - remaining) : 0)
-    /**
-     * 这一条是**钱包**（只知道还剩多少）还是**配额**（知道总量、能算百分比）？
-     *
-     * ## 为什么必须分（2026-11-09 用户截图：所有渠道「剩余永远 100%」）
-     *
-     * magpie 画进度条用的是 `limit`（总量）当分母，文案是「剩余 N%」。当上游
-     * **只给余额、没有初始总额**时，我们把 `remaining` 冗余填进 `total` ⇒
-     * 分母 == 余额 ⇒ 刚查完就是 100%，消耗完又变 100%，**永远 100%**
-     * （截图里的 `817.04 / 817.04 · 剩余 100%`、`0 / 500` 全是这一条）。
-     *
-     * `vendor/lib/credits.d.ts:184-196` 早写死了这条契约：`totalKnown:false`
-     * 时面板**不得**把 `remaining` 与 `total` 并列。magpie 自己也有对应语义：
-     * 窗口给 `balance` 就只显示「N left」，**不画进度条**
-     * （`quotaNoShare(w)` 里 `w.balance != null` 即成立）。
-     *
-     * 判定（三者满足其一即钱包）：
-     *  ① 上游明说 `totalKnown === false`（百智充值积分、MonkeyCode 积分余额）；
-     *  ② 组内**每一份**都没有任何周期/到期字段（`cycleStart/End/expired/deductionEnd`
-     *     全空）—— 有周期的是配额（WorkBuddy Free Plan、Cline 的日额度等都有）；
-     *  ③ `total === remaining` 且 `used` 为 0 且无周期：从没扣减过的「总量=余额」
-     *     只可能是余额型（Cline 账户余额、ModelScope 魔粒、Raccoon 奖励积分…）。
-     *
-     * ⚠️ 反过来**不能**一刀切「无周期就当钱包」：codearts 的「赠送积分包」
-     * `cycleEndTime` 为空但有 `used=4.48`，那是真配额（`17100` 里扣了 4.48），
-     * 误判成钱包会让它丢掉进度条。
-     */
+    const isDaily = (isDailyName(p.name) || isDailyProvider) && !p.exclusive
+    // 上游没给独立总量时（Loomy 每日赠送 / Raccoon 每日积分把 total 冗余设为 remaining），不信任该 total。
+    const redundantTotal = p.allCycleless === true && used === 0 && total === remaining
+    const upstreamTotalTrusted = total > 0 && p.anyTotalUnknown !== true && !redundantTotal
     const wallet =
       p.anyTotalUnknown === true ||
       (total > 0 && p.allCycleless === true && used === 0 && total === remaining)
+
     const w = {
-      // 名字带到期日（`签到奖励 ×31 · 10-30 到期`），理由见 windowName 的注释
       name: windowName(p),
       unit: String(p?.unit ?? ''),
     }
-    /**
-     * 每日额度桶：分母用**当天首见额度**，不用上游那个不可信（或缺失）的 total。
-     *
-     * 用户 2026-11-09 定的口径：「每日限时的积分以首次获取的额度作为窗口」。
-     * 例：百智云每日发放 200 的账号，`buildBaizhiBalance` 给的是
-     * `total = max(100, 199.96) = 199.96` ⇒ 分母==余额 ⇒ 永远 100%。
-     * 这里改用那天第一次看到的余额（199.96）当分母，之后消耗才算得出百分比。
-     *
-     * ⚠️ 只对**每日桶**（名字精确匹配 DAILY_POOL_NAMES）生效；充值/长期包
-     * 没有周期重置，首见值不是分母 —— 那是钱包，走上面的 balance 语义。
-     * ⚠️ 基线 key 必须带账号：同家渠道多个账号各有各的发放额（100 / 200 不等）。
-     */
-    const acctId = String(reading?.accountId ?? reading?.id ?? '')
     const dailyKey = `${provider}\u0000${acctId}\u0000${p.name}`
-    const isDaily = isDailyPool(p.name)
-    /**
-     * 只有**上游没给可信总额**的每日桶才需要自采基线。
-     *
-     * ⚠️⚠️ 2026-11-09 回归（用户报「都变成负数了，还不如之前的」）：
-     * 第一版对**所有**每日桶都采基线 ⇒ MonkeyCode 的「每日额度」（上游给了真总额
-     * `10000000`、已用 439414）被写成基线 `9560586`（当时的**残值**）⇒ 显示
-     * `9560586 / 9560586 · 剩余 0%` —— 比修复前的
-     * `9560586 / 10000000 · 剩余 4%` 更糟，是我引入的回归。
-     *
-     * 判据：**上游 total 可信**（`total > 0` 且没被标 `totalKnown:false`）
-     * ⇒ 直接用上游的，**不采基线**。只有上游没给真总额（百智云那种
-     * `total = max(100, 余额)` 的假分母）才需要自采当天首见值。
-     */
-    const upstreamTotalTrusted = total > 0 && p.anyTotalUnknown !== true
     if (isDaily && remaining > 0 && !upstreamTotalTrusted) {
-      // 采/取当天基线；它必然 ≥ remaining（见 dailyTotalOf 的抬高逻辑）
       p.dailyTotal = dailyTotalOf(dailyKey, remaining)
     }
-    /**
-     * 长期积分（百智云「充值积分」）用**历史水位**当分母 —— 用户 m01511
-     * 「总额度也要有窗口」。上游不给初始总额，只能自采；白名单见
-     * `WALLET_WINDOW_POOLS`，理由见那段注释。
-     */
     const isWalletWindow = isWalletWindowPool(provider, p.name)
     if (isWalletWindow && remaining > 0) {
       p.walletPeak = walletPeakOf(dailyKey, remaining)
     }
-    /**
-     * 欠费（余额为负）：上游真的会下发负数 —— MonkeyCode 实测
-     * `total=-10.402, remaining=-10.402`（透支扣费）。
-     *
-     * 这种包**不能**按金额画进度条（负的 amount/limit 会让 magpie 的百分比
-     * 计算失控），也不该被隐藏（用户要知道这个号已经透支）。用 magpie 的
-     * `text` 窗口：它只显示这行文字，不画进度条、不参与百分比。
-     * ⚠️ `text` 优先于一切（`quotaNoShare` 的 `!!w.text` 第一条件），
-     * 所以这里必须**提前返回**，不要再去填 amount/limit。
-     */
+
+    // 欠费（余额为负）：纯 display 文本窗口（不写 used/amount/limit/balance）。
     if (remaining < 0) {
       const u = String(p?.unit ?? '').trim()
-      const w = {
-        name: windowName(p),
-        unit: u,
-        // 「-10.4 credit」+ 说明，别写 left（负数说 left 读着是反的）
-        text: `已欠费 ${fmtScaled(Math.abs(remaining), u)} ${u}`.trim(),
-      }
-      if (Number.isFinite(p.until) && p.until > 0) w.resetsAt = p.until
-      return w
-    }
-    /**
-     * 已过期作废：`deductionEndTime` 已过，这批积分（哪怕快照里 remaining>0）
-     * 已经花不出去。画进度条就是谎报「还有 100% 可用」—— 2026-11-09 用户截图
-     * 里 11-06 到期的每日签到有礼被 stale 快照冻成 `100 / 100 · 剩余 100%`。
-     * 与欠费同款处置：`text` 窗口只报事实，不画条、不参与百分比；aside 压后。
-     */
-    if (p.expired) {
-      const w = {
-        name: windowName(p),
+      return {
+        w: {
+          name: windowName(p),
+          unit: u,
+          display: `已欠费 ${fmtScaled(Math.abs(remaining), u)} ${u}`.trim(),
+          aside: true,
+        },
+        active: false,
+        exclusive: p.exclusive,
+        isDaily,
+        uk: unitKey(p.unit),
         unit: String(p?.unit ?? ''),
-        text: '已过期作废',
-        aside: true,
+        isWallet: false,
+        remaining,
+        effectiveLimit: 0,
+        rawItems: p.rawItems,
+        realExpiries: p.realExpiries,
+        count: p.count,
+        anyExpiryUnknown: p.anyExpiryUnknown,
+        dailyResetMs: undefined,
       }
-      if (Number.isFinite(p.until) && p.until > 0) w.resetsAt = p.until
-      return w
     }
-    if (isWalletWindow && p.walletPeak > 0) {
-      // 长期积分：分母 = 历史水位（≥ 余额）。这里**不能**填 balance ——
-      // magpie 见到 balance 就退回「N left」、不画进度条，等于白改
-      // （`quotaNoShare(w)` 的 `w.balance != null` 分支）。
+
+    // 已过期作废：纯 display + aside。
+    if (p.expired) {
+      return {
+        w: {
+          name: windowName(p),
+          unit: String(p?.unit ?? ''),
+          display: '已过期作废',
+          aside: true,
+        },
+        active: false,
+        exclusive: p.exclusive,
+        isDaily,
+        uk: unitKey(p.unit),
+        unit: String(p?.unit ?? ''),
+        isWallet: false,
+        remaining,
+        effectiveLimit: 0,
+        rawItems: p.rawItems,
+        realExpiries: p.realExpiries,
+        count: p.count,
+        anyExpiryUnknown: p.anyExpiryUnknown,
+        dailyResetMs: undefined,
+      }
+    }
+
+    const usePeak = isWalletWindow && p.walletPeak > 0
+    const useDaily = !usePeak && isDaily && p.dailyTotal > 0
+    const isPureWallet = !usePeak && !useDaily && wallet
+    let effectiveLimit = total
+    if (usePeak) {
       const base = p.walletPeak
-      w.used = Math.min(100, Math.max(0, Math.round(((base - remaining) / base) * 100)))
+      effectiveLimit = base
+      const usedAmt = Math.max(0, round2(base - remaining))
+      w.used = Math.min(100, Math.max(0, round2((usedAmt / base) * 100)))
       w.display = `${fmtScaled(remaining, p?.unit)} / ${fmtScaled(base, p?.unit)} ${p?.unit ?? ''}`.trim()
-      w.amount = remaining
+      w.amount = usedAmt
       w.limit = base
-    } else if (wallet && !isDaily) {
-      // 钱包：只报「还剩多少」，不给 limit/used —— magpie 见到 balance 就不画
-      // 进度条，只写「N left」。这是唯一诚实的显示：没有总量就不该编分母。
+    } else if (isPureWallet) {
+      effectiveLimit = remaining
       w.balance = remaining
-    } else if (isDaily && p.dailyTotal > 0) {
-      // 每日桶：分母 = 当天首见额度（不是上游那个可能等于余额的 total）
+    } else if (useDaily) {
       const base = p.dailyTotal
-      const dayUsed = Math.max(0, Math.round((base - remaining) * 100) / 100)
-      w.used = Math.min(100, Math.round((dayUsed / base) * 100))
+      effectiveLimit = base
+      const dayUsed = Math.max(0, round2(base - remaining))
+      w.used = Math.min(100, Math.max(0, round2((dayUsed / base) * 100)))
       w.display = `${fmtScaled(remaining, p?.unit)} / ${fmtScaled(base, p?.unit)} ${p?.unit ?? ''}`.trim()
-      w.amount = remaining
+      w.amount = dayUsed
       w.limit = base
     } else {
-      // used 是**已用百分比**（0–100），magpie 用它画进度条并写「剩余 100%」。
-      // ⚠️ 别填 remaining —— 实测 astudio 会变成「0 / 6,200 · 剩余 100%」这种
-      //    自相矛盾的卡片（显示剩余 0、进度条却是满的）。
-      w.used = total > 0 ? Math.round((used / total) * 100) : 0
-      // display 是**剩余 / 总额**（magpie 自己的文案就是「剩余 x%」，这里对齐它）
+      const usedAmt = total > 0 ? Math.max(0, Math.min(total, round2(total - remaining))) : Math.max(0, round2(used))
+      w.used = total > 0 ? Math.min(100, Math.max(0, round2((usedAmt / total) * 100))) : 0
       w.display = `${fmtScaled(remaining, p?.unit)} / ${fmtScaled(total, p?.unit)} ${p?.unit ?? ''}`.trim()
-      w.amount = remaining
+      w.amount = usedAmt
       w.limit = total
     }
-    // 到期：`deductionEndTime` 是毫秒时间戳，`cycleEndTime` 是本地时间串
-    if (Number.isFinite(p.until) && p.until > 0) w.resetsAt = p.until
-    // 过期/未生效的套餐不算「用完就停」，标 aside 让 magpie 别当主额度
-    if (p.allInactive) w.aside = true
-    return w
+
+    // CodeArts 赠送包临期标量：保留说明，不臆造到期时刻。
+    if (p.expiringRemaining > 0 && !Number.isFinite(p.until)) {
+      w.name = `${w.name}（含 ${fmtNum(p.expiringRemaining)} 即将到期）`
+    }
+
+    // 独立池（如 AStudio 星火积分）永不参与主池路由与汇总。
+    if (p.exclusive) {
+      w.aside = true
+      return {
+        w,
+        active: false,
+        exclusive: true,
+        isDaily: false,
+        uk: unitKey(p.unit),
+        unit: String(p?.unit ?? ''),
+        isWallet: isPureWallet,
+        remaining,
+        effectiveLimit,
+        rawItems: p.rawItems,
+        realExpiries: [],
+        count: p.count,
+        anyExpiryUnknown: p.anyExpiryUnknown,
+        dailyResetMs: undefined,
+      }
+    }
+
+    // 受限/未激活的单包（如 Marvis status!==1）先记为 inactive；若主池毫无有效额度，下方再补 1 条 spent 主窗。
+    if (p.allInactive) {
+      w.aside = true
+      return {
+        w,
+        active: false,
+        exclusive: false,
+        isDaily,
+        uk: unitKey(p.unit),
+        unit: String(p?.unit ?? ''),
+        isWallet: isPureWallet,
+        remaining,
+        effectiveLimit,
+        rawItems: p.rawItems,
+        realExpiries: p.realExpiries,
+        count: p.count,
+        anyExpiryUnknown: p.anyExpiryUnknown,
+        dailyResetMs: undefined,
+      }
+    }
+
+    const dailyResetMs = isDaily || provider === 'zcode'
+      ? (Number.isFinite(p.until) && p.until > now ? p.until : nextMidnightUtc8(now))
+      : undefined
+    if (isDaily || (provider === 'zcode' && Number.isFinite(p.until) && p.until > now)) {
+      w.span = SPAN_DAILY_SEC
+      w.resetsAt = dailyResetMs
+    } else if (p.anyExpiryUnknown) {
+      w.span = SPAN_MONTH_SEC
+    } else {
+      const batch = soonestExpiringBatch(p.rawItems, now)
+      if (batch !== undefined) {
+        if (batch.isCycleReset) {
+          w.span = SPAN_MONTH_SEC
+          w.resetsAt = batch.until
+        } else {
+          w.span = expiringSpanSec(batch.until, now)
+          w.runsOutAt = batch.until
+          w.runsOut = batch.runsOut ?? batch.remaining
+        }
+      }
+    }
+
+    return {
+      w,
+      active: true,
+      exclusive: false,
+      isDaily,
+      isZcodeDaily: provider === 'zcode',
+      uk: unitKey(p.unit),
+      unit: String(p?.unit ?? ''),
+      isWallet: isPureWallet,
+      remaining,
+      effectiveLimit,
+      rawItems: p.rawItems,
+      realExpiries: p.realExpiries,
+      count: p.count,
+      anyExpiryUnknown: p.anyExpiryUnknown,
+      expiringRemaining: p.expiringRemaining,
+      dailyResetMs,
+    }
   })
 
-  // 全部套餐都是 0/0 时 windows 为空，magpie 会显示一张没有内容的卡；
-  // 这种情况退回 balance 文本，至少让人看见「0 积分」而不是空白。
+  const activeEntries = entries.filter((e) => e.active)
+  const inactiveEntries = entries.filter((e) => !e.active)
+  let inactiveWindows = inactiveEntries.map((e) => e.w)
+  const primaryWindows = []
+  const detailWindows = []
+
+  if (activeEntries.length === 0) {
+    // 无有效非独立池，但存在独立池 / 负余额 / 已过期 / 停用包（且主池确认无可用余额）时，
+    // 必须补 1 条 spent 主窗（tier 2），避免 magpie 误判为「未知 = 满周额度」。
+    if ((Number(b.total) || 0) <= 0) {
+      const unit0 = entries[0]?.unit || '积分'
+      const firstInact = inactiveEntries.find((e) => !e.exclusive)
+      const isRestrictedDaily = isDailyProvider && firstInact && firstInact.effectiveLimit > 0
+      if (isRestrictedDaily) {
+        const lim = firstInact.effectiveLimit
+        primaryWindows.push({
+          name: firstInact.w.name,
+          unit: firstInact.unit,
+          used: 100,
+          display: `0 / ${fmtScaled(lim, firstInact.unit)} ${firstInact.unit}`.trim(),
+          amount: lim,
+          limit: lim,
+          span: SPAN_DAILY_SEC,
+          resetsAt: nextMidnightUtc8(now),
+        })
+        inactiveWindows = inactiveEntries.filter((e) => e !== firstInact).map((e) => e.w)
+      } else {
+        primaryWindows.push({
+          name: '可用积分',
+          unit: unit0,
+          balance: 0,
+          ...(isDailyProvider ? { span: SPAN_DAILY_SEC, resetsAt: nextMidnightUtc8(now) } : {}),
+        })
+      }
+    }
+  } else {
+    const positiveEntries = activeEntries.filter((e) => e.remaining > 0)
+    const dailyPos = positiveEntries.find((e) => e.isDaily || e.isZcodeDaily)
+
+    if (positiveEntries.length === 0) {
+      // 情形 0：全部主池都已用尽 / 今日未领取且无备用长期余额 → 仅保留 1 条 spent 主窗（无 credits: true），其余 aside。
+      const spentPick = activeEntries.find((e) => e.isDaily || e.isZcodeDaily) ?? activeEntries[0]
+      if (spentPick.isWallet) spentPick.w.balance = 0
+      else if (spentPick.w.limit > 0) spentPick.w.used = 100
+      else spentPick.w.balance = 0
+      delete spentPick.w.credits
+      delete spentPick.w.aside
+      primaryWindows.push(spentPick.w)
+      for (const e of activeEntries) {
+        if (e !== spentPick) {
+          e.w.aside = true
+          detailWindows.push(e.w)
+        }
+      }
+    } else if (dailyPos !== undefined) {
+      // 情形 1：存在仍有余量的每日池（Marvis / 百智每日 / Loomy每日 / OfficeAce每日 / Accio每日 / MonkeyCode每日 / Raccoon每日 / ZCode）
+      const hasReserve = positiveEntries.some((e) => e !== dailyPos)
+      delete dailyPos.w.aside
+      dailyPos.w.span = SPAN_DAILY_SEC
+      dailyPos.w.resetsAt = dailyPos.dailyResetMs ?? nextMidnightUtc8(now)
+      if (hasReserve) dailyPos.w.credits = true
+      else delete dailyPos.w.credits
+      primaryWindows.push(dailyPos.w)
+      for (const e of activeEntries) {
+        if (e !== dailyPos) {
+          e.w.aside = true
+          detailWindows.push(e.w)
+        }
+      }
+    } else {
+      // 情形 2：无可用每日池 → 将 remaining<=0 的已耗尽/未领每日池标 aside，避免误锁备用永久池。
+      for (const e of activeEntries) {
+        if (e.remaining <= 0) {
+          e.w.aside = true
+          detailWindows.push(e.w)
+        }
+      }
+      const allPosRaw = positiveEntries.flatMap((e) => e.rawItems || [])
+      const batch = soonestExpiringBatch(allPosRaw, now)
+      if (batch !== undefined) {
+        // 情形 2A：存在带未来到期/周期的包（TRAE / Buddy / WorkBuddy / LobsterAI / MiniMax / CodeArts / AStudio / AutoClaw / MagiCrew / Doubao）
+        const singleDirect =
+          positiveEntries.length === 1 &&
+          positiveEntries[0].count === batch.count &&
+          round2(positiveEntries[0].remaining) === batch.remaining
+        if (singleDirect) {
+          const single = positiveEntries[0]
+          delete single.w.aside
+          delete single.w.credits
+          if (batch.isCycleReset) {
+            single.w.span = SPAN_MONTH_SEC
+            single.w.resetsAt = batch.until
+            delete single.w.runsOutAt
+            delete single.w.runsOut
+          } else {
+            single.w.span = expiringSpanSec(batch.until, now)
+            single.w.runsOutAt = batch.until
+            single.w.runsOut = batch.remaining
+            delete single.w.resetsAt
+          }
+          primaryWindows.push(single.w)
+        } else {
+          if (positiveEntries.length === 1) {
+            const only = positiveEntries[0]
+            only.w.aside = true
+            delete only.w.credits
+            detailWindows.push(only.w)
+          } else {
+            const byUnit = new Map()
+            for (const e of positiveEntries) {
+              let grp = byUnit.get(e.uk)
+              if (grp === undefined) {
+                grp = []
+                byUnit.set(e.uk, grp)
+              }
+              grp.push(e)
+            }
+            for (const [uk, grp] of byUnit) {
+              const sumCount = grp.reduce((s, e) => s + (Number(e.count) || 1), 0)
+              const sumRem = round2(grp.reduce((s, e) => s + e.remaining, 0))
+              const sumLim = round2(grp.reduce((s, e) => s + (e.isWallet ? e.remaining : (e.effectiveLimit > 0 ? e.effectiveLimit : e.remaining)), 0))
+              const sumUsed = Math.max(0, round2(sumLim - sumRem))
+              const sumPct = sumLim > 0 ? Math.min(100, Math.max(0, round2((sumUsed / sumLim) * 100))) : 0
+              const summaryUnit = grp[0].unit
+              const activeItems = grp.flatMap((e) => (e.rawItems || []).filter((item) => item && item.active !== false && !item.exclusive))
+              let untils = activeItems.filter((item) => item.remaining > 0 && Number.isFinite(item.until) && item.until > 0).map((item) => item.until)
+              if (untils.length === 0) {
+                untils = activeItems.filter((item) => Number.isFinite(item.until) && item.until > 0).map((item) => item.until)
+              }
+              untils.sort((a, b2) => a - b2)
+              let summaryTitle = uk === 'token' ? '总额度' : '总积分'
+              if (sumCount > 1) summaryTitle = `${summaryTitle} ×${sumCount}`
+              if (untils.length > 0) {
+                const firstMs = untils[0]
+                const lastMs = untils[untils.length - 1]
+                const crossYear = new Date(firstMs).getFullYear() !== new Date(lastMs).getFullYear()
+                const first = dateLabel(firstMs, now, crossYear)
+                const last = dateLabel(lastMs, now, crossYear)
+                if (first !== '') {
+                  summaryTitle += last === '' || last === first ? ` · ${first} 到期` : ` · ${first}~${last} 到期`
+                }
+              }
+              const sumExpRem = round2(grp.reduce((s, e) => s + (Number(e.expiringRemaining) || 0), 0))
+              if (sumExpRem > 0) {
+                summaryTitle += `（含 ${fmtNum(sumExpRem)} 即将到期）`
+              }
+              detailWindows.push({
+                name: summaryTitle,
+                unit: summaryUnit,
+                used: sumPct,
+                display: `${fmtScaled(sumRem, summaryUnit)} / ${fmtScaled(sumLim, summaryUnit)} ${summaryUnit}`.trim(),
+                amount: sumUsed,
+                limit: sumLim,
+                aside: true,
+              })
+            }
+          }
+          const totalPosRem = round2(positiveEntries.reduce((s, e) => s + e.remaining, 0))
+          const hasReserve = round2(totalPosRem - batch.remaining) > 0
+          const dateTag = dateLabel(batch.until, now)
+          const batchTitle = batch.isCycleReset
+            ? `最近重置 · ${batch.name}${dateTag === '' ? '' : ` · ${dateTag}`}`
+            : `最近到期 · ${batch.name}${dateTag === '' ? '' : ` · ${dateTag} 到期`}`
+          const pctUsed = batch.limit > 0 ? Math.min(100, Math.max(0, round2((batch.usedAmt / batch.limit) * 100))) : 0
+          const soonWin = {
+            name: batchTitle,
+            unit: batch.unit,
+            used: pctUsed,
+            display: `${fmtScaled(batch.remaining, batch.unit)} / ${fmtScaled(batch.limit, batch.unit)} ${batch.unit}`.trim(),
+            amount: batch.usedAmt,
+            limit: batch.limit,
+            ...(batch.isCycleReset
+              ? { span: SPAN_MONTH_SEC, resetsAt: batch.until }
+              : { span: expiringSpanSec(batch.until, now), runsOutAt: batch.until, runsOut: batch.remaining }),
+            ...(hasReserve ? { credits: true } : {}),
+          }
+          primaryWindows.push(soonWin)
+        }
+      } else {
+        // 情形 2B：无已知到期时间（Qoder / 百智充值 / Loomy永久 / Cline / ModelScope / Codely / AgnesCode / MonkeyCode积分）
+        const byUnit = new Map()
+        for (const e of positiveEntries) {
+          let grp = byUnit.get(e.uk)
+          if (grp === undefined) {
+            grp = []
+            byUnit.set(e.uk, grp)
+          }
+          grp.push(e)
+        }
+        for (const [uk, group] of byUnit) {
+          if (group.length === 1) {
+            delete group[0].w.aside
+            if (group[0].anyExpiryUnknown && !group[0].w.span) group[0].w.span = SPAN_MONTH_SEC
+            primaryWindows.push(group[0].w)
+            continue
+          }
+          for (const e of group) {
+            e.w.aside = true
+            detailWindows.push(e.w)
+          }
+          const summaryName = uk === 'token' ? '总额度' : '总积分'
+          const summaryUnit = group[0].unit
+          if (group.every((e) => e.isWallet)) {
+            const sumRem = round2(group.reduce((s, e) => s + e.remaining, 0))
+            primaryWindows.push({
+              name: summaryName,
+              unit: summaryUnit,
+              balance: sumRem,
+            })
+          } else {
+            const sumLimit = round2(group.reduce((s, e) => s + (e.isWallet ? e.remaining : e.effectiveLimit), 0))
+            const sumRem = round2(group.reduce((s, e) => s + e.remaining, 0))
+            const sumUsed = Math.max(0, round2(sumLimit - sumRem))
+            primaryWindows.push({
+              name: summaryName,
+              unit: summaryUnit,
+              used: sumLimit > 0 ? Math.min(100, Math.max(0, round2((sumUsed / sumLimit) * 100))) : 0,
+              display: `${fmtScaled(sumRem, summaryUnit)} / ${fmtScaled(sumLimit, summaryUnit)} ${summaryUnit}`.trim(),
+              amount: sumUsed,
+              limit: sumLimit,
+              span: SPAN_MONTH_SEC,
+            })
+          }
+        }
+      }
+    }
+  }
+
+  const windows = [...primaryWindows, ...detailWindows, ...inactiveWindows]
+
   if (windows.length === 0) {
     const unit0 = packages[0]?.unit ?? '积分'
-    // 有快照但全是 0/0 且本次失败：没有可画的数字，就照实报错，
-    // 别把「0 积分」当成健康读数（那比空白更误导）。
     if (staleNote !== undefined) return { plan, error: staleNote, windows: [] }
     return { plan, user: reading?.nickname !== undefined ? String(reading.nickname) : '', balance: `0 ${unit0}`.trim(), windows: [] }
   }
 
-  // 有快照但本次没刷新到：把它标在第一条名字后（magpie 行内只画前 2 条，
-  // 标第一条最容易被看到）。不能放进 `error`—— 那会让 magpie 整块只画错误。
-  // （windows 非空在这里是必然的：上面 1479 已经把空的情况早退掉了）
   if (staleNote !== undefined) {
     windows[0].name = `${windows[0].name} · 本次未刷新，显示上次数据`
   }
 
   const total = Number(b.total) || 0
-  const unit = packages[0]?.unit ?? '积分'
-  // 最早到期的那一份：magpie 用它显示「订阅到 X 到期」
-  const untils = windows.map((w) => w.resetsAt).filter((t) => Number.isFinite(t) && t > 0)
-  /**
-   * 合计行：`balance` 是 magpie 卡片右上那行「余额 N 单位」。
-   *
-   * ⚠️⚠️ 2026-11-09 回归（用户报「都变成负数了」）：MonkeyCode 的
-   * `balance.total` 是上游逐账号汇总值，**欠费账号本来就是负的**
-   * （实测 -10.402 / -39.721 / -16.616，上游原样下发）。这不是我们算错，
-   * 但直接把负号铺在最显眼的合计行上，用户会以为整个渠道坏了。
-   *
-   * 处置：合计行**不再单列一个可能为负的汇总数**，改成按包逐个报 ——
-   * 这正是用户当初要的「看得懂」：MonkeyCode 卡片显示
-   * `积分余额 -10.4 credit`、`每日额度 0 / 10,000,000 token · 剩余 0%`，
-   * 负数只出现在**它真正所属的那个包**上，不再冒充整家渠道的总余额。
-   *
-   * ⚠️ 单位也别拿 `packages[0].unit` 硬套历史合计（MonkeyCode 第一个包是
-   * `credit`、合计却是 token 计的数字，旧码因此显示成「146.34 token」）。
-   * 合计为 0/负时干脆不写 balance，交给 windows 各行自己带单位。
-   */
-  const balanceText = total > 0 ? `${fmtScaled(total, unit)} ${unit}`.trim() : ''
-  /**
-   * 合计行也带分母（用户 m01511 选的「总额度 + 充值积分 都加」）。
-   *
-   * magpie 的行内配额只画**前 2 条**窗口（`ws.slice(0, 2)`），其余进 tooltip ——
-   * 所以硬塞一个「总额度」窗口当第三条，会被挤进 tooltip 并把「每日积分」
-   * 从行内顶掉。改在这里：合计行本来就是「整家渠道一眼看多少」，给它加分母
-   * 等价于「总额度窗口」，且不占配额行的名额。
-   *
-   * 口径：**每个窗口都必须有可信分母**（`limit > 0`）才加。百智云是
-   * `充值积分（水位）+ 每日积分（当天首见）` 恰好两条都有；将来某家渠道出现
-   * 「只有余额、没分母」的窗口就整体跳过 —— 拿部分分母拼总和就是编数字。
-   */
+  // 顶层余额的 unit 取**第一个非百分比**包的：并发限流窗（Gemini 的 `%` 窗）的
+  // remaining 是「还剩百分之几」，不是余额，拿它当余额会写出 `5 %` 这种读数
+  // （2026-11-30 审查实测：pct 窗与独立池共存时早退分支被绕过，balance 变成 "5 %"）。
+  const unit = packages.find((p) => unitKey(p.unit) !== '%')?.unit ?? packages[0]?.unit ?? '积分'
+  const unitIsPct = unitKey(unit) === '%'
+  // 顶层 `until` 只取**真实套餐到期时间**（不拿人为每日零点重置冒充账号过期日）。
+  const realUntils = [
+    ...windows.map((w) => w.runsOutAt).filter((t) => Number.isFinite(t) && t > 0),
+    ...entries.filter((e) => e.active && !e.isDaily && !e.isZcodeDaily).flatMap((e) => e.realExpiries || []),
+  ].filter((t) => Number.isFinite(t) && t > 0)
+
+  // 顶层余额：`%` 是并发限流读数，不是余额 —— 唯一单位是百分比时干脆不报
+  // （magpie 会按窗口自己画进度条，顶层余额报 `5 %` 只会误导）。
+  const balanceText = total > 0 && !unitIsPct ? `${fmtScaled(total, unit)} ${unit}`.trim() : ''
   const windowedTotal = (() => {
     if (!Object.hasOwn(WALLET_WINDOW_POOLS, provider)) return ''
-    // aside 的是冻结/过期作废之类，本就不算「可用额度」，不进分子分母
-    const counted = windows.filter((w) => w.aside !== true)
+    const counted = entries.filter((e) => e.active && !e.exclusive)
     if (counted.length === 0) return ''
-    if (!counted.every((w) => Number.isFinite(w.limit) && w.limit > 0)) return ''
-    if (!counted.every((w) => Number.isFinite(w.amount) && w.amount >= 0)) return ''
-    const den = counted.reduce((s, w) => s + w.limit, 0)
-    const amt = counted.reduce((s, w) => s + w.amount, 0)
+    if (!counted.every((e) => !e.isWallet && Number.isFinite(e.effectiveLimit) && e.effectiveLimit > 0)) return ''
+    if (!counted.every((e) => Number.isFinite(e.remaining) && e.remaining >= 0)) return ''
+    const den = round2(counted.reduce((s, e) => s + e.effectiveLimit, 0))
+    const amt = round2(counted.reduce((s, e) => s + e.remaining, 0))
     if (!(den > 0) || !(amt <= den)) return ''
     return `${fmtNum(amt)} / ${fmtNum(den)} ${unit}`.trim()
   })()
@@ -2533,7 +3066,7 @@ function toMagpieUsage(reading, provider) {
     ...(windowedTotal !== ''
       ? { balance: windowedTotal }
       : balanceText === '' ? {} : { balance: balanceText }),
-    ...(untils.length ? { until: Math.min(...untils) } : {}),
+    ...(realUntils.length ? { until: Math.min(...realUntils) } : {}),
     windows,
   }
 }
@@ -3417,7 +3950,7 @@ export function makePlugin(dshProvider) {
                 windows: [
                   {
                     name: '上游模型 / 当前可用',
-                    used: 0,
+                    aside: true,
                     // 直连模式下没有本地端口（container.port 已不存在），别再拼端口号：
                     // 那会让用量卡显示「容器 127.0.0.1:undefined」。
                     display: `${wide} / ${n} 个 · 直连本体（无本地端口）`,
