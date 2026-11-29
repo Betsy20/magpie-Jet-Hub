@@ -1565,6 +1565,22 @@ if (live()) {
     }, 'workbuddy'), now)
     ok(rankSmart([sFreeOnly, sBonusSoon])[0].key === 'wb-bonus-2d', '8.6 WorkBuddy 即将过期的 Bonus Pack 应优先于 3 天后重置的 Free Plan (Smart)')
     ok(rankPace([sFreeOnly, sBonusSoon])[0].key === 'wb-bonus-2d', '8.6 WorkBuddy 即将过期的 Bonus Pack 应优先于 3 天后重置的 Free Plan (Pace)')
+
+    // 8.6b 顶层 until 不得被周期包的「订阅最终到期」哨兵污染。
+    //
+    // WorkBuddy/CodeBuddy 体验版把 `deductionEndTime` 恒定写成 2034-12-28：那是
+    // 「订阅哪天彻底结束」，不是「这批额度何时作废」。拿它当顶层 until，卡片会
+    // 报出 3000 天后的到期日（实测 `Until 2034-12-28`），比不报还误导。
+    const uWbFreeOnly = toMagpieUsage({
+      provider: 'workbuddy', accountId: 'wb2', nickname: 'wb2',
+      balance: { total: 100, packages: [
+        { name: 'Free Plan Subscription', unit: 'credits', remaining: 100, total: 100, used: 0, active: true, cycleStartTime: '2026-11-01 00:00:00', cycleEndTime: new Date(now + 3 * D).toISOString(), deductionEndTime: now + 3000 * D },
+      ] },
+    }, 'workbuddy')
+    ok(uWbFreeOnly.until === undefined,
+      `8.6b 只有周期重置包时不得报出 2034 哨兵到期日，实际 ${JSON.stringify(uWbFreeOnly.until)}`)
+    ok(uWbFreeOnly.windows[0]?.resetsAt === now + 3 * D && uWbFreeOnly.windows[0]?.limit === 100,
+      `8.6b 周期窗本身仍要按本月周期重置，实际 ${JSON.stringify(uWbFreeOnly.windows[0])}`)
   }
 
   // 8.7 OfficeAce：体验版 0/500 用光但每日签到有礼 50/50 时不得卡死，且全 0 时为 tier 2
@@ -1638,6 +1654,26 @@ if (live()) {
       `8.10 Gemini 两窗不得合并，实际 ${JSON.stringify(uGem.windows)}`)
     ok(uGem.windows[0].span === 5 * 3600 && uGem.windows[1].span === 7 * 86400,
       `8.10 Gemini span 应为 5h / 7d，实际 ${uGem.windows.map((w) => w.span)}`)
+    // 百分比窗不是余额：唯一单位是 `%` 时顶层 balance 必须留空，
+    // 否则卡片会写出 `5 %` 这种「还剩百分之五」被当成余额的读数。
+    ok(uGem.balance === undefined, `8.10 纯百分比窗不得把百分比当余额，实际 ${JSON.stringify(uGem.balance)}`)
+
+    // 8.10b 百分比窗与独立池共存：早退捷径必须让位，独立池那条窗不能丢。
+    //
+    // 早退分支只发 pctWindows，条件若写成「活跃非独有包都是 pct」，同账号里的
+    // 独立池（AStudio 星火积分）与停用包会被整条丢掉 —— 实测 Gemini 5 小时窗
+    // + 独立池时，独立池窗与顶层余额一起消失。
+    const uGemPool = toMagpieUsage({
+      provider: 'gemini', accountId: 'g1b', nickname: 'g1b',
+      balance: { total: 5, packages: [
+        { name: '5 小时窗口', unit: '%', remaining: 20, total: 100, used: 80, active: true, cycleEndTime: new Date(now + 4 * H).toISOString() },
+        { name: '星火积分（独立池，不参与主池合计）', unit: 'credit', remaining: 5, total: 5, used: 0, active: true },
+      ] },
+    }, 'gemini')
+    ok(uGemPool.windows.length === 2 && uGemPool.windows.some((w) => String(w.name).includes('星火积分')),
+      `8.10b 百分比窗 + 独立池时不得丢掉独立池那条窗，实际 ${JSON.stringify(uGemPool.windows)}`)
+    ok(uGemPool.balance === '5 credit',
+      `8.10b 顶层余额应取非百分比单位的包，实际 ${JSON.stringify(uGemPool.balance)}`)
   }
 
   // 8.11 ZCode / AutoClaw / Qoder 确认 0 余额不得返回 empty windows（必须判 spent tier 2）

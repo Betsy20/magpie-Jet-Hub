@@ -2044,7 +2044,14 @@ function mergePackages(list, now = Date.now()) {
       used += item.used
       if (item.total > each) each = item.total
       if (Number.isFinite(item.until) && item.until > 0) untils.push(item.until)
-      if (Number.isFinite(item.realExpiry) && item.realExpiry > 0) realExpiries.push(item.realExpiry)
+      // ⚠ 周期重置包的 `realExpiry` 是**套餐最终到期**，WorkBuddy/CodeBuddy 体验版把它
+      //    写成 2034 年的哨兵值（`deductionEndTime` 恒定在 2034-12-28）。它不是「这批
+      //    额度何时作废」，而是「订阅哪天彻底结束」—— 拿它当顶层 `until` 会让卡片报出
+      //    3000 天后的到期日（2026-11-30 审查实测：`Until 2034-12-28`），比不报还误导。
+      //    顶层 `until` 只收**一次性过期**（`isCycleReset === false`）的真实到期。
+      if (item.isCycleReset !== true && Number.isFinite(item.realExpiry) && item.realExpiry > 0) {
+        realExpiries.push(item.realExpiry)
+      }
     }
     untils.sort((a, b) => a - b)
     realExpiries.sort((a, b) => a - b)
@@ -2538,7 +2545,11 @@ function toMagpieUsage(reading, provider) {
   // 并发限流百分比窗（如 Gemini 的「5 小时窗口」与「周窗口」，unit === '%'）：
   // 不合并、不设 aside，每条都是独立的并发硬限流窗。
   const pctActive = packages.filter((g) => !g.allInactive && !g.exclusive && unitKey(g.unit) === '%')
-  if (pctActive.length > 0 && pctActive.length === packages.filter((g) => !g.allInactive && !g.exclusive).length) {
+  // 只有**全部**包都是活跃百分比窗时才走这条捷径。早退分支只发 pctWindows，
+  // 条件若只比「活跃非独有包」，同账号里的独立池（AStudio 星火）与停用包会被
+  // 整条丢掉 —— 那是信息丢失，不是简化（2026-11-30 审查实测：Gemini 5 小时窗
+  // + 独立池时，独立池那条窗与顶层余额一起消失）。
+  if (pctActive.length > 0 && pctActive.length === packages.length) {
     const pctWindows = pctActive.map((p) => {
       const rem = round2(Math.min(100, Math.max(0, Number(p.remaining) || 0)))
       const usedPct = round2(Math.max(0, Math.min(100, 100 - rem)))
@@ -3024,14 +3035,20 @@ function toMagpieUsage(reading, provider) {
   }
 
   const total = Number(b.total) || 0
-  const unit = packages[0]?.unit ?? '积分'
+  // 顶层余额的 unit 取**第一个非百分比**包的：并发限流窗（Gemini 的 `%` 窗）的
+  // remaining 是「还剩百分之几」，不是余额，拿它当余额会写出 `5 %` 这种读数
+  // （2026-11-30 审查实测：pct 窗与独立池共存时早退分支被绕过，balance 变成 "5 %"）。
+  const unit = packages.find((p) => unitKey(p.unit) !== '%')?.unit ?? packages[0]?.unit ?? '积分'
+  const unitIsPct = unitKey(unit) === '%'
   // 顶层 `until` 只取**真实套餐到期时间**（不拿人为每日零点重置冒充账号过期日）。
   const realUntils = [
     ...windows.map((w) => w.runsOutAt).filter((t) => Number.isFinite(t) && t > 0),
     ...entries.filter((e) => e.active && !e.isDaily && !e.isZcodeDaily).flatMap((e) => e.realExpiries || []),
   ].filter((t) => Number.isFinite(t) && t > 0)
 
-  const balanceText = total > 0 ? `${fmtScaled(total, unit)} ${unit}`.trim() : ''
+  // 顶层余额：`%` 是并发限流读数，不是余额 —— 唯一单位是百分比时干脆不报
+  // （magpie 会按窗口自己画进度条，顶层余额报 `5 %` 只会误导）。
+  const balanceText = total > 0 && !unitIsPct ? `${fmtScaled(total, unit)} ${unit}`.trim() : ''
   const windowedTotal = (() => {
     if (!Object.hasOwn(WALLET_WINDOW_POOLS, provider)) return ''
     const counted = entries.filter((e) => e.active && !e.exclusive)
