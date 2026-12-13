@@ -62,6 +62,7 @@
  * RPC 只会多一份编排）。取到的档位挂在 {@link GeminiBalanceResult.tier} 上，
  * 失败就 `undefined`（不渲染那一行），**绝不影响配额行**。
  */
+import { getChannelFetcher } from './channel-http-client.js';
 import { roundCredits } from './credits.js';
 import { GEMINI, GEMINI_CREDITS_TIMEOUT_MS, GEMINI_DEFAULT_PROJECT, GEMINI_ENDPOINT_SANDBOX, GEMINI_LOAD_CODE_ASSIST_BODY, GEMINI_LOAD_CODE_ASSIST_PATH, GEMINI_QUOTA_CACHE_TTL_MS, GEMINI_QUOTA_PATH, geminiHeaders, } from './gemini.js';
 /** 未授权时的文案（原版 `MessageUnauthorized`，面板据此区分「没登录」）。 */
@@ -258,7 +259,7 @@ export async function fetchGeminiCreditBalance(credential, _product = GEMINI, op
         if (cached !== undefined && now - cached.at < GEMINI_QUOTA_CACHE_TTL_MS)
             return cached.result;
     }
-    const result = await requestQuota(credential, options.fetcher ?? fetch);
+    const result = await requestQuota(credential, options.fetcher ?? getChannelFetcher('gemini'));
     cache.set(token, { at: now, result });
     return result;
 }

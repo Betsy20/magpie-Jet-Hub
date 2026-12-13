@@ -46,7 +46,8 @@
  * 「不带该键」**，并留一条 warn（静默丢弃是本仓库明令禁止的）。档位声明只取远端下发的
  * `supported_reasoning_levels`，未知模型不臆造。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog, isCatalogFreshFor, } from './model-catalog.js';
 import { broadcastCatalogChanged } from './catalog-broadcast.js';
 import { registerAdapterIdempotent } from './llm-register-compat.js';

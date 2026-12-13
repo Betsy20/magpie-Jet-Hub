@@ -52,6 +52,7 @@
  * @module src/monkeycode-credits.ts
  */
 import { prng, readCapChallenge, readCapToken, solveChallenge, solveChallengeYielding, } from './cap-pow.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { MONKEYCODE, MONKEYCODE_PLAN_DAILY_LIMIT, } from './monkeycode-product.js';
 import { MONKEYCODE_SESSION_COOKIE_NAME } from './monkeycode-browser-login.js';
 import { normalizeSessionCookie } from './session-cookie.js';
@@ -137,7 +138,7 @@ export function isMonkeycodeSessionExpiredError(message) {
 }
 /** 发一个平台请求并把响应体读成 JSON（非 JSON 也带原文片段，便于诊断）。 */
 async function platformRequest(cookie, url, init, product, deps) {
-    const fetcher = deps.fetchImpl ?? fetch;
+    const fetcher = deps.fetchImpl ?? getChannelFetcher(product.id, deps.accountId ?? '');
     const headers = platformHeaders(cookie, product);
     if (init.body !== undefined)
         headers['content-type'] = 'application/json';

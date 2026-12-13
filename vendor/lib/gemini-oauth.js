@@ -24,6 +24,7 @@
  */
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
+import { getChannelFetcher } from './channel-http-client.js';
 export const GEMINI_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GEMINI_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 export const GEMINI_USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v2/userinfo';
@@ -232,7 +233,7 @@ async function postGeminiForm(endpoint, form, fetcher, signal) {
 }
 /** 用授权码换令牌（**必须**带 client_secret，见文件头第 1 条）。 */
 export async function exchangeGeminiCode(code, redirectUri, options = {}) {
-    const fetcher = options.fetcher ?? fetch;
+    const fetcher = options.fetcher ?? getChannelFetcher('gemini');
     const payload = await postGeminiForm(GEMINI_TOKEN_ENDPOINT, {
         client_id: geminiClientId(),
         client_secret: geminiClientSecret(),
@@ -251,7 +252,7 @@ export async function exchangeGeminiCode(code, redirectUri, options = {}) {
 export async function refreshGeminiCredential(refreshToken, options = {}) {
     if (refreshToken === '')
         throw new Error('没有 refresh_token，需要重新授权');
-    const fetcher = options.fetcher ?? fetch;
+    const fetcher = options.fetcher ?? getChannelFetcher('gemini');
     const payload = await postGeminiForm(GEMINI_TOKEN_ENDPOINT, {
         client_id: geminiClientId(),
         client_secret: geminiClientSecret(),
@@ -269,7 +270,7 @@ export async function refreshGeminiCredential(refreshToken, options = {}) {
  * 静默吞掉了一切异常，导致无从排查。
  */
 export async function fetchGeminiUserInfo(accessToken, options = {}) {
-    const fetcher = options.fetcher ?? fetch;
+    const fetcher = options.fetcher ?? getChannelFetcher('gemini');
     const init = { headers: { Authorization: `Bearer ${accessToken}` } };
     if (options.signal !== undefined)
         init.signal = options.signal;
@@ -299,7 +300,7 @@ export async function fetchGeminiUserInfo(accessToken, options = {}) {
 export async function revokeGeminiToken(token, options = {}) {
     if (token === '')
         return;
-    const fetcher = options.fetcher ?? fetch;
+    const fetcher = options.fetcher ?? getChannelFetcher('gemini');
     try {
         await postGeminiForm(GEMINI_REVOKE_ENDPOINT, { token }, fetcher, options.signal);
     }
@@ -406,7 +407,7 @@ export async function startGeminiOAuthFlow(options = {}) {
         closed = true;
         await Promise.all(servers.map((server) => new Promise((resolve) => server.close(() => resolve()))));
     };
-    const fetcher = options.fetcher ?? fetch;
+    const fetcher = options.fetcher ?? getChannelFetcher('gemini');
     const timeoutMs = options.timeoutMs ?? GEMINI_AUTH_FLOW_TIMEOUT_MS;
     const result = Promise.race([
         codePromise,

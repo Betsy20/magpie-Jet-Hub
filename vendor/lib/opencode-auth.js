@@ -76,18 +76,18 @@ export function listIdentitySlots(entries, userAgent) {
     for (const entry of entries) {
         if (!entry.enabled)
             continue;
-        // ⚠️ 非法代理**降级为直连并继续**：用户可能只是临时填了个错地址，
-        // 不该让整个 provider 的所有账号都发不出请求（那比「悄悄走了直连」
-        // 更难排查 —— 用户会看到「明明配了代理却好像没走」）。
-        const normalized = entry.proxy === undefined || entry.proxy.trim().length === 0
+        const rawProxyText = typeof entry.proxy === 'string' ? entry.proxy.trim() : '';
+        const isForcedDirect = rawProxyText.toLowerCase() === 'direct';
+        const normalized = rawProxyText.length === 0 || isForcedDirect
             ? undefined
-            : normalizeProxy(entry.proxy);
+            : normalizeProxy(rawProxyText);
         const anonymous = isAnonymousCredential(entry.apiKey);
         slots.push({
             id: entry.id,
             kind: anonymous ? 'anonymous' : 'account',
             apiKey: entry.apiKey,
             proxy: normalized !== undefined && normalized.ok ? normalized.proxy : undefined,
+            ...(isForcedDirect ? { rawProxy: 'direct' } : rawProxyText.length > 0 ? { rawProxy: rawProxyText } : {}),
             // ⚠️ 缺指纹时走 **`poolEntrySnapshot`（唯一实现）**，不要在这里写第二份
             //    `identity = anonymous ? entry.id : entry.apiKey` + `deriveProjectId`：
             //    那个规则的唯一权威在 `poolEntrySnapshot`，两处各写一份会分叉，

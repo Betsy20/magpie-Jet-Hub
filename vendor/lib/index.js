@@ -1,5 +1,5 @@
+import { LlmError } from './llm-error-compat.js';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
-import { LlmError } from '@deepseek-ai/dsh-llm';
 import Schema from '@deepseek-ai/schemastery';
 // Codely 的续期服务对象（2026-10-20：推理已走 HTTP 自签，这里只负责续期）
 import { CodelyAuth } from './codely-auth-service.js';
@@ -14,7 +14,7 @@ import { registerLobsteraiLlm } from './lobsterai-adapter.js';
 import { registerQoderLlm } from './qoder-adapter.js';
 import { registerTraeLlm } from './trae-adapter.js';
 import { registerClineLlm } from './cline-adapter.js';
-import { registerLoomyLlm, parseLoomyRemoteModels } from './loomy-adapter.js';
+import { registerLoomyLlm, mergeLoomyRemoteCatalogs, parseLoomyRemoteModels } from './loomy-adapter.js';
 import { registerRaccoonLlm } from './raccoon-adapter.js';
 import { CODEARTS_CREDENTIAL_REF, CodeArtsAuth } from './service.js';
 import { isRemoteCatalogComplete } from './models.js';
@@ -34,11 +34,11 @@ import { registerZcodeLlm } from './zcode-adapter.js';
 import { ZCODE } from './zcode-product.js';
 import { ZCODE_CAPTCHA_FALLBACK } from './zcode-captcha.js';
 import { AccountPool, allAccountsRateLimitedForModel } from './account-pool.js';
-import { geminiFetchForAccount, setGeminiProxyPool } from './gemini-proxy.js';
+import { geminiFetchForAccount, geminiLoginFetchForAccount, setGeminiProxyPool } from './gemini-proxy.js';
 import { qoderFetchForAccount, setQoderProxyPool } from './qoder-proxy.js';
 import { qoderTrafficGuardEnabled } from './qoder-traffic-guard.js';
 import { foldReasonErrors } from './locked-error-text.js';
-import { MultiAccountRefreshScheduler } from './refresh-scheduler.js';
+import { isInactiveFiberState, MultiAccountRefreshScheduler } from './refresh-scheduler.js';
 import { hasLegacyNamespaceRegistration, settingsOf, suppressAutoSettingsPage } from './settings-compat.js';
 import { DEFAULT_BODY_LIMITED_IMAGE_MAX_BYTES } from './image-budget.js';
 import { buildRaccoonNickname, registerJetHubRpc } from './jet-hub-rpc.js';
@@ -52,6 +52,7 @@ import { createTokenLedgerStore } from './token-ledger-store.js';
 import { resolveCreditWindow, safeCreditWindowReader } from './credit-window.js';
 import { BuddyBalanceSelector } from './buddy-balance-selector.js';
 import { createCredentialResolver, NO_FREE_MODEL } from './credential-resolver.js';
+import { decideSubagentStart, registerSubagentStartIfNeeded } from './subagent-start.js';
 import { LOBSTERAI } from './lobsterai-product.js';
 import { QODER, QODER_CN } from './qoder-product.js';
 import { TRAE } from './trae-product.js';
@@ -104,6 +105,8 @@ import { fetchAstudioBalanceDetailed, fetchAstudioCreditBalance } from './astudi
 //    ⚠️ 注意两站的 Detailed 签名带 `xff`（国际站要伪造 X-Forwarded-For），
 //       故接线时必须逐站传各自的 `pool.minimaxXff()`，不能照抄一个。
 import { fetchMinimaxCreditBalance, fetchMinimaxCreditBalanceDetailed } from './minimax-credits.js';
+// ⚠️ 2026-10-16：loomy 选号吃共享读数时需要 `CreditBalance` 形状（两池）。
+import { fetchCreditBalance } from './credits.js';
 // ⚠️ AutoClaw 两站（2026-10-21，用户要求「补锁定开关」）：`fetchAutoclawCreditBalance`
 //    是 `fetchAutoclawBalanceDetailed` 的薄封装。两个变体**都接**（见上方长注释）。
 //    ⚠️ 它的第二参是 `options?: AutoclawCreditsOptions`（`{ product, fetcher? }`），
@@ -124,14 +127,14 @@ import { resolveJetHubHome } from './jet-hub-store.js';
 //    （两个路径的包各有一份模块实例，但 `globalThis` 共享）、以及 dispose 后
 //    永不清理（`setMinimaxProxyPool(undefined)` 清不掉它）。
 //    ⇒ 收敛到 `minimax-proxy.ts` 的同一个 `minimaxPoolRef`，与 gemini 逐格同构。
-import { minimaxIntlFetchForAccount, minimaxIntlXffForProbe, setMinimaxProxyPool, } from './minimax-proxy.js';
+import { minimaxIntlFetchForAccount, minimaxIntlXffForProbe, setMinimaxProxyPool } from './minimax-proxy.js';
 import { MINIMAX, MINIMAX_INTL } from './minimax-product.js';
 // ⚠️ `PROVIDER_REGISTRY` 供 namespace 清单派生（`registerProviderSettings` 的实参）；
 //    `descriptorOf` 供**能力注册表**逐项取元数据（见下面的注册段）。
 //    brief 原稿称「Task 1 已加过 `descriptorOf`，合并进同一行」，实测**没有** ——
 //    故 Task 2 才把它并进本行。
 import { PROVIDER_REGISTRY, descriptorOf } from './provider-registry.js';
-import { registerProviderRuntime, registerBalanceCache, expiryOf, runtimeOf, wiredRefreshTargets } from './provider-runtime.js';
+import { registerProviderRuntime, registerBalanceCache, releaseProviderRuntimes, expiryOf, runtimeOf, wiredRefreshTargets } from './provider-runtime.js';
 // ⚠️ Task 8：探测适配器的**构造**从 `account-probe.ts` 搬到本文件（注册处）——
 //    那里已改为查注册表，未登记则抛错（不再有 `else` 兜底交给 CodeArtsAdapter）。
 //    ⇒ 这里需要**全部**会写 `modelRateLimits` 的适配器类（含 loomy / raccoon，
@@ -222,6 +225,17 @@ import { AgnescodeAuth } from './agnescode-auth.js';
 import { AgnescodeAdapter, registerAgnescodeLlm } from './agnescode-adapter.js';
 import { AGNESCODE, AGNESCODE_INTL } from './agnescode-product.js';
 import { agnescodeSessionExpired, parseAgnescodeCredential, trustAgnescodeBffBase } from './agnescode.js';
+import { TodayAuth } from './today-auth.js';
+import { TodayAdapter, registerTodayLlm, selectUsableTodaySlots } from './today-adapter.js';
+import { TODAY, TODAY_INTL } from './today-product.js';
+import { parseTodayCredential } from './today.js';
+// QuWork（`quwork`，2026-12-08）：基于 DSH 的 AI 工作台，模型网关是标准
+// OpenAI 兼容；账号入口是网页登录（`quwork.cn/chat/login`），登录后从
+// localStorage 读回 `llm_token`。
+import { QurworkAuth } from './qurwork-auth.js';
+import { QurworkAdapter, registerQurworkLlm } from './qurwork-adapter.js';
+import { QURWORK } from './qurwork-product.js';
+import { qurworkHeaders, qurworkModelsUrl } from './qurwork.js';
 import { GEMINI_DEFAULT_PROJECT, GEMINI_SESSION_LANE_SMOKE } from './gemini.js';
 import { createProviderCredits, creditsOf } from './provider-credits.js';
 import { createProviderOnboarding, onboardingOf } from './provider-onboarding.js';
@@ -271,6 +285,9 @@ import { OPENCODE } from './opencode-product.js';
 import { MODELS_DEV_TTL_MS, primeModelsDev, refreshModelsDev } from './models-dev-cache.js';
 import { invalidateOpencodeCapabilities } from './opencode-capability.js';
 import { closeAllProxyDispatchers } from './opencode-proxy.js';
+import { PROXY_SUPPORTED_CHANNELS, getActiveNetworkConfig, initNetworkConfig, resolveEffectiveProxy, sanitizeNetworkPanelSettings, } from './network-config.js';
+import { activateNetworkPanelSettings } from './network-settings-rpc.js';
+import { clearChannelAccountProxyLookups, closeAllChannelTransports, getChannelFetcher, registerChannelAccountProxyLookup, } from './channel-http-client.js';
 import { execFile } from 'node:child_process';
 /**
  * 懒加载的 OpenCode UA：首个请求要发时才探测本机 opencode 版本，探测一次即缓存。
@@ -616,6 +633,59 @@ async function autoclawSelfHeal(pool, ctx) {
  * 域守卫从硬编码清单 + {@link PROBE_EXEMPT} 派生锁死（漏挂会让它**点名**变红）。
  */
 /**
+ * ★★★ **子代理的「主代理起点」解析**（2026-11-26 从 `apply()` 内抽到模块级）。
+ *
+ * ## 为什么抽出来
+ *
+ * 上游审计第四轮（PR #158）要求给 P0-A 补**行为级守卫**，但原实现是
+ * `apply()` 里的局部闭包 ⇒ **单测拿不到** ⇒ 只能写源码正则，
+ * 而源码正则对 `if (false && …)` 天然免疫（上游实测 116 条全绿）。
+ *
+ * ⇒ 抽出成纯函数（依赖全部**注入**），可被真值驱动地测。
+ *
+ * ## 判据（与 `credential-resolver` **必须同源**）
+ *
+ * | 级 | 来源 | 何时有效 |
+ * |---|---|---|
+ * | ① | `activeAccountOf(父会话)` | 父会话**发过请求**（绝大多数）|
+ * | ② | `preferredRotationFor(父会话)` | 插件刚重启 / 父会话还没发过请求 |
+ *
+ * ⚠️ **顺序不能反**（这是 P0-A 的缺陷本体）：
+ * 原来这里只有 ②，而报障的 codearts 正好落在错的一边 ——
+ *
+ * - 主代理下拉框 `acc1`、**实际在用 `acc3`**、子代理 `sequence` slot=0；
+ * - 只读下拉框 ⇒ `(0+1)%4 = 1` ⇒ `acc2`（**错**，上游实测就是这个值）；
+ * - 读实际在用 ⇒ `(2+1)%4 = 3` ⇒ `acc4`（**对**）。
+ *
+ * `credential-resolver.ts` 那条腿一直是 `activeAccountOf ?? preferredRotationFor`
+ * （见其 `:858` / `:1041`）⇒ 本函数与它**逐字同源**（本仓红线：同一语义不得两套）。
+ *
+ * @returns 主代理起点账号 id；拿不到 ⇒ `undefined`（调用方按「无锚点」降级）
+ */
+export function resolveSubagentMainStartId(pool, providerId, sessionId, 
+/** 父会话兜底来源（`apply()` 内的 `resolveSubagentParent`）。 */
+resolveParent) {
+    if (sessionId === undefined || sessionId.length === 0)
+        return undefined;
+    try {
+        /**
+         * ⚠️ **两个父会话来源都要试**：分配记录（落盘，跨重启可靠）优先，
+         * 会话头（`agents` 注册表）兜底 —— 分配记录还没建立的首轮只能靠后者。
+         */
+        const assignmentParent = pool.subagentAssignmentOf?.(providerId, sessionId)?.parentSessionId;
+        const mainSessionId = assignmentParent ?? resolveParent(sessionId);
+        if (mainSessionId === undefined || mainSessionId.length === 0)
+            return undefined;
+        /** ★ **实际在用优先**，缺失才回落下拉框（见上方判据表）。 */
+        return pool.activeAccountOf?.(providerId, mainSessionId)
+            ?? pool.preferredRotationFor?.(providerId, mainSessionId);
+    }
+    catch {
+        /** ⚠️ 任何异常都不能影响选号（这是每发请求都要跑的路径）。 */
+        return undefined;
+    }
+}
+/**
  * 探测路径的槽（AgnesCode）。
  *
  * ⚠️ 与其它 provider 的差别：本家的凭据不是「一个 key」，而是
@@ -627,6 +697,10 @@ async function autoclawSelfHeal(pool, ctx) {
  *      面板输入，可能被手改；把 `Authorization` 发到任意域名是凭据外泄。
  *
  * 抛错会被 `listModels` 的调用方（probe）接住并展示，不会静默。
+ *
+ * ⚠️ **注释归还记录**（2026-11-26）：抽 `resolveSubagentMainStartId` 时
+ *    这段注释被挤到了那个函数头上 ⇒ `probeSlotOf` 一度无注释。
+ *    上游审计第四重点名「JSDoc 错挂」，此处归还。
  */
 function probeSlotOf(product, credential) {
     const text = typeof credential === 'string' ? credential : JSON.stringify(credential ?? {});
@@ -645,6 +719,13 @@ function probeSlotOf(product, credential) {
     }
     return { accountId: product.id, credential: parsed };
 }
+function todayProbeSlotOf(product, credential) {
+    const text = typeof credential === 'string' ? credential : JSON.stringify(credential ?? {});
+    const parsed = parseTodayCredential(text, product.realm);
+    if (parsed === undefined)
+        throw new Error('凭据不是合法的 Today 会话（缺少 session cookie）');
+    return { accountId: product.id, credential: parsed };
+}
 export const probeById = {
     // CodeBuddy 系（buddy / workbuddy）→ BuddyAdapter，按各自 product 发请求。
     buddy: {
@@ -656,11 +737,13 @@ export const probeById = {
         }),
     },
     workbuddy: {
-        createProbeAdapter: (ref, credential) => new BuddyAdapter({
+        createProbeAdapter: (ref, credential, entry) => new BuddyAdapter({
             credentialRef: credentialRef(ref),
             resolveCredential: async () => credential,
             refresh: async () => { },
             product: WORKBUDDY,
+            fetchFor: (id) => getChannelFetcher(WORKBUDDY.id, id),
+            accountIdOverride: entry?.id ?? '',
         }),
     },
     // LobsterAI → 自己的端点与头族。
@@ -700,13 +783,12 @@ export const probeById = {
         }),
     },
     qodercn: {
-        // 同上：两站共用同一个适配器类，只换 product。
+        // 同上：两站共用同一个适配器类，只换 product；中国版保持直连不接代理。
         createProbeAdapter: (ref, credential, entry, options) => new QoderAdapter({
             credentialRef: credentialRef(ref),
             resolveCredential: async () => credential,
             refresh: async () => { },
             product: QODER_CN,
-            fetchFor: qoderFetchForAccount,
             currentAccountId: () => entry?.id ?? '',
             trafficGuardEnabled: () => options?.qoderTrafficGuardEnabled ?? qoderTrafficGuardEnabled(),
         }),
@@ -729,7 +811,12 @@ export const probeById = {
     modelscope: {
         createProbeAdapter: (ref, credential) => new ModelscopeAdapter({
             credentialRef: credentialRef(ref),
-            slots: async () => [{ id: MODELSCOPE.id, apiKey: credential.access_token }],
+            // ★ 站点随账号（一个 provider 双站，issue #215）：probe 也要按该账号的站点打
+            slots: async () => [{
+                    id: MODELSCOPE.id,
+                    apiKey: credential.access_token,
+                    region: credential.region,
+                }],
             product: MODELSCOPE,
             // ⚠️ 不传 `warn`：`probeById` 是**模块级**常量（在 `apply()` 之前求值），
             //    此处**没有 `ctx`**。与 cline / lobsterai 的 probe 条目同款。
@@ -794,9 +881,23 @@ export const probeById = {
     // 国际站（`agnescodeintl`）—— 与国内站逐行同构，只差 `product`。
     // ⚠️ 同样必须单独一条（理由逐字同上）。
     agnescodeintl: {
-        createProbeAdapter: (ref, credential) => new AgnescodeAdapter({
+        createProbeAdapter: (_ref, credential, entry) => new AgnescodeAdapter({
             product: AGNESCODE_INTL,
             slots: async () => [probeSlotOf(AGNESCODE_INTL, credential)],
+            fetchFor: () => getChannelFetcher(AGNESCODE_INTL.id, entry?.id ?? ''),
+        }),
+    },
+    today: {
+        createProbeAdapter: (_ref, credential) => new TodayAdapter({
+            product: TODAY,
+            slots: async () => [todayProbeSlotOf(TODAY, credential)],
+        }),
+    },
+    todayintl: {
+        createProbeAdapter: (_ref, credential, entry) => new TodayAdapter({
+            product: TODAY_INTL,
+            slots: async () => [todayProbeSlotOf(TODAY_INTL, credential)],
+            fetchFor: () => getChannelFetcher(TODAY_INTL.id, entry?.id ?? ''),
         }),
     },
     // 百智云（`baizhi`）—— 静态 `sk-` Key 直连，无平台登录态、无每日额度。
@@ -816,6 +917,22 @@ export const probeById = {
                     apiKey: credential.access_token,
                 }],
             product: BAIZHI,
+        }),
+    },
+    // QuWork（2026-12-08）—— 标准 OpenAI 兼容 + Bearer，探测只喂**这一份**凭据。
+    //
+    // ⚠️ 必须**单独一条**：`probeById` 按 provider id 取工厂，漏了这一条
+    //    ⇒ 账号卡片上的「重测」按钮点了没反应（查不到就回「不支持探测」，全程静默）。
+    // ⚠️ 不传 `warn` / `accountPool`：`probeById` 是**模块级**常量（在 `apply()` 之前
+    //    求值），此处没有 `ctx`、也没有池。
+    qurwork: {
+        createProbeAdapter: (ref, credential) => new QurworkAdapter({
+            credentialRef: credentialRef(ref),
+            slots: async () => [{
+                    id: QURWORK.id,
+                    credential: credential,
+                }],
+            product: QURWORK,
         }),
     },
     // 腾讯 Marvis（2026-11-09）—— OAuth 凭据（QQ / 微信），探测只喂**这一份**。
@@ -1103,8 +1220,51 @@ export function apply(ctx) {
     registerProviderSettings(ctx, ...PROVIDER_REGISTRY
         .map((d) => d.settingsNamespace)
         .filter((ns) => ns !== undefined));
+    // ⚠️ 启动期一次性加载并校验网络/代理配置（仅格式校验 + fail-fast，不探网络连通性）
+    initNetworkConfig({ home: resolveJetHubHome(ctx), logger: ctx.logger });
     const service = new CodeArtsAuth(ctx);
     const pool = new AccountPool(ctx);
+    try {
+        // 启动认证、模型 bootstrap 与其它网络活动前，先清洗再恢复上次保存的渠道/全局路由（单条坏值不影响其余有效配置）。
+        const rawPanel = pool.getNetworkPanelSnapshot().settings;
+        const droppedFields = new Set();
+        const cleanPanel = sanitizeNetworkPanelSettings(rawPanel, {
+            onDrop: (field) => droppedFields.add(field),
+        });
+        if (droppedFields.size > 0) {
+            ctx.logger?.warn?.(`[network-config] 启动恢复面板代理设置时已忽略无效字段：${[...droppedFields].join(', ')}`);
+        }
+        activateNetworkPanelSettings(cleanPanel);
+    }
+    catch {
+        ctx.logger?.warn?.('[network-config] 暂未能读取面板代理设置，仅使用文件和环境配置');
+    }
+    /**
+     * ★★★ **升级迁移告警：进程级 `HTTP(S)_PROXY` 不再是出口代理来源**（PR #205）。
+     * Placed after activateNetworkPanelSettings so users configured via Panel are NOT falsely warned.
+     */
+    {
+        const envProxy = (process.env.HTTPS_PROXY ?? process.env.https_proxy
+            ?? process.env.HTTP_PROXY ?? process.env.http_proxy ?? '').trim();
+        if (envProxy.length > 0) {
+            const net = getActiveNetworkConfig();
+            // 只在「确实没有任何渠道/全局代理配置（含面板）」时才吵：已经迁好的用户不该看到它。
+            const anyConfigured = PROXY_SUPPORTED_CHANNELS.some((channel) => {
+                return resolveEffectiveProxy(net, channel, '', { targetUrl: 'https://example.invalid/' }).mode === 'proxy';
+            });
+            if (!anyConfigured) {
+                ctx.logger.warn('[jet-hub] 检测到进程环境里的 HTTP(S)_PROXY，但本插件**不再读取**进程级代理变量'
+                    + '（避免国内渠道误走代理、以及跨渠道共用连接池）。'
+                    + '需要给海外渠道配出口代理请改用：Jet Hub 设置 →「网络与代理」，'
+                    + `或 \`$DSH_HOME/network.yaml\` 的 \`defaults.proxy\` / \`C2A_PROXY_<渠道>\`。`
+                    + `（影响渠道：${PROXY_SUPPORTED_CHANNELS.join(' / ')}）`);
+            }
+        }
+    }
+    registerChannelAccountProxyLookup('gemini', (id) => pool.geminiProxyFor(id));
+    registerChannelAccountProxyLookup('opencode', (id) => pool.opencodeProxyFor(id));
+    registerChannelAccountProxyLookup('qoder', (id) => pool.qoderProxyFor(id));
+    registerChannelAccountProxyLookup('minimaxintl', (id) => pool.minimaxIntlProxyFor(id));
     /**
      * **AutoClaw 存量账号去重自愈**（2026-10-19 用户三次报障后定稿）。
      *
@@ -1194,7 +1354,7 @@ export function apply(ctx) {
     //   （`registerJetHubRpc` 的 4 形参不变式不许加第 5 个），故走与
     //   `ProviderRuntime.credits` 同一张表（见 `provider-runtime.ts` 的说明）。
     //   ⚠️ 未注册 ⇒ 端点回退到自己的原路径（行为与升级前一致）—— 那是刻意的降级。
-    registerBalanceCache(balanceCache);
+    registerBalanceCache(balanceCache, ctx.fiber);
     /**
      * ★★ **余额缓存的后台刷新器**（2026-10-18，Task 2）。
      *
@@ -1348,14 +1508,173 @@ export function apply(ctx) {
             // codearts 原先**完全不认起点** —— 面板渲染下拉框、`account.setRotation`
             // 落盘与回读都成功，但选号层从不读它，功能**静默失效且零报错**
             //（适配器签名少一个参数，tsc 因函数参数逆变也不报）。
-            const rotationStartId = sessionId === undefined
+            /**
+             * ⚠️ **必须是 `let`**：子代理起点会覆盖它（下面）。
+             */
+            let rotationStartId = sessionId === undefined
                 ? undefined
                 : pool.preferredRotationFor('codearts', sessionId);
+            /**
+             * ★★★ **子代理起点分配**（2026-11-25）。
+             *
+             * ## 为什么必须加在这里
+             *
+             * 本家**自建选号**（不走 `createCredentialResolver`）⇒ 子代理那套
+             * 「用户手选 / 系统 pin / 位次 / 档位内错开」判据原本**完全拿不到**：
+             * 用户在面板里给子代理设了策略，对 codearts **静默无效、零报错**
+             *（与 `officeace` 同一形态的漏接线）。
+             *
+             * ## 为什么调共享函数而不是手写
+             *
+             * 判据全在 `src/subagent-start.ts`（与 `credential-resolver` **同一份实现**）。
+             * 手写一份会让同一语义两套实现必然漂移 —— 本套逻辑上游已改 **6 轮审计**。
+             *
+             * ## ⚠️ **本家没有余额分档 selector**
+             *
+             * codearts **不做积分分档**（无 `buddyBalanceTier` 概念）⇒ 不传 `selector`
+             * ⇒ `decideSubagentStart` 内 `bestTierAnchorId` / `sameTierAsMainStart`
+             * 两层降级为「全池」⇒ **错开变成纯索引错开**（这正是本家应有的语义：
+             * 没有档位可分，只需要不撞同一个号）。
+             *
+             * ## ⚠️ 零回归
+             *
+             * 未配置子代理 / `startMode` 缺失 / `follow` ⇒ `decideSubagentStart`
+             * 返回 `startId === undefined` ⇒ 保持上面的既有行为**逐字节不变**。
+             */
+            /**
+             * ★★★ **必须「先登记、再算起点」**（2026-11-25 修 Bug 1，用户报障
+             * 「子代理设置里面的帐号分布方式不成功」）。
+             *
+             * ## 根因
+             *
+             * `decideSubagentStart` 读 `assignment.slot` 算错开位次，而那张表
+             * **只有 `recordSubagentStart` 会写**。本家原先**完全没有登记调用**：
+             *
+             * | provider | 选起点 | 登记分配 |
+             * |---|---|---|
+             * | buddy 系 | ✅ | ✅ |
+             * | **codearts（本处）** | ✅ | ❌ **原先没有** |
+             * | **officeace** | ✅ | ❌ **原先没有** |
+             *
+             * ⇒ `assignment` 恒 `undefined` ⇒ `slot` 兜底 `0`
+             * ⇒ **所有子代理同一个起点** ⇒ 用户看到「分布方式没生效」。
+             *
+             * ⚠️ **顺序不能反**：`recordSubagentStart` 内部先同步更新缓存
+             * （见 `account-pool.ts`），故登记后**紧接着**的 `decideSubagentStart`
+             * 就能读到新 slot。反过来的话本次请求仍读到旧值（`undefined`）。
+             *
+             * ⚠️ 判据走共享的 `registerSubagentStartIfNeeded` —— 与
+             *    `credential-resolver` **同一份实现**（本仓红线：同一语义不得两套）。
+             */
+            registerSubagentStartIfNeeded({
+                pool,
+                providerId: 'codearts',
+                sessionId,
+                parentSessionId: pool.subagentAssignmentOf?.('codearts', sessionId)?.parentSessionId
+                    ?? (sessionId === undefined ? undefined : resolveSubagentParent(sessionId)),
+                setting: pool.subagentRotationFor?.('codearts'),
+            });
+            /**
+             * ★★★ **必须先确认「本会话是子代理」，再算起点**
+             *（2026-11-26 上游审计 P0-1 修复）。
+             *
+             * ## 缺陷（审计原话）
+             *
+             * > 「`subagent-start.ts:150  if (!options.hasAssignment) return false`
+             * >   **但它只覆盖 `resolver` 那条腿**。而 codearts 走的是**另一条腿**：
+             * >   `index.ts:1521  const subagentStart = decideSubagentStart({ ... })  // ← 没有 hasAssignment`」
+             *
+             * ## 实测（我复现了）
+             *
+             * | 主代理配置 | 实测（修前）|
+             * |---|---|
+             * | `sequence` | `acc1 → acc2` ❌ |
+             * | `reverse` | `acc1 → acc3` ❌ |
+             * | `hash` | `acc1 → acc3` ❌ |
+             *
+             * ⇒ **主代理一配子代理策略就被改号** —— 修 bug 引入更坏的 bug。
+             *
+             * ## 判据与 `credential-resolver` **同源**（本仓红线：同一语义不得两套）
+             *
+             * `credential-resolver` 用 `shouldDecideSubagentStartOnFirstUse`（含 `hasAssignment`）。
+             * 这里**不能直接复用那个函数** —— 它管的是「首次写起点」，而 codearts 这条腿
+             * 是「每次请求算起点」（它没有 `preferredRotation` 落盘）。
+             * ⇒ 只取它**同样的一条判据**：`subagentAssignmentOf !== undefined`。
+             *
+             * ⚠️ 主代理**永不登记**分配表 ⇒ 这条闸门对主代理恒 `false` ⇒ 零回归。
+             */
+            const codeartsIsSubagent = sessionId !== undefined
+                && sessionId.length > 0
+                && pool.subagentAssignmentOf?.('codearts', sessionId) !== undefined;
+            if (codeartsIsSubagent) {
+                const subagentStart = decideSubagentStart({
+                    providerId: 'codearts',
+                    sessionId,
+                    candidateIds: pool.listAccountsByProvider('codearts')
+                        .filter((a) => a.enabled)
+                        .map((a) => a.id),
+                    // ⚠️ codearts 无余额分档 ⇒ 「永久积分」这个概念对它不存在，恒 true。
+                    allowPermanent: true,
+                    pool,
+                    /**
+                     * ⚠️ **主代理起点必须从「父会话」读**（不是子代理自己的）：
+                     * 子代理的 sessionId 不可能被用户设过起点 ⇒ 恒 undefined
+                     * ⇒ 档位/错开基准整块失效（上游第四轮审计 P1 原话：
+                     * 「临期优先对子代理失效，child-2 拿到永久号」）。
+                     */
+                    ...(subagentMainStartIdOf('codearts', sessionId) === undefined
+                        ? {}
+                        : { mainSessionStartId: subagentMainStartIdOf('codearts', sessionId) }),
+                    ...(rotationStartId === undefined ? {} : { baseRotationStartId: rotationStartId }),
+                });
+                if (subagentStart.startId !== undefined) {
+                    rotationStartId = subagentStart.startId;
+                }
+            }
             // WARN modelId 恒传空串：codearts 刻意不做模型级限流（见
             // ratelimit-misreport-behavior.spec.ts 的「已知例外」一节）。PR #59 顺手
             // 写成 modelId ?? '' 会让它开始按模型过滤 —— 症状是「限流标记把账号
             // 筛空 ⇒ 取不到号 ⇒ 误报未登录」，正是该 spec 明写要防的第 13 个受害者。
             const available = await pool.getAvailableAccount('codearts', '', undefined, rotationStartId);
+            /**
+             * ★★★ **记下「本会话实际在用哪个号」**（2026-11-26 上游审计第二轮第 5 条修复）。
+             *
+             * ## 缺陷（审计原话）
+             *
+             * > 「**新方向「起点参照 = 主代理实际在用账号」—— 只对 buddy 有效**」
+             * >
+             * > | 检查 | 结果 |
+             * > |---|---|
+             * > | `setActiveAccount` 调用点 | **全仓只有 `resolver:728` 一处** |
+             * > | codearts / officeace | **自建选号 ⇒ 从不写 `activeAccount`**（实测 `undefined`）|
+             * > | ⇒ 对原报障两家 | **零作用**（仍参照下拉框）|
+             *
+             * ⇒ 用户实际报障的两家（codearts / officeace）恰恰**吃不到**这个新方向。
+             *
+             * ## 为什么必须在这里写
+             *
+             * `getAvailableAccount` 是**本家唯一的选号出口**（它内部走池的候选筛选 +
+             * 旋转起点）⇒ 在这里写 = 覆盖本家全部选号路径，且与
+             * `credential-resolver` 的 `report()` 出口**语义一致**（都是「本次真正选中的号」）。
+             *
+             * ⚠️ `sessionId === undefined`（目录 / 网关流量）不写 —— 与 `report()` 同判据。
+             * ⚠️ `available === null` 时写 `undefined`（清空）—— 否则过期 id 会让
+             *    子代理参照一个**早已不用的号**（与 `report(undefined)` 同语义）。
+             */
+            if (sessionId !== undefined) {
+                pool.setActiveAccount('codearts', sessionId, available?.entry?.id);
+            }
+            /**
+             * ⚠️ **这里原来有一段「选完回写 pin」的空 if 块，已删除**（2026-11-26）。
+             *
+             * 历史：它调 `pool.pinSubagentAccount(...)`，而该方法在
+             * `ff7cf8f9` 的重构中**已被删除**（子代理起点改存 `preferredRotation`）。
+             * ⇒ 只剩一个 `if (…) { }` 空壳，`subagentStart` 已移入上面的闸门块
+             *   ⇒ 编译报 `Cannot find name 'subagentStart'`。
+             *
+             * ⚠️ 不要再加回来：`AccountPool` 已无此方法，写了就是**静默 no-op**
+             *（上游审计第二轮「残留一项没清」点名的正是它）。
+             */
             return available?.credential;
         },
         // 续期按**账号池里的具体账号**走：`refreshAccountCredential` 读写的是
@@ -1476,10 +1795,18 @@ export function apply(ctx) {
         readCreditWindow: safeCreditWindowReader(pool),
         resolveCredential: resolveBuddyCredentialByRef,
     });
+    const fetcherForWorkbuddyCredential = async (credential) => {
+        const identity = typeof credential.access_token === 'string' ? credential.access_token : '';
+        if (identity.length === 0)
+            return getChannelFetcher(WORKBUDDY.id, '');
+        const hit = await pool.findAccountIdByCredential(WORKBUDDY.id, identity).catch(() => '');
+        return getChannelFetcher(WORKBUDDY.id, hit);
+    };
     const workbuddyBalanceSelector = new BuddyBalanceSelector({
         product: WORKBUDDY,
         readCreditWindow: safeCreditWindowReader(pool),
         resolveCredential: resolveBuddyCredentialByRef,
+        fetchBalance: async (credential, product) => fetchCreditBalance(credential, product, await fetcherForWorkbuddyCredential(credential)),
     });
     /**
      * 在「候选为空、即将退到单凭据 ref」这一刻，先证明失败原因是不是**限流**。
@@ -2289,6 +2616,35 @@ export function apply(ctx) {
         }
     };
     /**
+     * ★★★ **读「主代理当前起点」**（子代理错开的基准，2026-11-25）。
+     *
+     * ## 为什么必须单独一个函数
+     *
+     * 子代理的错开基准应当是**主代理正在用的那个号**，
+     * 而它存在 `preferredRotation[provider][主代理 sessionId]`。
+     * 子代理自己的 `sessionId` 是**另一个** —— 直接拿它去查恒 `undefined`
+     * （用户不可能给一个还没存在的子代理设过起点）。
+     *
+     * ⚠️ 上游第四轮审计 P1 的原话就是这个缺陷：
+     *   「临期优先对子代理失效：池 `[临期, 临期, 永久]` 时 `child-2`
+     *     会拿到永久号、先烧永久积分」。
+     *
+     * ## 父会话 id 的两个来源（优先级从高到低）
+     *
+     * | 来源 | 可靠性 |
+     * |---|---|
+     * | 分配记录里的 `parentSessionId`（落盘事实）| **高** |
+     * | `resolveSubagentParent`（会话头 / 进程内表）| 低 —— 重启后可能为空 |
+     *
+     * ⚠️ 两个都要试：只靠会话头会在「分配记录还没建立」的首轮窗口失效，
+     *    只靠分配记录会在「读不到会话头」的宿主版本差异下失效（两者互补）。
+     *
+     * @returns 主代理起点账号 id；拿不到 ⇒ `undefined`（调用方按「无锚点」降级）
+     */
+    const subagentMainStartIdOf = (providerId, sessionId) => 
+    /** ⚠️ 实现已抽到模块级 `resolveSubagentMainStartId`（可单测，见其注释）。 */
+    resolveSubagentMainStartId(pool, providerId, sessionId, resolveSubagentParent);
+    /**
      * Loomy 的「锁定永久积分 + 无可用账号」报错文案（issue IKMCOO 缺陷 2/3）。
      *
      * ⚠️ **与 buddy 那份分开**（不是漏抽）：Loomy 的口径是「**今日赠送额度**」
@@ -2394,7 +2750,10 @@ export function apply(ctx) {
     // 服务名由 BuddyAuth 依 product.id 派生，故两个产品分别注册为
     // ctx.buddyAuth / ctx.workbuddyAuth，互不覆盖。
     // 同样不注册斜杠命令：入口在 Jet Hub 的 WorkBuddy 面板。
-    const workbuddy = new BuddyAuth(ctx, { product: WORKBUDDY });
+    const workbuddy = new BuddyAuth(ctx, {
+        product: WORKBUDDY,
+        fetchFor: (id) => getChannelFetcher(WORKBUDDY.id, id),
+    });
     workbuddy.lastCatalogOutcome = { scopedOk: false, configOk: false };
     const workbuddyAdapter = registerBuddyLlm(ctx, {
         credentialRef: credentialRef(WORKBUDDY.defaultCredentialRef),
@@ -2434,6 +2793,7 @@ export function apply(ctx) {
         readImageRequest: makeReadImageRequest(ctx),
         accountPool: pool,
         product: WORKBUDDY,
+        fetchFor: (id) => getChannelFetcher(WORKBUDDY.id, id),
     });
     // ===== LobsterAI (有道龙虾) 服务 =====
     // 第三个产品线，但协议与腾讯系**完全不同**：不走 external-link 轮询登录，
@@ -2609,10 +2969,7 @@ export function apply(ctx) {
         if (identity.length === 0)
             return qoderFetchForAccount('');
         const hit = await pool.findAccountIdByCredential(QODER.id, identity).catch(() => '');
-        if (hit.length > 0)
-            return qoderFetchForAccount(hit);
-        const hitCn = await pool.findAccountIdByCredential(QODER_CN.id, identity).catch(() => '');
-        return qoderFetchForAccount(hitCn);
+        return qoderFetchForAccount(hit);
     };
     /**
      * Qoder 两站的**按「额度何时作废」分档选号器**（为「锁定永久积分」提供依据）。
@@ -2653,12 +3010,18 @@ export function apply(ctx) {
         product: QODER_CN,
         readCreditWindow: safeCreditWindowReader(pool),
         resolveCredential: resolveQoderCredentialByRef,
-        fetchBalance: async (credential, product) => fetchQoderCreditBalance(credential, product, await fetcherForQoderCredential(credential)),
-        // ⚠️ 中国版同样要接（同因）；它通常查得到，但**401 / 响应缺 qoderUsage** 时
-        //    同样只有详细变体能说清是哪一种。
-        fetchBalanceDetailed: async (credential, product) => fetchQoderBalanceDetailed(credential, product, {
-            fetcher: await fetcherForQoderCredential(credential),
-        }),
+        // ⚠️⚠️ **中国版（qodercn）刻意不传按账号 fetcher**（PR #205 的既定设计，
+        // 已由 `tests/unit/qoder-proxy.spec.ts` 的「两条腿按账号取出口，CN 保持直连」锁定）。
+        //
+        // 依据（本仓实测记录，见上方国际版那段长注释）：国际版 `openapi.qoder.sh` 被 SNI
+        // 阻断 ⇒ 必须走代理；**中国版直连 160ms 就通**，本不需要代理。
+        //
+        // ⚠️⚠️ 更关键的一条：`fetcherForQoderCredential` 内部用 **`QODER.id`** 反查账号
+        // （`pool.findAccountIdByCredential(QODER.id, …)`）⇒ 把它喂给 CN 选号器时，反查
+        // 命中的是**国际版**账号、取到的也是**国际版渠道**的出口配置 —— 那是跨站串台，
+        // 比「CN 直连」更糟。所以这里**不能**为了「两站对称」而给它加 fetcher。
+        fetchBalance: async (credential, product) => fetchQoderCreditBalance(credential, product),
+        fetchBalanceDetailed: async (credential, product) => fetchQoderBalanceDetailed(credential, product),
     });
     /**
      * 「本次实际使用的账号 id」跟踪表（provider id → 账号 id）。
@@ -2784,7 +3147,7 @@ export function apply(ctx) {
     // 服务名由 `${product.id}Auth` 派生，注册为 `ctx.qodercnAuth`（product id
     // `qodercn` 全小写、不带连字符 —— 按变量名驼峰惯例拼会得到大小写不符的名字）。
     // 不注册斜杠命令：入口在 Jet Hub 的「Qoder (中国版)」面板。
-    const qoderCn = new QoderAuth(ctx, { product: QODER_CN, fetchFor: qoderFetchForAccount });
+    const qoderCn = new QoderAuth(ctx, { product: QODER_CN });
     const qoderCnAdapter = registerQoderLlm(ctx, {
         credentialRef: credentialRef(QODER_CN.defaultCredentialRef),
         // 只取中国版自己账号池的账号，回退到 QODERCN_ACCESS_TOKEN。
@@ -2853,8 +3216,6 @@ export function apply(ctx) {
         // 不同（例如本账号被限流、池已切到别的账号），标错就会让标记落在无辜账号上。
         currentAccountId: () => activeQoderAccountId.get(QODER_CN.id),
         trafficGuardEnabled: () => pool.qoderTrafficGuardEnabled(QODER_CN.id),
-        // 同国际版：推理通道也要走该账号的出口代理（两站共用同一个适配器类）。
-        fetchFor: qoderFetchForAccount,
     });
     // ===== TRAE（字节 TRAE IDE）服务 =====
     // 第六个产品线，协议与前面几者**完全不同**：认证用 ExchangeToken（轮换 refreshToken），
@@ -3210,27 +3571,65 @@ export function apply(ctx) {
         // ⚠️ 必须用 **token 头**（业务端点），不是 Bearer —— 带错会得到
         // `100002 缺少 token`，表现为「模型列表永远停在兜底表」。
         // 失败时返回空数组，由适配器回退兜底表。
+        /**
+         * ★★★ **多账号目录取并集**（GitHub #207）。
+         *
+         * 原实现只拉 `pool.getAvailableAccount(LOOMY.id, '')`（**手动顺序里第一个**账号）的目录
+         * ⇒ 第二个账号独有的模型在模型选择器里**永久选不到**（实测两账号 10 vs 2 条，差集 2 个）。
+         *
+         * ⚠️ **并集就够了，不需要给选号加「按目录过滤」**：报障者的真机实验证明
+         * **目录 ≠ 可用性** —— 两个账号互调对方独有的模型**全部 200 OK**
+         * （A 调 B 的 `spark.x2.6-low`/`-4b`，B 调 A 的 `spark.x2.6`/`GLM-5.3-Flash`）。
+         * 若按目录过滤，反而会把「明明能调」的组合凭空砍掉。
+         *
+         * 逐账号拉取、单账号失败**不拖垮整体**（`catch` 成空目录，继续下一个）；
+         * 全部失败时返回空数组，由适配器回退兜底表（与原行为一致）。
+         */
         fetchRemoteModels: async () => {
-            const available = await pool.getAvailableAccount(LOOMY.id, '');
-            const resolved = available !== null && available !== undefined
-                ? { value: JSON.stringify(available.credential) }
-                : await ctx.credentials.resolve(credentialRef(LOOMY.defaultCredentialRef));
-            if (resolved === undefined)
-                return [];
-            let credential;
-            try {
-                credential = JSON.parse(resolved.value);
+            const entries = pool
+                .listAccountsByProvider(LOOMY.id)
+                // 只取启用中的账号：停用号不该把模型塞进选择器（但凭据仍参与续期，别在这里动 enabled）
+                .filter((entry) => entry.enabled !== false);
+            const credentials = [];
+            for (const entry of entries) {
+                const resolved = await ctx.credentials.resolve(credentialRef(entry.credentialRef)).catch(() => undefined);
+                if (resolved === undefined)
+                    continue;
+                try {
+                    credentials.push(JSON.parse(resolved.value));
+                }
+                catch {
+                    // 单条凭据坏掉只跳过它，不影响其它账号
+                }
             }
-            catch {
-                return [];
+            // 一个账号都没解析出来时退回原路径（`defaultCredentialRef`），保持老行为可用
+            if (credentials.length === 0) {
+                const resolved = await ctx.credentials.resolve(credentialRef(LOOMY.defaultCredentialRef));
+                if (resolved === undefined)
+                    return [];
+                try {
+                    credentials.push(JSON.parse(resolved.value));
+                }
+                catch {
+                    return [];
+                }
             }
-            const response = await fetch(`${LOOMY.apiBase}/models`, {
-                headers: { Accept: 'application/json', token: credential.access_token },
-                signal: AbortSignal.timeout(30_000),
-            });
-            if (!response.ok)
-                return [];
-            return parseLoomyRemoteModels(await response.json());
+            const catalogs = await Promise.all(credentials.map(async (credential) => {
+                try {
+                    const response = await fetch(`${LOOMY.apiBase}/models`, {
+                        headers: { Accept: 'application/json', token: credential.access_token },
+                        signal: AbortSignal.timeout(30_000),
+                    });
+                    if (!response.ok)
+                        return [];
+                    return parseLoomyRemoteModels(await response.json());
+                }
+                catch {
+                    // 单账号网络失败不影响其它账号的目录
+                    return [];
+                }
+            }));
+            return mergeLoomyRemoteCatalogs(catalogs);
         },
         // 图片字节桥接：按模型能力判定（远端 capabilities.input_modalities 含 image）。
         readImage: makeReadImage(ctx),
@@ -3611,7 +4010,16 @@ export function apply(ctx) {
     //    （插件卸载路径若将来需要，直接调 `setMinimaxProxyPool(undefined)`）。
     setMinimaxProxyPool(pool);
     setGeminiProxyPool(pool);
-    const gemini = new GeminiAuth(ctx, { fetchFor: geminiFetchForAccount });
+    /**
+     * ⚠️ **两个 fetcher 入口**（issue #170）：
+     * - `fetchFor`（推理 / 续期 / 探测）：按账号自己的出口，**不许借**；
+     * - `loginFetchFor`（`startLogin`）：新账号还没落池 ⇒ 允许回落到本 provider 任一已配代理的账号
+     *   ⇒ 否则必需翻墙的用户永远登录不上（症状：浏览器授权成功、面板一直不出现账号）。
+     */
+    const gemini = new GeminiAuth(ctx, {
+        fetchFor: geminiFetchForAccount,
+        loginFetchFor: geminiLoginFetchForAccount,
+    });
     const geminiSigStore = createGeminiSigStore(ctx);
     // ⚠️ 项目号探测缓存必须**在这里建一次、长期复用** —— 每次 `stream()` 现造
     // 等于没有跨请求缓存，每轮推理都会多打一次 `loadCodeAssist`。
@@ -4202,7 +4610,10 @@ export function apply(ctx) {
      * ⚠️ 两站是同一个 Go 服务的两个**数据面**（账号体系物理隔离）⇒ 必须是两个实例：
      *    共用一个实例会让 `states` 按 ref 串号、`currentCredential()` 互相覆盖。
      */
-    const magicrewIntlAuth = new MagicrewAuth(ctx, { product: MAGICREW_INTL });
+    const magicrewIntlAuth = new MagicrewAuth(ctx, {
+        product: MAGICREW_INTL,
+        fetchFor: (id) => getChannelFetcher(MAGICREW_INTL.id, id),
+    });
     /**
      * 两站共用的**读图桥接**（`ctx.attachments.readImage` → 适配器的
      * `{data, mediaType}`）。
@@ -4419,24 +4830,27 @@ export function apply(ctx) {
         product: MAGICREW_INTL,
         readCreditWindow: safeCreditWindowReader(pool),
         resolveCredential: (refName) => magicrewIntlAuth.currentCredential(refName),
-        fetchBalance: async (credential, product) => await fetchMagicrewBalance({
+        fetchBalance: async (credential, product, selCtx) => await fetchMagicrewBalance({
             jwt: credential.jwt,
             organizationCode: credential.organizationCode,
             product,
+            fetchImpl: getChannelFetcher(MAGICREW_INTL.id, selCtx?.accountId ?? ''),
         }) ?? null,
-        /**
-         * ⚠️⚠️ **两站必须各接一份**（同国内站，2026-11-04 真机报障）：
-         * 国际站在同一台机器上回的是 **HTTP 405 + WAF 错误页**（国内站是 403 空 body），
-         * 只接 `fetchBalance` 时用户同样只看到「凭据失效或响应异常」而无从下手。
-         * ⚠️ 漏接不会有任何用例变红（锁定时只是文案退化）⇒ 与国内站成对存在。
-         */
-        fetchBalanceDetailed: async (credential, product) => await fetchMagicrewBalanceDetailed({
+        fetchBalanceDetailed: async (credential, product, selCtx) => await fetchMagicrewBalanceDetailed({
             jwt: credential.jwt,
             organizationCode: credential.organizationCode,
             product,
+            fetchImpl: getChannelFetcher(MAGICREW_INTL.id, selCtx?.accountId ?? ''),
         }),
     });
-    const magicrewIntlResolver = createCredentialResolver({ pool: pool, subagentParentForSession: resolveSubagentParent }, {
+    let activeMagicrewIntlAccountId = '';
+    const magicrewIntlResolver = createCredentialResolver({
+        pool: pool,
+        subagentParentForSession: resolveSubagentParent,
+        reportAccount: (id) => {
+            activeMagicrewIntlAccountId = id ?? '';
+        },
+    }, {
         product: MAGICREW_INTL,
         readCredential: (refName) => magicrewIntlAuth.currentCredential(refName),
         fallback: { kind: 'ref', refName: MAGICREW_INTL.defaultCredentialRef },
@@ -4462,9 +4876,15 @@ export function apply(ctx) {
     const magicrewIntlService = new MagicrewService({
         product: MAGICREW_INTL,
         auth: magicrewIntlAuth,
+        fetchFor: (id) => getChannelFetcher(MAGICREW_INTL.id, id),
+        currentAccountId: () => activeMagicrewIntlAccountId,
         resolveCredential: magicrewIntlResolver,
         readImage: magicrewReadImage,
         fetchRemoteModels: async () => {
+            const available = await pool.getAvailableAccount(MAGICREW_INTL.id, '');
+            if (available !== undefined && available !== null) {
+                return await magicrewIntlAuth.fetchCatalogModels(available.credential.jwt, available.credential.organizationCode, available.entry.id);
+            }
             const credential = await magicrewIntlAuth.currentCredential();
             if (credential === undefined)
                 return [];
@@ -4687,7 +5107,20 @@ export function apply(ctx) {
                     const parsed = JSON.parse(resolved.value);
                     if (typeof parsed.access_token !== 'string' || parsed.access_token.length === 0)
                         return undefined;
-                    return { id: entry.id, apiKey: parsed.access_token };
+                    /**
+                     * ★ `region` **必须带出**（issue #215，正向审计 P0-1）。
+                     *
+                     * 漏了它的症状极具误导性：**面板「重测」是绿的、发消息却 401** ——
+                     * probe 那条接线带了 region，而这条**真实推理槽**没带；
+                     * 且 `ModelscopeSlot.region` 是可选字段 ⇒ **tsc 全绿**。
+                     */
+                    return {
+                        id: entry.id,
+                        apiKey: parsed.access_token,
+                        // 只在确实是国际站时才带这个键（`exactOptionalPropertyTypes` 下
+                        // `region: undefined` 与「省略」不是一回事）
+                        ...parsed.region === 'intl' ? { region: 'intl' } : {},
+                    };
                 }
                 catch {
                     return undefined;
@@ -4714,7 +5147,8 @@ export function apply(ctx) {
         // ⚠️ **必须带超时**：桌面版到外部域名的 fetch 可能永不 settle
         //（opencode 的真机事故 2026-10-02：没有超时 ⇒ listModels 永不返回 ⇒
         //  模型列表与徽标同时空白）。超时后回退兜底表，UI 立刻可用。
-        fetchRemoteCatalog: (apiKey, signal) => fetch(modelscopeModelsUrl(MODELSCOPE), {
+        // ★ 目录也按**账号站点**拉（issue #215）——缺省国内，存量账号行为不变
+        fetchRemoteCatalog: (apiKey, signal, region) => fetch(modelscopeModelsUrl(MODELSCOPE, region), {
             headers: modelscopeHeaders(apiKey),
             signal: signal ?? AbortSignal.timeout(10_000),
         }),
@@ -4949,11 +5383,36 @@ export function apply(ctx) {
             // ⚠️ 前缀必须用 `product.id`：两站共用一个工厂，写死 `[agnescode]` 会让
             //    国际站的诊断行挂在国内站的名下（排障时按前缀过滤会漏掉一半）。
             warn: (message) => ctx.logger?.warn?.(`[${product.id}] ${message}`),
+            ...(product.id === AGNESCODE_INTL.id
+                ? { fetchFor: (id) => getChannelFetcher(AGNESCODE_INTL.id, id) }
+                : {}),
         });
         return { auth, adapter };
     };
     const { auth: agnescode, adapter: agnescodeAdapter } = createAgnescode(AGNESCODE);
     const { auth: agnescodeIntl, adapter: agnescodeIntlAdapter } = createAgnescode(AGNESCODE_INTL);
+    // ===== Today（`today` 国内版 + `todayintl` 国际版）=====
+    const createToday = (product) => {
+        const auth = new TodayAuth(ctx, { product });
+        const adapter = registerTodayLlm(ctx, {
+            product,
+            slots: async (modelId) => {
+                const entries = await pool.listAccounts(product.id);
+                return await selectUsableTodaySlots(entries, async (refName) => (await ctx.credentials.resolve(credentialRef(refName)))?.value, product, modelId);
+            },
+            accountPool: pool,
+            markLimited: async (accountId, modelId, resetAtMs) => {
+                await pool.updateModelRateLimit(accountId, modelId, resetAtMs);
+            },
+            warn: (message) => ctx.logger?.warn?.(`[${product.id}] ${message}`),
+            ...(product.id === TODAY_INTL.id
+                ? { fetchFor: (id) => getChannelFetcher(TODAY_INTL.id, id) }
+                : {}),
+        });
+        return { auth, adapter };
+    };
+    const { auth: today, adapter: todayAdapter } = createToday(TODAY);
+    const { auth: todayIntl, adapter: todayIntlAdapter } = createToday(TODAY_INTL);
     // ===== 百智云（`baizhi`）—— 静态 Key 直连，**按量计费** =====
     //
     // 与 MonkeyCode 的关键差别（都是实测结论，不是设计偏好）：
@@ -4999,6 +5458,57 @@ export function apply(ctx) {
         },
         accountPool: pool,
         product: BAIZHI,
+        readImage: makeReadImage(ctx),
+    });
+    // ===== QuWork（`qurwork`）—— 基于 DSH 的 AI 工作台，标准 OpenAI 兼容 =====
+    //
+    // 与 qiniu / baizhi **同格**：模型网关是 OpenAI Chat Completions，Bearer 鉴权。
+    // 差异只在**账号入口**：没有可粘贴的 Key，必须网页登录
+    // （`quwork.cn/chat/login`）拿到 `llm_token`；登录成功后该值写在
+    // `localStorage['quwork-chat-auth'].session.llmToken`，由
+    // `qurwork-browser-login.ts` 通过 CDP 读回。
+    //
+    // 服务名由 QurworkAuth 依 product.id 派生，注册为 ctx.qurworkAuth。
+    const qurwork = new QurworkAuth(ctx);
+    const qurworkAdapter = registerQurworkLlm(ctx, {
+        credentialRef: credentialRef(QURWORK.defaultCredentialRef),
+        slots: async (modelId) => {
+            const entries = await pool.listAccounts(QURWORK.id);
+            const usable = await Promise.all(entries.map(async (entry) => {
+                if (!entry.enabled)
+                    return undefined;
+                if (modelId !== undefined && modelId.length > 0) {
+                    const resetAt = entry.modelRateLimits?.[modelId];
+                    if (typeof resetAt === 'number' && resetAt > Date.now())
+                        return undefined;
+                }
+                const resolved = await ctx.credentials.resolve(credentialRef(entry.credentialRef));
+                if (!resolved)
+                    return undefined;
+                try {
+                    const parsed = JSON.parse(resolved.value);
+                    if (typeof parsed.llm_token !== 'string' || parsed.llm_token.length === 0)
+                        return undefined;
+                    return { id: entry.id, credential: parsed };
+                }
+                catch {
+                    return undefined;
+                }
+            }));
+            return usable.filter((slot) => slot !== undefined);
+        },
+        accountPool: pool,
+        product: QURWORK,
+        markLimited: async (slotId, modelId, resetAtMs) => {
+            await pool.updateModelRateLimit(slotId, modelId, resetAtMs);
+        },
+        // 远端目录：`GET https://llm.quwork.cn/v1/models`。失败回退内置兜底表
+        // （`loadQurworkCatalog` 内部兜底，不会抛）。⚠️ 必须带超时：桌面版到外部
+        // 域名的 fetch 可能永不 settle（opencode 2026-10-02 的真机事故）。
+        fetchRemoteCatalog: (llmToken, signal) => fetch(qurworkModelsUrl(QURWORK), {
+            headers: qurworkHeaders(llmToken),
+            signal: signal ?? AbortSignal.timeout(10_000),
+        }),
         readImage: makeReadImage(ctx),
     });
     // 一次性修复**老账号**的昵称与凭据字段（与上面 WorkBuddy 的启动清理同类）。
@@ -5389,6 +5899,17 @@ export function apply(ctx) {
     // 替代原有的单账号 scheduleRefresh()，使用 refreshAll() 遍历所有账号续期
     const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 每 30 分钟检查一次
     /**
+     * 调度器实例的**可变引用**（供 `refreshAllCredentials` 查「本轮是否已被叫停」）。
+     *
+     * ⚠️ 必须声明在它下面那个函数**之前**：`refreshAllCredentials` 定义在调度器
+     * 构造之前，但它在 `start()` 的首轮里就会被调用 ⇒ 闭包必须引用一个**先存在**
+     * 的槽位（否则会命 TDZ，形如本文件既有教训里的 `sharedExpiryProbeRef`）。
+     * ⚠️ 也刻意**不**把 `scheduler` 直接传进 `refreshAllCredentials`：那会改它的
+     * 签名，而仓库里有一批逐字断言 `refreshAll(pool)` 形态的接线用例。
+     * 调度器尚未构造时（`current === undefined`）按「继续」处理。
+     */
+    const refreshSchedulerRef = {};
+    /**
      * 十三个 provider 实例的续期入口（`buddy` 与 `workbuddy` 是两个实例、同一个类；
      * `qoder` 与 `qodercn` 同理）。
      *
@@ -5429,6 +5950,27 @@ export function apply(ctx) {
         //    所有 provider 都不再自动续期，而日志里只有 isPoolEmpty 的常规输出
         //    （⚠️ 注意 WIRED_EXPIRY_PROVIDERS **不属**这一类：它是刻意保留的纯数据清单，理由见 `aggregate-expiry.ts` 自己的注释。）
         for (const [tag, refreshAll] of wiredRefreshTargets()) {
+            /**
+             * ★★ **在飞的那一轮必须能被叫停**（AGENTS.md §4.6 的显式要求）。
+             *
+             * 判据只能放在**每个条目之前**：`stop()` 通常落在「某一家的 `refreshAll()`
+             * 还在等网络」的时候，此时 `clearInterval` 只保证「下一轮不来」，
+             * **这一轮**会继续把剩余 provider 逐个做完。
+             *
+             * 真 fiber 探针实测（首轮卡在 `codearts.refreshAll` 上，`fiber.dispose()`
+             * 之后放行）：`["codearts:end","buddy","buddy","trae"]` —— **四个条目全部
+             * 是在卸载之后**才被调用的，每一个都在拿**已失活**的 ctx 读
+             * `ctx.credentials` ⇒ 真机上就是那一串 `inactive context`。
+             *
+             * ⚠️ 不 `stop()` 时 `shouldContinue()` 恒 `true` ⇒ 正常路径**逐字节不变**
+             * （一轮必须跑完，这是既有语义，不得被这条修复改变）。
+             * `refreshSchedulerRef.current` 在 `start()` 之前就已赋值（见下），
+             * 故首轮也受判据覆盖；调度器不存在时按「继续」处理。
+             */
+            if (refreshSchedulerRef.current?.shouldContinue() === false) {
+                ctx.logger?.info?.(`[jet-hub] 续期调度器已停止：本轮跳过剩余 provider（已处理到 ${tag}）`);
+                break;
+            }
             try {
                 await refreshAll(pool);
             }
@@ -5480,11 +6022,29 @@ export function apply(ctx) {
          */
         initialDelayMs: 15_000,
         isPoolEmpty: async () => (await pool.listAllAccounts()).length === 0,
+        /**
+         * ⚠️ 旧实例兜底（`ctx.effect` 之外的防线）：
+         * Cordis `FiberState` 的已知失活态是 `FAILED` / `DISPOSED` / `UNLOADING`。
+         * fiber 重启交错时若旧 effect 尚未回收，这里能让下一轮 30 分钟定时器
+         * 立即停表，而不是继续读失活 context 的 `ctx.credentials`。
+         *
+         * ⚠️⚠️ **判据只能走 `isInactiveFiberState`，不得在这里写裸字面量**
+         * （P2-3，独立对抗审计）：那三个数字由 `refresh-scheduler.ts` 里的
+         * `FIBER_STATE_*` 常量 + `import type { FiberState }` 的**赋值断言**在
+         * 编译期与上游枚举对账；把 `3` 写成 `2` 会当场 `TS2322`。
+         * 若这里自己写裸字面量，断言与实际使用就**脱钩**了 —— 锁的是一组没人用的
+         * 常量，上游一改枚举照样静默失效（变异实测：`state !== 2` 当失活、
+         * 把 `3` 写成 `0`，全量均 **60 条全绿**）。
+         */
+        isContextInactive: () => isInactiveFiberState(ctx.fiber.state),
         // ⚠️ 可选链：`logger` 在极简 profile 下可能缺席，而日志不该成为续期的
         // 单点故障（与仓库既有的 `ctx.logger?.warn?.()` 一致）。
         info: (message) => ctx.logger?.info?.(message),
         warn: (message) => ctx.logger?.warn?.(message),
     });
+    // ★ 把实例交给 `refreshAllCredentials` 的「是否已被叫停」判据。
+    // ⚠️ 必须在 `start()` **之前**赋值：首轮就是 `start()` 里跑的，而判据要覆盖它。
+    refreshSchedulerRef.current = refreshScheduler;
     // ⚠️ 不 await：`apply()` 是同步函数，而 `start()` 内含首轮续期（会发网络请求，
     // 可达数十秒）。阻塞在这里会让插件启动卡住（与 opencode 能力预热同款约定）。
     void refreshScheduler.start().catch((error) => {
@@ -5551,7 +6111,11 @@ export function apply(ctx) {
         // AgnesCode 两站同样要 `stop()`：卸载后不该再有任何在途的凭据读写。
         agnescode.stop();
         agnescodeIntl.stop();
+        today.stop();
+        todayIntl.stop();
         baizhi.stop();
+        // QuWork：网页登录同样可能仍在等用户；卸载后必须立刻停止轮询。
+        qurwork.stop();
     }, 'jet-hub: multi-account refresh scheduler');
     // 保留旧的 stop scheduler（兼容旧命令）
     ctx.effect(() => () => {
@@ -5576,7 +6140,10 @@ export function apply(ctx) {
         // AgnesCode 两站同样要 `stop()`：卸载后不该再有任何在途的凭据读写。
         agnescode.stop();
         agnescodeIntl.stop();
+        today.stop();
+        todayIntl.stop();
         baizhi.stop();
+        qurwork.stop();
     }, 'codearts-auth.scheduler (legacy)');
     // ===== OfficeAce（华为 ModelArts MaaS，云端直连）=====
     //
@@ -5606,8 +6173,112 @@ export function apply(ctx) {
      * 2. **只读目录探测**（`/v2/models` + 倍率）—— 它们不扣积分，**绝不能被锁定
      *    牵连**（否则面板报「读取模型列表失败」、供应商关不掉、分组消失）。
      */
-    const resolveOfficeAceCredential = async () => {
-        const available = await pool.getAvailableAccount(OFFICEACE.id, '');
+    /**
+     * ★★★ **officeace 未锁定态的取凭据**（2026-11-26 上游审计 P1-c 修复）。
+     *
+     * ## 修前
+     *
+     * ```ts
+     * const resolveOfficeAceCredential = async () => { … pool.getAvailableAccount(OFFICEACE.id, '') … }
+     * ```
+     *
+     * 不接 `sessionId` ⇒ **未锁定态（默认配置）下子代理起点策略完全无效、零报错**。
+     * 而锁定态那条腿（`orderAccountsForSubagent`）是接了的 ⇒ 两条腿行为分叉。
+     *
+     * ## 修后
+     *
+     * 按 `sessionId` 查出「本会话的起点」传给 `getAvailableAccount` 的
+     * `rotationStartId`（池本来就支持那个参数）。
+     *
+     * ⚠️ **起点来源与 `credential-resolver` 同一条判据**（本仓红线：同一语义不得两套）：
+     *    `activeAccountOf`（主代理实际在用）优先，缺失回落 `preferredRotationFor`。
+     *    ⚠️ 但这里是**子代理自己**的 sessionId —— 子代理首次算出的起点写在
+     *       `preferredRotation[子代理sessionId]`（`credential-resolver` 的首次块负责），
+     *       故直接读 `preferredRotationFor(sessionId)` 就是「拉起时定死的那个号」。
+     */
+    const resolveOfficeAceCredential = async (sessionId) => {
+        /**
+         * ★★★ **officeace 未锁定（= 默认配置）腿的子代理接线**（2026-11-26 第四轮审计 P0-B）。
+         *
+         * ## 缺陷
+         *
+         * 第四版之前这条腿只做两件事：读 `preferredRotationFor` + 写 `setActiveAccount`。
+         * **它从来没有调过 `decideSubagentStart`** ⇒ 用户给 officeace 配的
+         * `fixed` / `sequence` / `reverse` / 手选起点**全部静默无效**（实测 `seq0`、`fixed3`
+         * 都落 `acc1`），而 officeace **正是原报障两家之一**。
+         *
+         * 作者在注释里把它登记为「已知的首次请求缺口，等 `credential-resolver` 那条腿补上」，
+         * 但 **officeace 压根不走 `createCredentialResolver`**（自建选号）⇒ 那不是「首次缺口」，
+         * 是**永久缺口**。
+         *
+         * ## 修法
+         *
+         * 照抄 codearts 腿（`index.ts:1548-1575`）的形态，两处都要：
+         * 1. **先登记分配**（`registerSubagentStartIfNeeded`）—— 否则分配表永远空
+         *    ⇒ `decideSubagentStart` 拿不到 `slot` ⇒ 策略无从谈起；
+         * 2. **再按策略算起点**（`decideSubagentStart`），
+         *    `mainSessionStartId` 取 `activeAccountOf(父) ?? preferredRotationFor(父)`（与 resolver 同源）。
+         *
+         * ⚠️ `sessionId === undefined`（目录 / 网关流量）时**一个分支都不进** ⇒ 与改动前逐字节相同。
+         */
+        let rotationStartId = sessionId === undefined || sessionId.length === 0
+            ? undefined
+            : pool.activeAccountOf?.(OFFICEACE.id, sessionId)
+                ?? pool.preferredRotationFor(OFFICEACE.id, sessionId);
+        if (sessionId !== undefined && sessionId.length > 0) {
+            registerSubagentStartIfNeeded({
+                pool,
+                providerId: OFFICEACE.id,
+                sessionId,
+                // ⚠️ 分配表读不到时用 `resolveSubagentParent` 兜底（与 codearts 腿同策）——
+                //    否则「分配表只能由登记写入、登记又要求 parent 非空」会鸡生蛋。
+                parentSessionId: pool.subagentAssignmentOf?.(OFFICEACE.id, sessionId)?.parentSessionId
+                    ?? resolveSubagentParent(sessionId),
+                setting: pool.subagentRotationFor?.(OFFICEACE.id),
+            });
+            const officeAceIsSubagent = pool.subagentAssignmentOf?.(OFFICEACE.id, sessionId) !== undefined;
+            if (officeAceIsSubagent) {
+                /**
+                 * ★★★ **第三份副本已并入模块级函数**（2026-11-26 第五轮审计 P0）。
+                 *
+                 * 这里原先是一段**内联 IIFE**，与 `subagentMainStartIdOf`（已抽成
+                 * `resolveSubagentMainStartId`）、以及 `credential-resolver` 那条腿
+                 * 各自独立实现同一判据 —— **三份实现**，而且是唯一**缺 `try/catch`** 的一份。
+                 *
+                 * ⇒ 后果（审计实测）：这一份的**顺序反转变异全量零红**（另外两份都有守卫），
+                 *   而且选号路径上抛异常会直接打断每发请求的取号 —— 另两份都不会。
+                 *
+                 * ⇒ 现在统一走 {@link resolveSubagentMainStartId}：判据同源、异常同样被吞。
+                 */
+                const mainStartId = resolveSubagentMainStartId(pool, OFFICEACE.id, sessionId, resolveSubagentParent);
+                const subagentStart = decideSubagentStart({
+                    providerId: OFFICEACE.id,
+                    sessionId,
+                    candidateIds: pool.listAccountsByProvider(OFFICEACE.id)
+                        .filter((account) => account.enabled)
+                        .map((account) => account.id),
+                    // ⚠️ officeace 无余额分档 ⇒ 「永久积分」概念不存在，恒 true（与 codearts 同）。
+                    allowPermanent: true,
+                    pool,
+                    ...(mainStartId === undefined ? {} : { mainSessionStartId: mainStartId }),
+                    ...(rotationStartId === undefined ? {} : { baseRotationStartId: rotationStartId }),
+                });
+                if (subagentStart.startId !== undefined) {
+                    rotationStartId = subagentStart.startId;
+                }
+            }
+        }
+        const available = await pool.getAvailableAccount(OFFICEACE.id, '', undefined, rotationStartId);
+        /**
+         * ★ **记下「本会话实际在用哪个号」**（2026-11-26 上游审计第二轮第 5 条）。
+         *
+         * ⚠️ 与 codearts 那条腿**同一判据**（`sessionId === undefined` 不写、
+         *    `available === null` 写 `undefined` 清空）。
+         * ⚠️ 未锁定态也要写 —— 那才是**默认配置**（用户根本没开锁定）。
+         */
+        if (sessionId !== undefined && sessionId.length > 0) {
+            pool.setActiveAccount(OFFICEACE.id, sessionId, available?.entry?.id);
+        }
         const ref = available?.entry?.credentialRef
             ?? enabledOfficeAceAccounts()[0]?.credentialRef;
         if (ref === undefined)
@@ -5634,6 +6305,12 @@ export function apply(ctx) {
         //     这里只负责装配：**未锁定态逐字保留原路径**（即上面那份
         //     `resolveOfficeAceCredential`），锁定态**绝不回落池**。
         credentialProvider: createOfficeAceCredentialProvider({
+            // ★★★ 两个回调（2026-11-26 第四轮审计 P0-C / P1-D）：
+            //   - `resolveSubagentParent`：锁定态登记时兜底父会话 id，否则鸡生蛋 ⇒ 整条腿死代码；
+            //   - `mainStartIdOf`：锁定态子代理参照「主代理实际在用」而不是池首。
+            // ⚠️ 都是可选：不传 ⇒ 行为与改动前逐字节相同（单测替身 / 旧嵌入方）。
+            resolveSubagentParent: (sessionId) => resolveSubagentParent(sessionId),
+            mainStartIdOf: (sessionId) => subagentMainStartIdOf(OFFICEACE.id, sessionId),
             permanentLocked: () => pool.permanentLocked(OFFICEACE.id),
             /**
              * ★ **per-provider 窗口（2026-11-19）**：锁定态的「能不能烧」判据用
@@ -5665,9 +6342,30 @@ export function apply(ctx) {
             // 锁定判定要**逐账号**看余额 ⇒ 取全部启用账号（与未锁定取号同一份清单）。
             accounts: () => enabledOfficeAceAccounts()
                 .map((entry) => ({ id: entry.id, credentialRef: entry.credentialRef })),
+            /**
+             * ★★★ **子代理起点分配**（2026-11-25）。
+             *
+             * 本家**自建选号** ⇒ 用户给子代理配的起点策略原先对它**静默无效、零报错**
+             *（与 `codearts` 同形态）。注入池读能力后 `officeace-lock.ts`
+             * 才能调共享的 `decideSubagentStart` 算起点。
+             *
+             * ⚠️ `pool` 天然满足 `SubagentStartPoolLike`（4 个方法全有），
+             *    故直接传它，**不包一层适配**（那会是同一语义的第二份实现）。
+             */
+            subagentPool: pool,
             resolveUnlocked: resolveOfficeAceCredential,
             readCredential: (ref) => officeaceAuth.readCredential(ref, ctx.credentials),
             readStoredCredential: () => officeaceAuth.readStoredCredential(),
+            /**
+             * ★★★ **锁定态也要记「实际在用账号」**（2026-11-26 上游审计第二轮第 5 条）。
+             *
+             * ⚠️ 未锁定态由 `resolveOfficeAceCredential` 自己写（那是默认配置的主路径）。
+             * ⚠️ 这里补的是**锁定态**那条腿 —— 它逐个 `classify` 后返回，不经过
+             *    `getAvailableAccount`，所以必须由本回调上报。
+             */
+            reportActiveAccount: (sessionId, accountId) => {
+                pool.setActiveAccount(OFFICEACE.id, sessionId, accountId);
+            },
             // ⚠️ **必须带 ref**（云侧 V11 直读；缺了会回落果办客户端的全局单 cookie
             //    ⇒ 多账号判成同一份余额 ⇒ 按错误的余额决定「能不能烧永久积分」）。
             summaryOf: async (credential, ref) => {
@@ -5841,7 +6539,11 @@ export function apply(ctx) {
         // 没有超时 → `loadOpencodeCatalog` 的 try/catch 永远走不到 →
         // `listModels` 永不返回 → **模型列表与徽标同时空白**（用户报障）。
         // 有超时则超时后回退兜底表，UI 立刻可用（只是暂时看不到付费模型）。
-        fetchRemoteCatalog: (slot, signal) => fetch(`${OPENCODE.baseUrl}${OPENCODE.modelsPath}`, {
+        fetchRemoteCatalog: (slot, signal) => getChannelFetcher(OPENCODE.id, slot.id, {
+            ...(slot.rawProxy === undefined && slot.proxy === undefined
+                ? {}
+                : { poolAccountProxy: slot.rawProxy ?? slot.proxy?.url }),
+        })(`${OPENCODE.baseUrl}${OPENCODE.modelsPath}`, {
             headers: { authorization: `Bearer ${slot.apiKey}` },
             // 组合两个信号：调用方给的（取消）+ 自己的超时（防挂死）。
             signal: signal === undefined
@@ -5977,7 +6679,11 @@ export function apply(ctx) {
     // 代理 dispatcher 是常驻连接池：插件卸载必须回收，否则进程退出会挂住。
     // ⚠️ 用仓库既有的 `ctx.effect(() => () => …)` 回收模式；cordis 的 Events
     // 里**没有** `dispose` 事件（`ctx.on('dispose', …)` 直接类型报错）。
-    ctx.effect(() => () => { void closeAllProxyDispatchers(); });
+    ctx.effect(() => () => {
+        clearChannelAccountProxyLookups();
+        void closeAllChannelTransports();
+        void closeAllProxyDispatchers();
+    });
     // 聚合 provider：一个规范模型名挂多渠道候选表，按临期积分自动选渠道、失败自动切换
     //（见 `aggregate-adapter.ts` 模块头）。注册放在全部 provider 适配器之后：
     // 它经 ctx.llm 公开路径委托目标适配器，且目录推导要读各渠道的 listModels。
@@ -6314,11 +7020,17 @@ export function apply(ctx) {
         //    ⇒「关闭整个 provider」时漏写黑名单 ⇒「显示已关闭、模型仍可选用」。
         agnescode: pruned(AGNESCODE.id, agnescodeAdapter),
         agnescodeintl: pruned(AGNESCODE_INTL.id, agnescodeIntlAdapter),
+        today: pruned(TODAY.id, todayAdapter),
+        todayintl: pruned(TODAY_INTL.id, todayIntlAdapter),
         // ⚠️ 百智云同样必须进这张表：理由与 monkeycode 逐条相同 ——
         //    `provider.status` 的「已关闭」判据读的是 `listAllModels()` 那份
         //    **不套黑名单**的全量目录，表里缺它 ⇒「关闭整个 provider」时漏写
         //    黑名单 ⇒「provider 显示已关闭、模型却仍可选用」的矛盾态。
         baizhi: pruned(BAIZHI.id, baizhiAdapter),
+        // ⚠️ QuWork（2026-12-08）：必须进本表 —— `provider.status` 的「已关闭」判据
+        //    读的是 `listAllModels()` 那份**不套黑名单**的全量目录，表里缺它
+        //    ⇒「关闭整个 provider」时漏写黑名单 ⇒「显示已关闭、模型仍可选用」。
+        qurwork: pruned(QURWORK.id, qurworkAdapter),
         magicrew: pruned(MAGICREW.id, magicrewAdapter),
         // MagiCrew 国际站（2026-11-01）：与国内版同款剪枝，目录/黑名单逻辑共用。
         magicrewintl: pruned(MAGICREW_INTL.id, magicrewIntlAdapter),
@@ -6812,6 +7524,9 @@ export function apply(ctx) {
             //    续期 / 积分 / 探测三条链路全部**静默失效**（`provider-runtime.ts`
             //    的注册表是按本数组逐个 `registerProviderRuntime` 建的）。
             ['baizhi', baizhi],
+            // ⚠️ QuWork（2026-12-08）：漏加这一行 = 它不进 runtime 注册表 ⇒
+            //    续期 / 积分 / 探测三条链路全部**静默失效**（面板 RPC 报 unknown provider）。
+            ['qurwork', qurwork],
             // ⚠️ 腾讯 Marvis（2026-11-09）：必须**单独一行**。漏加 = 它不进注册表
             //    ⇒ 续期 / 积分 / 探测三条链路全部**静默失效**。
             //    ⚠️ 位置：必须在 `['magicrew', …]` 之前（与 registry 声明序一致）。
@@ -6831,6 +7546,8 @@ export function apply(ctx) {
             //    `unknown provider`）。
             ['agnescode', agnescode],
             ['agnescodeintl', agnescodeIntl],
+            ['today', today],
+            ['todayintl', todayIntl],
         ];
         for (const [id, auth] of registry) {
             const descriptor = descriptorOf(id);
@@ -6893,7 +7610,7 @@ export function apply(ctx) {
                 //    **样例**被留在了原地（2026-10-08 独立复审发现）；完整名单与缺项
                 //    见 `probeById` 自己的头注释（别在这里再抄一份易腐的清单）。
                 ...Object.hasOwn(probeById, id) ? { probe: probeById[id] } : {},
-            });
+            }, ctx.fiber);
             if (!registered) {
                 ctx.logger?.info?.(`[jet-hub] provider runtime "${id}" 已注册（插件 fiber 重启竞态），跳过本次`);
             }
@@ -6955,8 +7672,44 @@ export function apply(ctx) {
                 //    这与 `expiry-runtime-parity.spec.ts` 的显式豁免表一致。
                 expiry: expiryOf(expiryTable, CODELY_PROVIDER_ID),
                 probe: probeById[CODELY_PROVIDER_ID],
-            });
+            }, ctx.fiber);
         }
+        // 豆包（doubao）：无 XxxAuth 服务与续期端点，但有真实余额与临期折算 ⇒ 单独挂上
+        // credits / expiry runtime 域（与 codely 同型：`ProviderRuntime.auth` 可选）。
+        const doubaoRuntimeDescriptor = descriptorOf('doubao');
+        if (doubaoRuntimeDescriptor !== undefined) {
+            registerProviderRuntime({
+                descriptor: doubaoRuntimeDescriptor,
+                credits: creditsOf(creditsTable, 'doubao'),
+                expiry: expiryOf(expiryTable, 'doubao'),
+            }, ctx.fiber);
+        }
+        /**
+         * ★★ **按 fiber 归属回收 runtime 表**（独立对抗审计 P1-a）。
+         *
+         * ## 为什么必须有这一条
+         *
+         * `src/provider-runtime.ts` 的 `runtimes` 是**模块级** Map（跨 fiber 共享）。
+         * 修前生产路径**没有任何清理**（`clearProviderRuntimes()` 只在单测里被调用）
+         * ⇒ 真 fiber `dispose A → 同进程加载 B` 之后，表里仍是 A 那批实例。B 自己的
+         * 注册被「先注册者胜」挡掉，于是 **B 的续期轮读 A 的死 ctx**：每轮一句
+         * `cannot get required service "credentials" in inactive context`，
+         * 而「B 失活停表」判的是 B 自己的 ctx ⇒ 完全察觉不到（探针实测三轮后
+         * inactive 行数 3→4、B 失活停表行数 = 0）。
+         *
+         * ## 为什么传 `ctx.fiber` 而不是「清空整表」
+         *
+         * `releaseProviderRuntimes` **只删归属完全等于本 fiber 的条目**。fiber 重启
+         * 竞态里新 fiber 可能已经**接管**了这些 id ⇒ 无条件按 id 删会把**新 fiber 的**
+         * 条目一起删掉，于是新 fiber 不再出现在续期表里（**所有 provider 静默停止自动
+         * 续期，日志零字** —— 本仓库记录过的那类失效）。
+         *
+         * ⚠️ 与 `clearProviderRuntimes()` 的分工：后者是**单测隔离**用的整表清空，
+         * 生产**不得**调用（它会把别的活 fiber 的条目也清掉）。
+         */
+        ctx.effect(() => () => {
+            releaseProviderRuntimes(ctx.fiber);
+        }, 'jet-hub: provider runtime registry (fiber-owned)');
     }
     /**
      * OfficeAce 的 auth **不是 `Service` 子类**（它导出的是纯函数集合，没有实例
@@ -7026,6 +7779,10 @@ export function apply(ctx) {
         //    实例**，否则 `provider-runtime-wiring.spec.ts` 布在该实例上的 spy
         //    收不到调用。漏加 ⇒ 客户端的 baizhi 面板所有 RPC 报 `unknown provider`。
         baizhi,
+        // ⚠️ QuWork（2026-12-08）：值必须与上面 registry 数组里 `['qurwork', qurwork]`
+        //    是**同一个实例**，否则 `provider-runtime-wiring.spec.ts` 布在该实例上的
+        //    spy 收不到调用；漏加 ⇒ 客户端 qurwork 面板所有 RPC 报 `unknown provider`。
+        qurwork,
         // ⚠️ 超级麦吉（Magicrew，2026-10-29）：值必须是 `registerProviderRuntime` 那个
         //    registry 数组里 `['magicrew', magicrewAuth]` 的**同一个实例**，否则
         //    `provider-runtime-wiring.spec.ts` 布在该实例上的 spy 收不到调用。
@@ -7043,6 +7800,8 @@ export function apply(ctx) {
         //    漏加 ⇒ 客户端 agnescode 面板所有 RPC 报 `unknown provider`。
         agnescode,
         agnescodeintl: agnescodeIntl,
+        today,
+        todayintl: todayIntl,
     }, modelAdapters);
     // 网关是旁路功能：这里传 `pool` 只为读设置页里的开关，其内部任何失败都已
     // 自行降级为日志，绝不会让插件 apply() 失败。

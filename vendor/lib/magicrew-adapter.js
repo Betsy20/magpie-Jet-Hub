@@ -44,9 +44,11 @@
  * （`data:<mime>;base64,…`），或抛 `INVALID_REQUEST`（未配置读图入口）。
  * 任务 6 会在 `index.ts` 桥接 `ctx.attachments.readImage`。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { createModelCatalog, isCatalogFreshFor } from './model-catalog.js';
 import { collectImages, consumeOpenAiSse, serializeMessages } from './openai-compat.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { MAGICREW, MAGICREW_CHAT_PATH, MAGICREW_FALLBACK_CONTEXT_WINDOW, MAGICREW_MIN_MAX_TOKENS, MAGICREW_REASONING_EFFORTS, MAGICREW_DEFAULT_EFFORT, MAGICREW_USER_AGENT, magicrewFallbackModelOf, } from './magicrew-product.js';
 import { isMagicrewApiKeyDeadError } from './magicrew-auth.js';
 import { fetchMagicrewCatalogModels } from './magicrew-catalog.js';
@@ -132,6 +134,9 @@ function magicrewNonStreamError(text) {
 }
 export class MagicrewAdapter extends LlmAdapter {
     product;
+    explicitFetchImpl;
+    fetchFor;
+    currentAccountIdImpl;
     fetchImpl;
     warnImpl;
     nowImpl;
@@ -152,6 +157,9 @@ export class MagicrewAdapter extends LlmAdapter {
     constructor(options = {}) {
         super();
         this.product = options.product ?? MAGICREW;
+        this.explicitFetchImpl = options.fetchImpl;
+        this.fetchFor = options.fetchFor;
+        this.currentAccountIdImpl = options.currentAccountId;
         this.fetchImpl = options.fetchImpl ?? fetch;
         this.warnImpl = options.warn ?? ((message) => { console.warn(message); });
         this.nowImpl = options.now ?? (() => Date.now());
@@ -293,11 +301,21 @@ export class MagicrewAdapter extends LlmAdapter {
      * 与 `opencode-adapter.ts:671` 的先例同形（独立 `AbortController` +
      * `AbortSignal.any` 合并调用方 signal + 超时后**抛出 controller 的 reason**）。
      */
+    fetcherForCurrentAccount() {
+        if (this.explicitFetchImpl !== undefined)
+            return this.explicitFetchImpl;
+        const accountId = this.currentAccountIdImpl?.() ?? '';
+        if (this.fetchFor !== undefined) {
+            return this.fetchFor(accountId);
+        }
+        return getChannelFetcher(this.product.id, accountId);
+    }
     async fetchChat(headers, body, signal) {
         const headerController = new AbortController();
         const headerTimer = setTimeout(() => headerController.abort(new LlmError('超级麦吉：等待响应头超时（上游可能正在排队）', 'TIMEOUT')), this.product.chatHeaderTimeoutMs);
         try {
-            return await this.fetchImpl(`${this.product.host}${MAGICREW_CHAT_PATH}`, {
+            const fetcher = this.fetcherForCurrentAccount();
+            return await fetcher(`${this.product.host}${MAGICREW_CHAT_PATH}`, {
                 method: 'POST',
                 headers,
                 body: JSON.stringify(body),
@@ -544,7 +562,7 @@ export class MagicrewAdapter extends LlmAdapter {
                     jwt: credential.jwt,
                     organizationCode: credential.organizationCode,
                     product: this.product,
-                    fetchImpl: this.fetchImpl,
+                    fetchImpl: this.fetcherForCurrentAccount(),
                 });
                 if (models.length > 0) {
                     this.rememberModels(models);
@@ -580,7 +598,7 @@ export class MagicrewAdapter extends LlmAdapter {
                 organizationCode: credential.organizationCode,
                 modelIds: ids,
                 product: this.product,
-                fetchImpl: this.fetchImpl,
+                fetchImpl: this.fetcherForCurrentAccount(),
             });
         }
         catch (error) {

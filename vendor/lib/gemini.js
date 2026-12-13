@@ -52,7 +52,8 @@
  *   （实测 195 token）⇒ 不提供 `none` 档，`includeThoughts` **恒 true**。
  */
 import { randomBytes } from 'node:crypto';
-import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { DEFAULT_IMAGE_PIXEL_BUDGET } from './image-budget.js';
 // ---------------------------------------------------------------------------
 // 端点

@@ -1,45 +1,15 @@
+import type { FiberState } from '@deepseek-ai/cordis';
+export declare const FIBER_STATE_FAILED: FiberState;
+export declare const FIBER_STATE_DISPOSED: FiberState;
+export declare const FIBER_STATE_UNLOADING: FiberState;
 /**
- * 多账号**静默续期调度**的武装时机（Gitee issue IKJOZB 的真实缺陷）。
+ * 该 fiber 状态是否**确定不可再用**（`true` = 已失活）。
  *
- * ## 为什么不能把这段逻辑留在 `src/index.ts` 里
- *
- * 它原先就是 `apply()` 里的一段闭包，形态为：
- *
- * ```ts
- * pool.listAllAccounts().then(accounts => {
- *   if (accounts.length === 0) return          // ← 缺陷在这
- *   void refreshAllCredentials()
- *   const refreshTimer = setInterval(...)
- * })
- * ```
- *
- * 这段代码**无法单测**（要起整个插件上下文），于是 issue !IKIRTT 的回归用例
- * 只能在**源码文本**上做断言 —— 那条断言顺带把「空池就 return」这个错误形态
- * 一起固化了下来（见 `tests/unit/refresh-bootstrap-wiring.spec.ts` 的说明）。
- * 抽成本类之后，「武装时机」终于是**行为**可测的。
- *
- * ## 被修的缺陷（issue IKJOZB）
- *
- * 冷启动时账号池为空是**正常态**（新用户、刚删光账号、刚清过存储）。此时
- * 上面的 `return` 让**整个调度器不被创建**，而 `addAccount`（登录成功调用的
- * 那一步）**没有任何重新武装的路径** ⇒ 该会话内冷启动之后登录的账号
- * **永远不会被主动续期**，只剩「请求内按需续期」；凭据悄悄过期，面板却仍显示
- * 「可自动续期」。且这条 `return` 分支一句话都不记 —— 日志无痕。
- *
- * ## 修法：三条同时成立
- *
- * 1. **无条件武装**：空池也建定时器。空池是「等待首账号入库」的正常态，
- *    不是「不需要调度」；
- * 2. **入库即武装**（{@link MultiAccountRefreshScheduler.notifyAccountAdded}）：这是 issue
- *    里点名缺失的那条「重新武装的路径」；
- * 3. **空池下轮重试**：{@link MultiAccountRefreshScheduler.onTick} 里判空后仍保留定时器，
- *    所以即使通知因任何原因没送到，下一个周期也会自己恢复 —— 两条防线互补。
- *
- * ⚠️ **判据只有「池里有没有账号」**，**不看** `refreshable` / `enabled`
- * （issue !IKIRTT 的铁律）：这个调度器存在的意义之一恰恰是去修正被误标的
- * `refreshable`；「用可能被误标的字段决定要不要修正误标」是循环依赖。
- * 故本类**刻意不接收账号条目**，只接收一个 `isPoolEmpty` 布尔。
+ * 只认 FAILED / DISPOSED / UNLOADING 三态：`PENDING` / `LOADING` 只是「还没起来」，
+ * 此时 `ctx.credentials` 仍在，把它当失活会让**启动首轮**（issue !IKIRTT 的主修法）
+ * 永远不跑。
  */
+export declare function isInactiveFiberState(state: FiberState): boolean;
 /** 续期调度器的依赖（全部可注入，便于用假定时器做行为测试）。 */
 export interface RefreshSchedulerOptions {
     /**
@@ -47,6 +17,10 @@ export interface RefreshSchedulerOptions {
      *
      * ⚠️ 它**不得抛错**才算合规（调用方内部逐 provider try）；若它抛了，
      * 本类只记一条 warn 并继续下一轮 —— 一次异常绝不能让调度器停摆。
+     *
+     * ⚠️ 它应当**在每个条目之前**调用 {@link MultiAccountRefreshScheduler.shouldContinue}
+     * 并在 `false` 时立刻 `break`：否则 `stop()` 只能让「下一轮」不来，
+     * **在飞的这一轮**会继续把剩余 provider 全部做完（§4.6 的「在飞那一轮」）。
      */
     refresh: () => Promise<void>;
     /** 续期周期（毫秒）。 */
@@ -58,6 +32,20 @@ export interface RefreshSchedulerOptions {
      * —— 这正是 issue IKJOZB 的修法要点（武装与池内容解耦）。
      */
     isPoolEmpty: () => Promise<boolean>;
+    /**
+     * 判断当前插件 context 是否已失活（`false` = 仍可用）。
+     *
+     * ⚠️ 宿主 fiber 重启时，旧实例的 `ctx.effect` 未必能在下一轮 30 分钟定时器
+     * 触发前完成回收；若继续调用 refresh，会从旧 context 读取 `ctx.credentials`
+     * 并每 30 分钟重复报 `cannot get required service "credentials" in inactive
+     * context`。这里是**防御性停表**，不是替代 `ctx.effect` 的正确回收路径。
+     *
+     * ⚠️ 只允许回传「已确定失活」的布尔；探测异常按可用处理（见
+     * {@link MultiAccountRefreshScheduler.contextInactive}），不能因为一次探测
+     * 抖动就让正常续期停摆。缺省 = 不探测（保持直接 `apply(ctx)` / root fiber
+     * 的既有路径）。
+     */
+    isContextInactive?: () => boolean;
     /**
      * 首轮延迟（毫秒，默认 0 = 立即跑）。
      *
@@ -95,7 +83,40 @@ export declare class MultiAccountRefreshScheduler {
      * 的旧 token」的风险。宁可晚一轮，也不并发。
      */
     private running;
+    /**
+     * 已在飞的那一轮**是否被叫停**（`true` = 不许再开始下一个条目）。
+     *
+     * ## 为什么只 `clearInterval` 不够（§4.6 的「在飞那一轮」）
+     *
+     * `stop()` 原先只清两个定时器。而一轮 `refreshAllCredentials()` 要**逐个 provider**
+     * 串行发网络请求（真实可达数十秒），`stop()` 极可能落在**这一轮还卡在
+     * 某一个 provider 的 `refreshAll()` 上**的时候。
+     *
+     * 真 fiber 探针实测（`fiber.dispose()` 卡在首轮的 `codearts.refreshAll` 上，
+     * 放行后继续跑）：`["codearts:end","buddy","buddy","trae"]` —— **四个条目
+     * 全部在卸载之后**才被调用，每一个都在拿**已失活**的 ctx 去读
+     * `ctx.credentials` ⇒ 真机上就是一串 `inactive context`（≤12 条/轮）。
+     *
+     * ⇒ 定时器只是「下一次不再来」；**在飞的那一轮**必须能在**条目之间**被叫停。
+     *
+     * ## 语义（两条，缺一不可）
+     *
+     * 1. `stop()` 置位（**幂等**，多次调用安全）；
+     * 2. {@link onTick} 的 `finally` **复位** —— 否则一次 `stop()` 会把它之后的
+     *    **所有**轮都停掉（「一次 stop 永久停」）。⚠️ **只在 `finally` 复位**，
+     *    `start()` 刻意**不**复位：复位点必须挂在「一轮真的跑完了」这个事实上，
+     *    否则会掩盖「这一轮被叫停过」这条信息，也让「重新 start 后第一轮是否
+     *    完整」变成无法区分的一格（变异 M2 就是靠这一格红的）。
+     */
+    private stopped;
     constructor(options: RefreshSchedulerOptions);
+    /**
+     * 读取 context 失活探测。
+     *
+     * ⚠️ 探测函数抛错按「仍可用」处理：一次探测异常不能成为正常续期停摆的理由；
+     * 若 context 真的已失活，下一轮 `refresh()` 会照常暴露原始错误，方便归因。
+     */
+    private contextInactive;
     /**
      * 武装调度器：**立即跑一轮**，然后每 `intervalMs` 一轮。
      *
@@ -107,8 +128,24 @@ export declare class MultiAccountRefreshScheduler {
      * 重复 `start()` 是安全的（幂等），但**不会**因此跑出两个定时器。
      */
     start(): Promise<void>;
-    /** 停表。可再次 `start()` 重新武装。 */
+    /**
+     * 停表。可再次 `start()` 重新武装；**幂等**（重复调用安全）。
+     *
+     * ⚠️ 除了清定时器，还必须置 {@link stopped}：一轮若正卡在某个 provider 的
+     * `refreshAll()` 上，`clearInterval` 对它没有任何作用 —— 详见该字段的说明。
+     */
     stop(): void;
+    /**
+     * 本轮**是否还允许继续**（`false` = 已 `stop()`，请立刻收手）。
+     *
+     * 给 `refresh()` 实现用：它通常是一个 `for` 循环（`wiredRefreshTargets()`），
+     * 必须在**每个条目之前**查一次 —— 只查一次（循环外）等价于没查：`stop()` 落在
+     * 「第一个 provider 还在飞」的时候，后面 12 个照样会被叫起来。
+     *
+     * ⚠️ 返回 `true`（继续）是**默认**：没有 `stop()` 时一轮必须跑完 —— 这条既有
+     * 语义**不得**被本次修复改变（正常路径用例与全量用例都依赖它）。
+     */
+    shouldContinue(): boolean;
     /** 是否已武装（供接线断言与日志使用）。 */
     isArmed(): boolean;
     /**

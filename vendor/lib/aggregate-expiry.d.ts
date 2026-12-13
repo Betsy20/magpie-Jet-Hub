@@ -47,6 +47,8 @@ import { MODELSCOPE } from './modelscope-product.js';
 import type { ModelscopeCredential } from './modelscope.js';
 import { type AgnescodeProduct } from './agnescode-product.js';
 import type { AgnescodeCredential } from './agnescode.js';
+import type { TodayProduct } from './today-product.js';
+import type { TodayCredential } from './today.js';
 import { MARVIS } from './marvis-product.js';
 import type { MarvisCredential } from './marvis.js';
 import { AUTOCLAW } from './autoclaw-product.js';
@@ -63,6 +65,7 @@ import type { QoderProduct } from './qoder-product.js';
 import type { QoderCredential } from './qoder.js';
 import type { MinimaxProduct } from './minimax-product.js';
 import type { MinimaxCredential } from './minimax.js';
+import type { DoubaoCredential } from './doubao.js';
 import { type ProviderExpiryContext } from './provider-runtime.js';
 /**
  * 真实临期探针：**每个渠道折算成一个「最早失效时刻」**。
@@ -401,7 +404,7 @@ export declare function buddyExpiry(product: typeof CODEBUDDY, credential: Buddy
  *    折算的可用性**不得**依赖它 —— 否则「未接线」会变成「该渠道折算恒 UNUSABLE」
  *（静默少一个候选，本仓库复发过三次的形态）。
  */
-cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
+cached?: () => Promise<CreditBalance | null | undefined>, fetcher?: typeof fetch): Promise<number>;
 /**
  * lobsterai：与 buddy **同形**（`CreditPackage.deductionEndTime` 由
  * `lobsterai-credits.ts` 从 ISO 8601 的 `expiresAt` 归一化而来）。
@@ -495,7 +498,9 @@ cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
  */
 export declare function agnescodeExpiry(credential: AgnescodeCredential, product: AgnescodeProduct, 
 /** 共享读数入口（见 {@link buddyExpiry} 的同名参数）。 */
-cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
+cached?: () => Promise<CreditBalance | null | undefined>, fetcher?: typeof fetch): Promise<number>;
+/** Today（`today` / `todayintl`）临期折算：带 `resetAt` 返回重置时刻，缺失有余额返回 `NEVER`，无余额/失效返回 `UNUSABLE`。 */
+export declare function todayExpiry(credential: TodayCredential, product: TodayProduct, cached?: () => Promise<CreditBalance | null | undefined>, fetcher?: typeof fetch): Promise<number>;
 /**
  * AutoClaw（智谱）：**本 fork 独有**（2026-10-17 审计 P0 修复）。
  *
@@ -554,7 +559,7 @@ cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
  */
 export declare function monkeycodeExpiry(credential: MonkeycodeCredential, product?: MonkeycodeProduct, 
 /** 共享读数入口（见 {@link buddyExpiry} 的同名参数）。 */
-cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
+cached?: () => Promise<CreditBalance | null | undefined>, accountId?: string): Promise<number>;
 /**
  * 百智云（`baizhi`）—— 2026-11-02 审查 B🟡-9 补齐。
  *
@@ -586,6 +591,8 @@ cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
 export declare function baizhiExpiry(credential: BaizhiCredential, product?: BaizhiProduct, 
 /** 共享读数入口（见 {@link buddyExpiry} 的同名参数）。 */
 cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
+/** 豆包渠道临期额度折算：使用扣费包唯一到期时间；无扣费包或无法判定时退回永不过期。 */
+export declare function doubaoExpiry(credential: DoubaoCredential, cached?: () => Promise<CreditBalance | null | undefined>, fetchImpl?: typeof fetch): Promise<number>;
 /**
  * **Qoder**（`qoder` 国际版 / `qodercn` 中国版，**共用**本原语，只换 product）：
  * 与 **buddy 系同形**（`CreditPackage` 都带 `deductionEndTime`）⇒ 判据直接复用
@@ -870,7 +877,7 @@ export declare function officeaceExpiry(credential: OfficeAceCredential, ref?: s
  * 真正该守的边界是**探测失败**（`!result.ok` ⇒ `UNUSABLE`，已有用例守住），
  * 而不是「探测成功但余额为 0」。
  */
-export declare function codeArtsExpiry(credential: CodeArtsCredential): Promise<number>;
+export declare function codeArtsExpiry(credential: CodeArtsCredential, cached?: () => Promise<CreditBalance | null | undefined>): Promise<number>;
 /**
  * ⚠️⚠️ **本函数读不到 benefit（免费额度）口径** —— 但缺口**不在本函数**（已修，2026-10-07）。
  *

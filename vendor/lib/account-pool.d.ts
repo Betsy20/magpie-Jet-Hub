@@ -4,6 +4,7 @@ import type { BuddyProduct } from './product.js';
 import type { AggregateAllowedMap, AggregateOrderMap, AggregateOrderMode, AggregateRejectionMap, JetHubState, ModelDisableMap, PanelEntry, PermanentLockMap } from './jet-hub-store.js';
 import type { CreditWindowSetting, RotationStartTier, SubagentRotationSetting } from './jet-hub-store.js';
 import type { SubagentAssignment, SubagentAssignmentMap } from './subagent-rotation.js';
+import { type NetworkPanelSettings } from './network-config.js';
 import { type QoderTrafficProvider } from './qoder-traffic-guard.js';
 import type { CodeArtsCredential, ProviderAccountEntry, ProviderAccountStatus } from './types.js';
 export { JET_HUB_NS } from './jet-hub-store.js';
@@ -333,6 +334,48 @@ export declare class AccountPool {
     private subagentAssignmentCache;
     private preferredRotationCache;
     /**
+     * ★★★ **每个会话「实际在用」的账号 id**（2026-11-25 新增，**纯内存、不落盘**）。
+     *
+     * ## 它解决什么（用户原话）
+     *
+     * > 「子代理轮换起点策略的参考对象，是主代理**实际在使用的帐号**，
+     * >   而不是下拉框选择的，这样可以统一默认状态跟用户选择的，
+     * >   都是实际当时在使用的帐号」
+     *
+     * ⇒ 主代理下拉框选位次 5，但位次 5 的号临期烧完、实际已切到位次 6 ——
+     *   子代理的起点策略必须参照**位次 6**，不是下拉框的位次 5。
+     *
+     * ## ⚠️ 为什么必须按**会话**分组（`provider → sessionId → accountId`）
+     *
+     * 同时有多个主代理会话时，各自用的号不同。若只记 `provider → accountId`
+     * （Qoder 的 `activeQoderAccountId` 就是那种形态），子代理会参照
+     * **最后一个发过请求的会话**的账号，而不是**它自己父会话**的账号
+     * ⇒ 多会话并发时串味。
+     *
+     * ## ⚠️ 为什么不落盘
+     *
+     * 这是**瞬时运行态**：插件重启后「当前在用哪个号」已经无从得知
+     * （下一个请求会重新选）。落盘一份过期值反而会让子代理参照错号。
+     * ⇒ 重启后表为空，消费方按 `preferredRotationFor`（下拉框位次）回落
+     *   —— 与用户确认过的降级路径一致。
+     */
+    private activeAccountCache;
+    /**
+     * ★★★ **无档位 provider 的子代理起点位次**（2026-11-25，**纯内存**）。
+     *
+     * ## 为什么不能复用 `preferredRotationCache`
+     *
+     * `preferredRotationCache` 的条目**必须带档位**（`sanitizePreferredRotation`
+     * 会丢弃无档位条目），而 ACCIO / ASTUDIO / MAGICREW 这类纯 key 池**没有档位**。
+     * 硬塞进去只有两种结局：被 sanitize 丢掉（等于没写），或让主代理的
+     * `tierStillHeld` 判据拿到脏数据。
+     *
+     * ⇒ 子代理在无档位 provider 上用这张独立表：**只记位次，不记档位**。
+     *
+     * ⚠️ 纯内存：重启后丢失 ⇒ 下次请求重新按策略算一次（可接受，
+     * 与 `activeAccountCache` 同一取向）。
+     */
+    private subagentStartPositionCache; /**
      * 「面板入口」的进程内副本：Jet Hub 的唯一入口位置（两个取值互斥）。
      *
      * 缺键语义是 `'sidebar'`「仅侧栏」（与 {@link nativeWebSearchCache} 同一方向）：
@@ -351,6 +394,14 @@ export declare class AccountPool {
      * 数组语义见 `jet-hub-store.ts` 的 `JetHubState.providerOrder`。
      */
     private providerOrderCache;
+    /**
+     * 「已关闭供应商跟随手动排序」开关的进程内副本（缺省 `false` = 声明序）。
+     *
+     * 纯展示偏好：丢失只会回到声明序（可逆，重开一次开关即恢复），与
+     * {@link providerOrderCache} 同级。缺键语义为**关闭** —— 打开它是对既有
+     * 展示顺序的扩大，不能替老用户默认做主。
+     */
+    private closedProviderFollowsOrderCache;
     /**
      * MiniMax **国际站**绕过分流用的 `X-Forwarded-For` 值（进程内副本）。
      *
@@ -414,6 +465,8 @@ export declare class AccountPool {
      * `store.save()` 本身是异步的，两个写者的 `save` 可以乱序完成。
      */
     private storeChain;
+    private networkPanelCache;
+    private networkPanelRevision;
     /** 锁定表的独立后端（权威落盘点）。 */
     private readonly lockStore;
     /**
@@ -478,6 +531,14 @@ export declare class AccountPool {
      * ——否则后续所有写都会跟着拒绝，账号池进入永不落盘状态。
      */
     private queueStoreSave;
+    getNetworkPanelSnapshot(): {
+        settings: NetworkPanelSettings | undefined;
+        revision: number;
+    };
+    /** 预览校验在同一条写队列中完成；只有整份状态保存成功才替换运行路由。 */
+    updateNetworkPanelSettings(mutate: (current: NetworkPanelSettings | undefined, revision: number) => NetworkPanelSettings | undefined, publish: (next: NetworkPanelSettings | undefined) => void, options?: {
+        clearAccountProxies?: boolean;
+    }): Promise<void>;
     /**
      * 持久化账号列表（同时更新进程内权威副本）。
      *
@@ -834,37 +895,6 @@ export declare class AccountPool {
     /** 标记子代理结束（`subagent/end` 时调）。**不清除记录**（见 `markSubagentEnded` 的注释）。 */
     recordSubagentEnd(provider: string, sessionId: string): Promise<void>;
     /**
-     * ★★★ **钉住某子代理的账号**（2026-11-24 用户要求：拉起时定死）。
-     *
-     * ## 为什么要钉
-     *
-     * > 「我是希望『拉起时定死，只有该号不可用才换』，
-     * >   这样可以保证子代理的缓存命中率高，如果频繁换帐号，缓存命中率就低了。」
-     *
-     * 原理：prompt cache 按（账号 + 模型 + 前缀）命中 ⇒ 换号即缓存全失效。
-     *
-     * ⚠️ **同步更新缓存**（与 `recordSubagentStart` 同纪律）：调用方紧接着
-     * 还要读它，不能等落盘。
-     *
-     * @returns `true` = 有新值（同值返回 `false`，调用方据此跳过重复写盘）
-     */
-    pinSubagentAccount(provider: string, sessionId: string, accountId: string): Promise<boolean>;
-    /**
-     * ★★★ **记录用户手动选的账号**（2026-11-24 用户定 B 方案）。
-     *
-     * 语义：用户在该子代理对话页面手动选起点时，写这个字段；
-     * 它的优先级**高于** `pinnedAccountId`（见 `credential-resolver.ts`）。
-     *
-     * ⚠️ 主代理没有分配记录 ⇒ `setUserPickedAccount` 原样返回 ⇒ 无副作用。
-     *
-     * ⚠️ **同步更新缓存**（与 `pinSubagentAccount` 同纪律）：调用方紧接着
-     * 还要读它（回传 `selected`），不能等落盘。
-     *
-     * @param accountId - `undefined` = 清除手动选择（回落到 pin）
-     * @returns `true` = 有新值（同值返回 `false`，调用方据此跳过重复写盘）
-     */
-    setUserPickedAccount(provider: string, sessionId: string, accountId: string | undefined): Promise<boolean>;
-    /**
      * ★ **轮换起点选定那一刻的档位**（S6，2026-11-20）。
      *
      * 返回 `undefined` **只有一种含义**：该会话没配起点。
@@ -916,6 +946,46 @@ export declare class AccountPool {
      */
     tierAtSelection?: RotationStartTier): Promise<void>;
     /**
+     * ★★★ **读某会话「实际在用」的账号 id**（2026-11-25，纯内存）。
+     *
+     * ## 它解决什么
+     *
+     * 子代理的起点策略要参照「主代理**实际在用**的号」，不是「下拉框选的位次」：
+     * 下拉框选位次 5，但位次 5 的临期烧完后主代理已切到位次 6 ⇒
+     * 子代理必须参照**位次 6**。
+     *
+     * ## ⚠️ 三条语义
+     *
+     * | 情况 | 返回 |
+     * |---|---|
+     * | 该会话发过请求 | 当时选中的账号 id |
+     * | 该会话**没发过**／插件刚重启 | `undefined`（消费方回落 `preferredRotationFor`）|
+     * | `sessionId` 为空 | `undefined`（空串会让「默认」与「某会话」撞成同一个键）|
+     *
+     * ⚠️ **每次现读，不缓存**（与 `preferredRotationFor` 同款）：值随每个请求变化。
+     */
+    activeAccountOf(provider: string, sessionId: string | undefined): string | undefined;
+    /**
+     * ★★★ **记某会话「实际在用」的账号 id**（2026-11-25，纯内存，**不落盘**）。
+     *
+     * ⚠️ **由 `credential-resolver` 在每次选号成功后自动调用** ——
+     * 不是由各 provider 各自配置（那样 24 处调用点必然会漏，实测已有 7 处没有
+     * `reportAccount`）。这是「子代理设置对**全部** provider 生效」的基础设施。
+     *
+     * @param accountId - `undefined` = 清空该会话的记录（本次没选中任何号）。
+     *   ⚠️ 不清空会让过期 id 一直留着，子代理参照一个**早已不用的号**。
+     */
+    setActiveAccount(provider: string, sessionId: string | undefined, accountId: string | undefined): void;
+    /**
+     * ★★★ **写无档位 provider 的子代理起点位次**（2026-11-25，纯内存）。
+     *
+     * 见 {@link subagentStartPositionCache} 的注释 —— 与
+     * `setPreferredRotation` 的差别只有一条：**不要求档位**。
+     */
+    setSubagentStartPosition(provider: string, sessionId: string, position: number): void;
+    /** 读回 {@link setSubagentStartPosition} 写下的位次（1-based）。 */
+    subagentStartPositionOf(provider: string, sessionId: string | undefined): number | undefined;
+    /**
      * 「面板入口」的当前取值：Jet Hub 的唯一入口位置。
      *
      * 缺键语义为 `'sidebar'`「仅侧栏」（见 {@link panelEntryCache}）。
@@ -948,6 +1018,20 @@ export declare class AccountPool {
      * store 层 `sanitizeProviderOrder` 去重/剔除非字符串。
      */
     setProviderOrder(order: string[]): Promise<void>;
+    /**
+     * 「已关闭供应商跟随手动排序」当前是否打开（缺省 `false` = 声明序）。
+     *
+     * 只影响左侧 rail 的「已关闭」组；「供应商开关」弹窗自 2026-10-26 起
+     * **无条件**按 `providerOrder` 排列，不受本开关影响（见 `providerSwitchRows`）。
+     */
+    closedProviderFollowsOrder(): boolean;
+    /**
+     * 打开/关闭「已关闭供应商跟随手动排序」并落盘。
+     *
+     * 与 {@link setProviderOrder} 同约定：只改状态，不通知客户端 —— 开关由用户
+     * 主动切换，切换后客户端以 RPC 回传值为准（不做乐观更新）。
+     */
+    setClosedProviderFollowsOrder(enabled: boolean): Promise<void>;
     /**
      * 当前设置的 MiniMax 国际站 `X-Forwarded-For` 值；`undefined` = 不附头。
      *

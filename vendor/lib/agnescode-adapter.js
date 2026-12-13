@@ -35,7 +35,9 @@
  *
  * @module src/agnescode-adapter.ts
  */
-import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, LlmError, } from '@deepseek-ai/dsh-llm';
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { createModelCatalog } from './model-catalog.js';
 import { AGNESCODE, agnescodeDisplayName, agnescodeFallbackModels, agnescodeIsFree, agnescodeSubscriptionNote } from './agnescode-product.js';
 import { agnescodeCredentialFingerprint, agnescodeHeaders, fetchAgnescodeCatalog, trustAgnescodeBffBase, } from './agnescode.js';
@@ -230,6 +232,9 @@ export class AgnescodeAdapter extends LlmAdapter {
      *
      * @returns 各账号目录的**并集**（按 id 去重、保持首次出现顺序）；无账号 ⇒ `[]`
      */
+    fetcherForAccount(accountId = '') {
+        return this.options.fetchImpl ?? this.options.fetchFor?.(accountId) ?? getChannelFetcher(this.product.id, accountId);
+    }
     async catalog() {
         const slots = await this.options.slots();
         if (slots.length === 0)
@@ -262,7 +267,7 @@ export class AgnescodeAdapter extends LlmAdapter {
                 }
                 continue;
             }
-            const remote = await fetchAgnescodeCatalog(slot.credential, this.product, this.options.fetchImpl ?? globalThis.fetch);
+            const remote = await fetchAgnescodeCatalog(slot.credential, this.product, this.fetcherForAccount(accountId));
             if (remote !== null && remote.length > 0) {
                 const entries = remote.map(toCatalogEntry);
                 nextCache.push({ at: Date.now(), accountId, bffBase: base, credentialKey, entries, failed: false });
@@ -376,7 +381,7 @@ export class AgnescodeAdapter extends LlmAdapter {
         if (base === null) {
             throw new LlmError(`${this.product.id}: 凭据里的 BFF base 未通过 origin 钉扎，请重新导入登录态`, 'AUTH');
         }
-        const response = await this.fetchChat(`${base}/chat/completions`, { ...agnescodeHeaders(slot.credential), Accept: 'text/event-stream' }, JSON.stringify(payload), options.signal);
+        const response = await this.fetchChat(`${base}/chat/completions`, { ...agnescodeHeaders(slot.credential), Accept: 'text/event-stream' }, JSON.stringify(payload), options.signal, slot.accountId);
         if (!response.ok) {
             // ⚠️ 先读体：额度/语义在响应体里，而 body 只能读一次。
             const text = await response.text().catch(() => '');
@@ -438,8 +443,8 @@ export class AgnescodeAdapter extends LlmAdapter {
      *
      * ⚠️ 拿到头**立即** `clearTimeout`：这条定时器只管等头，绝不能误杀后面的长回答。
      */
-    async fetchChat(url, headers, body, signal) {
-        const fetcher = this.options.fetchImpl ?? globalThis.fetch;
+    async fetchChat(url, headers, body, signal, accountId = '') {
+        const fetcher = this.fetcherForAccount(accountId);
         const headerController = new AbortController();
         const headerTimer = setTimeout(() => headerController.abort(new LlmError(`${this.product.id}: 等待响应头超时（上游 BFF 可能正在排队）`, 'TIMEOUT')), this.product.fetchTimeoutMs);
         try {

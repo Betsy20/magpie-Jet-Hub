@@ -26,7 +26,8 @@
  * ⚠️ 免费资格是**服务端动态下发**的（`recommended-models` 的 `free` 数组），
  * 故本适配器**不硬编码任何免费模型名** —— 与 CodeArts benefit 集合同约定。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog } from './model-catalog.js';
 import { clineExhaustedAdvice, clineRateLimitResetAt, parseClineRateLimitHint, recordsClineRateLimit, } from './cline-rate-limit.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';

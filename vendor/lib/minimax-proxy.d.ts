@@ -44,33 +44,14 @@
  */
 import { normalizeProxy } from './opencode.js';
 export { normalizeProxy };
-/**
- * 按**账号 id** 取该账号的代理串（读账号池字段；未配置时为空串 = 直连）。
- *
- * ⚠️ 返回**原始串**而不是 `NormalizedProxy`：归一可能失败（用户手填了非法地址），
- * 那必须**抛错**让用户看见，而不是静默退回直连。
- */
 export type MinimaxProxyLookup = (accountId: string) => string;
-/**
- * 按账号取 fetcher 的工厂（各调用点在**用到那一刻**解析，不预先缓存）。
- *
- * ⚠️ **为什么是「按账号现取」而不是构造时定一份**：适配器在一轮请求内会**换号**
- * （限流 / 401 时 `getAvailableAccount` 换人，见 `minimax-adapter.ts` 的轮换分支），
- * 出口必须跟着换；把 fetcher 在构造时固化会让换号后**仍走旧账号的出口**
- * （症状「换了号还是被分流」，且零报错）。
- */
 export type MinimaxFetcherResolver = (accountId: string) => typeof fetch;
 /**
  * 造「按账号取 fetcher」的解析器。
- *
- * ⚠️ **空账号 id（`''`）= 直连**：适配器在拿不到账号 id 时（无池 / 凭据不匹配）
- * 会用空串，此时**刻意直连**而不是查一个空 id 的账号 —— 查不到就是没配代理。
- *
- * ⚠️ 与 `createGeminiFetcherResolver` **形状逐字同构**（同一份判据的第三份拷贝，
- * 只换错误消息前缀）。刻意**不**抽成共享工厂：三家的错误消息、类型名与
- * 将来的专属逻辑都不同，合成一个会让「改 Gemini 的措辞」动到 MiniMax。
+ * 统一接入 {@link getChannelFetcher}，严格遵循三层优先级：
+ * 账号级（含 `'direct'` 强制直连） > 渠道级 > 全局默认。
  */
-export declare function createMinimaxFetcherResolver(lookup: MinimaxProxyLookup): MinimaxFetcherResolver;
+export declare function createMinimaxFetcherResolver(lookup: MinimaxProxyLookup, channel?: 'minimaxintl'): MinimaxFetcherResolver;
 /** 由 `apply()` 在池子就绪后注入（未注入 / 传 `undefined` 时恒直连）。 */
 export declare function setMinimaxProxyPool(pool: MinimaxProxyPoolLike | undefined): void;
 /**

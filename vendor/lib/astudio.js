@@ -331,6 +331,15 @@ const ASTUDIO_WIRE_CODES = new Map([
     ['model_not_found', 'model-not-found'],
     ['invalid_api_key', 'auth'],
     ['apikey_not_found', 'auth'],
+    // ⚠️⚠️ **`API_KEY_DISABLED` = 上游已停用旧版客户端的 API Key 形态**（2026-11-28 报障，GitHub #190）：
+    // 原文 `{"code":"API_KEY_DISABLED","message":"Please upgrade to the latest version of AStudio."}`
+    // ⚠️ 它**不能归 `auth`** —— 归了会触发「重取 + 提示重新登录」，而报障者实测
+    // **重登后反而更糟**（旧凭据今天成功 10 次、重登后 135 次 0 成功）。
+    // 上游说得很清楚：要**升级客户端**，不是重登。
+    // ⚠️ 两个大小写都登记：上游这次是**全大写**，而本表其余条目全是小写，
+    // 查找是精确匹配（`astudioOpenAiErrorFields` 不做归一）⇒ 只写一条会漏。
+    ['API_KEY_DISABLED', 'client-outdated'],
+    ['api_key_disabled', 'client-outdated'],
     // ⚠️ **账号级授权缺失，不是凭据失效**（2026-11-17 真机）：
     // `no_valid_authorization` 的原文是 "the account lacks an active order, has insufficient
     // quota, or the order is invalid" —— 凭据本身完全有效，是**订单**没了。
@@ -427,6 +436,13 @@ function describeAstudioError(kind, status, detail) {
             // 文案必须**指路**：本家没有 refresh_token，唯一自救手段是重取；重取也失败
             // 就只能在客户端里重新微信扫码登录。
             return { kind, llmCode: 'AUTH', message: `astudio: 凭据未被上游接受，将重取一次；仍失败请在 AStudio 客户端重新登录${suffix}` };
+        case 'client-outdated':
+            // ⚠️ 归 `PERMISSION_DENIED` 而不是 `AUTH`：① 客户端不替换它（保住上游原文
+            //   「Please upgrade to the latest version of AStudio」这句唯一指路文案）；
+            //   ② `dead-model-store` 的 IGNORED_CODES 收它，不会把模型误记成已下架；
+            //   ③ 不在 `DEFAULT_RETRYABLE_CODES` ⇒ 不白退避。
+            // ⚠️ **绝不能写「重新登录」**：报障者重登后旧的好凭据被换成不可用的新凭据。
+            return { kind, llmCode: 'PERMISSION_DENIED', message: `astudio: 上游已停用旧版 AStudio 客户端的 API Key 形态 —— 必须升级客户端，重新登录无法解决。本插件自称的 studioVersion 写死在 astudio-product.ts 的 product 定义里，跟不上官方就会一直 401；请等待插件升级，或把本句反馈给插件作者${suffix}` };
         case 'model-not-found':
             // `PERMISSION_DENIED`：① 客户端不替换它（保住上面那句真实原因）；
             // ② `dead-model-store` 的 IGNORED_CODES 收它 ⇒ 不会把模型误记成「已下架 30 天」；
@@ -1383,7 +1399,45 @@ export function astudioCatalogToFallback(model) {
  *   但它同时是内核 `modelInfo` 的必填字段 ⇒ 只能在**这份精简视图**里省，
  *   `AstudioCatalogModel.raw` 必须留全量（见其注释）。
  */
+/**
+ * ★★ **`zhipu/*` 必须剔除 —— 它是「目录头」副作用，不是真模型**（2026-11-30，GitHub #190）。
+ *
+ * ## 报障者的实测（同一 `modelBearerToken`，只改请求头）
+ *
+ * | 请求头 | 目录条数 |
+ * |---|---|
+ * | 无 `clientType` / `studioVersion` | 6 条（**无 zhipu**）|
+ * | `clientType:21` + `studioVersion:3.6.4` | 9 条 ⚠ 多出 `zhipu/glm-5.3`、`zhipu/glm-5.3-flash` |
+ * | `clientType:21` + `studioVersion:3.7.1` | 9 条 ⚠ 同样多出 |
+ *
+ * ⇒ 那两个头会触发上游目录**额外下发两条 `zhipu/*`**；而**推理网关不接受它们**：
+ *
+ * ```
+ * modelBearerToken + zhipu/glm-5.3 → 连接被切断（terminated，非 4xx/5xx）
+ * ```
+ *
+ * ⇒ 这正是账本里「`zhipu/glm-5.3` 大量失败」的成因：本插件带着那两个头拉目录，
+ *   把网关**不支持的模型**放进了候选。
+ *
+ * ## 为什么修在这里（而不是去掉那两个头）
+ *
+ * 那两个头**不是可选的**：抬 `studioVersion` 之前修 `API_KEY_DISABLED` 时确认过
+ * 目录/控制面都靠它们（且 `3.6.4` 与 `3.7.1` **都**会触发 ⇒ 抬版本不会让它们消失）。
+ * ⇒ 头保留，**只在模型可见性这一处把副作用产出的 id 剔掉**。
+ *
+ * ⚠️ 剔除按 **前缀**（`zhipu/`），不是按具体 id：上游若再下发 `zhipu/其他`，
+ * 同样会被剔 —— 因为它们的行为一样（网关不认）。
+ */
+const ASTUDIO_UNSUPPORTED_MODEL_PREFIXES = ['zhipu/'];
+/** 该模型 id 是否是「目录头副作用」产出的、网关不支持的 id。 */
+export function isAstudioUnsupportedModelId(id) {
+    const lower = id.toLowerCase();
+    return ASTUDIO_UNSUPPORTED_MODEL_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
 export function astudioVisibleModels(models) {
-    return models.filter((model) => model.visibility !== 'hide' && model.id.length > 0);
+    return models.filter((model) => model.visibility !== 'hide'
+        && model.id.length > 0
+        // ★★ 剔除网关不接受的 `zhipu/*`（见上）。
+        && !isAstudioUnsupportedModelId(model.id));
 }
 //# sourceMappingURL=astudio.js.map

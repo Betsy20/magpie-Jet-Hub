@@ -1,6 +1,6 @@
+import { modelscopeSiteOf } from './modelscope-product.js';
 import { utc8DateString } from './auto-checkin.js';
 import { roundCredits } from './credits.js';
-const MODELSCOPE_SITE = 'https://www.modelscope.cn';
 const PAGE_SIZE = 50;
 const MAX_PAGES = 20;
 const DAILY_RULES = new Set(['daily_active', 'aliyun_bindlogin']);
@@ -16,10 +16,18 @@ const DAILY_RULES = new Set(['daily_active', 'aliyun_bindlogin']);
  * `catch` 那条路，而 `return` 这条根本不经过它。字符集 + 长度双上限。
  */
 const RULE_KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
-async function readModelscopeWeb(path, apiKey, signal) {
+/**
+ * 读网页侧 `/openapi/v1/...`（流水、签到判定）。
+ *
+ * ⚠️ `region` **必须由调用方从账号凭据透传**：一个 provider 双站后，
+ * 硬编码 `www.modelscope.cn` 会让**国际版账号的签到打到国内站**
+ * （现象是「签到永远失败」或「签到成功但国际站额度没变」，两者都很难查）。
+ */
+async function readModelscopeWeb(path, apiKey, signal, region) {
+    const siteBase = modelscopeSiteOf(region).siteBase;
     if (!/^ms-[A-Za-z0-9_-]{16,}$/.test(apiKey))
         throw new Error('没有可用的魔搭访问令牌');
-    const response = await fetch(new URL(path, MODELSCOPE_SITE), {
+    const response = await fetch(new URL(path, siteBase), {
         redirect: 'error',
         headers: {
             /**
@@ -48,7 +56,7 @@ async function readModelscopeWeb(path, apiKey, signal) {
             authorization: 'Bearer ' + apiKey,
             accept: 'application/json',
             cookie: 'm_session_id=' + apiKey,
-            referer: MODELSCOPE_SITE + '/',
+            referer: siteBase + '/',
             'user-agent': 'Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36',
         },
         signal,
@@ -91,7 +99,7 @@ function timestamp(value) {
     return /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? Date.parse(value) : NaN;
 }
 /** 按北京日读取近期流水，只在越过日期边界或读完账单时确认完整。 */
-async function readGrants(apiKey, since, signal) {
+async function readGrants(apiKey, since, signal, region) {
     /**
      * ⚠️⚠️ **日期必须双边界（PR #83 对抗审计 P2-1，2026-11-15）。**
      *
@@ -112,7 +120,7 @@ async function readGrants(apiKey, since, signal) {
     let readCount = 0;
     for (let page = 1; page <= MAX_PAGES; page++) {
         const path = '/openapi/v1/magicubes/transactions?page=' + page + '&page_size=' + PAGE_SIZE;
-        const data = await readModelscopeWeb(path, apiKey, signal);
+        const data = await readModelscopeWeb(path, apiKey, signal, region);
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
             failure = '缺少账单数据';
             break;
@@ -157,9 +165,9 @@ async function readGrants(apiKey, since, signal) {
     }
     throw new Error('魔粒发放记录读取不完整（' + failure + '）');
 }
-export async function modelscopeDailyGrantExpiry(apiKey, now = Date.now()) {
+export async function modelscopeDailyGrantExpiry(apiKey, now = Date.now(), region) {
     const yesterday = utc8DateString(now - 86_400_000);
-    const grants = await readGrants(apiKey, yesterday, AbortSignal.timeout(5_000));
+    const grants = await readGrants(apiKey, yesterday, AbortSignal.timeout(5_000), region);
     const expiries = grants
         .filter((row) => typeof row.rule_key === 'string' && DAILY_RULES.has(row.rule_key))
         .map((row) => timestamp(row.expire_at))
@@ -188,19 +196,19 @@ function dailyAmount(grants) {
     }
     return roundCredits(sum);
 }
-async function claim(apiKey) {
+async function claim(apiKey, region) {
     try {
         const signal = AbortSignal.timeout(15_000);
         const day = utc8DateString();
-        const before = await readGrants(apiKey, day, signal);
+        const before = await readGrants(apiKey, day, signal, region);
         if (utc8DateString() !== day)
             throw new Error('魔搭已跨日，稍后重试');
         const beforeAmount = dailyAmount(before);
         if (before.some((row) => row.rule_key === 'daily_active') && beforeAmount > 0) {
             return { kind: 'already-claimed', message: '今日登录赠送的魔粒已到账' };
         }
-        await readModelscopeWeb('/api/v1/users/login/info', apiKey, signal);
-        const after = await readGrants(apiKey, day, signal);
+        await readModelscopeWeb('/api/v1/users/login/info', apiKey, signal, region);
+        const after = await readGrants(apiKey, day, signal, region);
         if (utc8DateString() !== day)
             throw new Error('魔搭已跨日，稍后重查发放记录');
         const credit = roundCredits(dailyAmount(after) - beforeAmount);
@@ -258,7 +266,11 @@ export async function claimModelscopeDaily(credential) {
     const active = activeClaims.get(apiKey);
     if (active)
         return active;
-    const pending = claim(apiKey).finally(() => activeClaims.delete(apiKey));
+    /**
+     * ⚠️ `activeClaims` 目前按 apiKey 去重 —— **同一个 Key 不会同时在两站**，
+     * 故站点不同也不冲突；若将来允许「一个 Key 绑两站」，这张表必须换成 `apiKey+region`。
+     */
+    const pending = claim(apiKey, credential?.region).finally(() => activeClaims.delete(apiKey));
     activeClaims.set(apiKey, pending);
     return pending;
 }

@@ -73,7 +73,16 @@ const IDENTITY_FIELDS = ['user_id', 'uid', 'userid', 'account_id', 'access_key_i
  *
  * ⚠️ **`opencode` 必须单独处理**（见下），它没有上表里任何一个字段。
  */
-function identityKey(provider, rawCredential) {
+/**
+ * ★★ **导出供账号池做「同账号去重」**（2026-11-30，Gitee/`AStudio 两条同账号`）。
+ *
+ * ⚠️ 原本是本模块私有的二级判重键，现在 `AccountPool.addAccount` 也用它 ——
+ * 因为 `id` 是插件随机生成的，**每次登录都不同** ⇒ 同一上游账号登录两次会得到
+ * 两条 `id` 不同的记录，而 `writeAccounts` 的「按 id 去重」**完全拦不住**。
+ *
+ * ⚠️ **绝不基于它做安全判定**，它只是判重键（沿用原注释口径）。
+ */
+export function identityKey(provider, rawCredential) {
     if (typeof rawCredential !== 'string' || rawCredential.length === 0)
         return undefined;
     try {
@@ -320,7 +329,7 @@ export async function importBackup(credentials, pool, raw, options = {}) {
     assertBackupPayload(raw);
     const payload = raw;
     const mode = options.mode ?? 'replace';
-    // ⚠️ 本仓改动（2026-10-31）：`keepDisabledModels` 让 replace **不写**载荷里的
+    // ⚠ 本仓改动（2026-10-31）：`keepDisabledModels` 让 replace **不写**载荷里的
     // 模型黑名单。理由见 scripts/import-backup.mjs 的 `--keep-disabled`：备份里的
     // 黑名单是「导出那一刻的状态」，整份还原会把这些关闭意图强加给当前机器，而
     // 控制台 2026-10-31 起已没有模型开关，用户没有任何界面能清掉它们。
@@ -522,7 +531,7 @@ export async function importBackup(credentials, pool, raw, options = {}) {
         await pool.mergeAccounts(importedAccounts);
     }
     else {
-        // ⚠️ 本仓改动（2026-10-31）：见上方 `keepDisabledModels` 的说明。
+        // ⚠ 本仓改动（2026-10-31）：见上方 `keepDisabledModels` 的说明。
         const nextDisabledModels = keepDisabledModels
             ? pool.getStateSnapshot().disabledModels
             : payload.disabledModels;

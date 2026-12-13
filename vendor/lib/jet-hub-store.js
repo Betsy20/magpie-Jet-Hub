@@ -32,10 +32,12 @@
  * 这里与 `src/models.ts` 的 `~/.cache/deveco/*.json` 是同一思路（本插件既有的
  * 文件持久化惯例）。
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import Schema from '@deepseek-ai/schemastery';
+import { sanitizeNetworkPanelSettings } from './network-config.js';
 import { hasLegacyNamespaceRegistration, readService, settingsOf } from './settings-compat.js';
 /** Jet Hub schema namespace（老契约的 settings 命名空间名）。 */
 export const JET_HUB_NS = 'jet-hub';
@@ -251,6 +253,9 @@ export const jetHubSchema = Schema.object({
     //    缺键时由 `sanitizePanelEntry` 自己兜底成 `DEFAULT_PANEL_ENTRY`，不需要这里再给。
     panelEntry: Schema.string(),
     providerOrder: Schema.array(Schema.string()).default([]),
+    // 「已关闭供应商跟随手动排序」：**默认关闭**（= 升级前行为：已关闭组按声明序）。
+    // 取值合法性由 `sanitizeClosedProviderFollowsOrder` 在**读写两侧**统一判。
+    closedProviderFollowsOrder: Schema.boolean().default(false),
     // ⚠️ 用 `Schema.string()` 而不是自定义 IP 校验：schema 只负责类型，
     // 取值合法性由 `sanitizeMinimaxXff` 在**读写两侧**统一判（老契约后端不经过
     // schema，只靠那个函数；两处用同一份判据才不会漂移）。
@@ -293,6 +298,17 @@ export function sanitizeQoderTrafficGuard(raw) {
  * 毫无知觉。
  */
 export function sanitizeGatewayAllowLan(raw) {
+    return raw === true;
+}
+/**
+ * 归一化「已关闭供应商跟随手动排序」开关
+ * （{@link JetHubState.closedProviderFollowsOrder}）。
+ *
+ * ⚠️ 判据与 {@link sanitizeGatewayAllowLan} **逐字同构**：只有显式 `true` 才算
+ * 打开，其余（缺键 / `false` / 字符串 / 对象 / 数组）一律按**关闭**处理。
+ * 方向不能反 —— 缺键若算打开，等于替所有老用户改掉他们没要求过的展示顺序。
+ */
+export function sanitizeClosedProviderFollowsOrder(raw) {
     return raw === true;
 }
 /**
@@ -443,18 +459,34 @@ export function sanitizeCreditWindows(raw) {
         const source = entry;
         const windowDays = readDays(source.windowDays);
         const imminentDays = readDays(source.imminentDays);
+        /**
+         * ★ 积分阈值（2026-11-27）。与窗口天数**同一套 sanitize**（只接受有限非负数）。
+         *
+         * ⚠️ 阈值 `0` 与 `undefined` 在**选号语义上等价**（都是「关闭」，见
+         * `buddyBalanceTier` 的 `> floor` 判据）—— 但**存储上不合并**：
+         * 用户输 `0` 就当 `0` 存，读回来仍是 `0`，面板显示的是他输的值。
+         * 若这里把 0 归一成 undefined，用户会看到「我输的 0 变成空白」。
+         */
+        const imminentFloor = readDays(source.imminentFloor);
+        const expiringFloor = readDays(source.expiringFloor);
         const subagent = sanitizeSubagentRotation(source.subagent);
         /**
-         * ⚠️ 三者都没读到 ⇒ 整条丢弃（空对象会留下永不消费的噪音键）。
+         * ⚠️ 全都没读到 ⇒ 整条丢弃（空对象会留下永不消费的噪音键）。
          *
          * ⚠️ **`subagent` 必须参与这条判据**：只配了子代理、没配窗口天数的 provider
          * 若被整条丢掉，用户的子代理设置会**静默消失**（下次读回是默认值）。
+         * ⚠️ **两个阈值也必须参与**：只配了阈值、没配窗口天数的 provider
+         * （合法的用法 —— 用默认窗口 + 自定义下限）若被丢掉，阈值会静默失效。
          */
-        if (windowDays === undefined && imminentDays === undefined && subagent === undefined)
+        if (windowDays === undefined && imminentDays === undefined
+            && imminentFloor === undefined && expiringFloor === undefined
+            && subagent === undefined)
             continue;
         result[provider] = {
             ...(windowDays === undefined ? {} : { windowDays }),
             ...(imminentDays === undefined ? {} : { imminentDays }),
+            ...(imminentFloor === undefined ? {} : { imminentFloor }),
+            ...(expiringFloor === undefined ? {} : { expiringFloor }),
             ...(subagent === undefined ? {} : { subagent }),
         };
     }
@@ -1049,7 +1081,7 @@ export function sanitizeAccounts(raw) {
  * —— 那时即使失败也只是**一次请求**失败，不再是「账号永久不可用」。
  */
 const PROXY_FIELDS = ['opencodeProxy', 'geminiProxy', 'minimaxIntlProxy', 'qoderProxy'];
-/** 三家解析器共同支持的 scheme。 */
+/** 三家解析器共同支持的 scheme，以及三态强制直连哨兵值 `'direct'`。 */
 const PROXY_SCHEME_RE = /^(?:https?|socks5):\/\/\S+$/i;
 /**
  * 清掉四个代理字段里的**非法值**（返回的键值对会覆盖 `...candidate` 的脏值）。
@@ -1064,7 +1096,12 @@ function sanitizeProxyFields(candidate) {
         if (raw === undefined)
             continue;
         const text = typeof raw === 'string' ? raw.trim() : '';
-        out[field] = PROXY_SCHEME_RE.test(text) ? text : undefined;
+        if (text.toLowerCase() === 'direct') {
+            out[field] = 'direct';
+        }
+        else {
+            out[field] = PROXY_SCHEME_RE.test(text) ? text : undefined;
+        }
     }
     return out;
 }
@@ -1192,6 +1229,8 @@ class SettingsStore {
             panelEntry: sanitizePanelEntry(value.panelEntry, value.sidebarEntryEnabled),
             // 老文档没这个键 → 空数组（未自定义），展示侧按声明顺序渲染。
             providerOrder: sanitizeProviderOrder(value.providerOrder),
+            // 老文档没这个键 → 关闭（= 升级前行为：已关闭组仍按声明序沉底）。
+            closedProviderFollowsOrder: sanitizeClosedProviderFollowsOrder(value.closedProviderFollowsOrder),
             // 老文档没这个键 ⇒ `undefined` ⇒ 不附 XFF（与修复前行为逐字节一致）。
             minimaxXff: sanitizeMinimaxXff(value.minimaxXff),
             // 老文档没这个键 → 空表（没有任何供应商被关闭），与升级前行为一致。
@@ -1260,6 +1299,11 @@ class SettingsStore {
             panelEntry: sanitizePanelEntry(state.panelEntry),
             // 顺序丢失只会回到声明顺序（可逆，重拖一次即恢复），同理接受丢失。
             providerOrder: state.providerOrder ?? [],
+            // ⚠️ **必须带上本键**（与 `nativeWebSearchEnabled` 同因，是同一个 `replace`
+            //    整体替换陷阱）：漏键会让用户打开的「已关闭供应商跟随手动排序」在
+            //    **任何**一次账号 / 黑名单 / 网关 / 顺序写入时被抹掉，重启后**静默
+            //    回到声明序**（用户只会以为「开关自己关了」）。缺键 / 脏值一律写 false。
+            closedProviderFollowsOrder: state.closedProviderFollowsOrder === true,
             // ⚠️ **必须带上本键**：`replace` 是整体替换语义 ⇒ 漏键会让用户设置的
             //    XFF 在**任何**一次账号/黑名单/网关/顺序写入时被抹掉，
             //    进而「国际站明明能用却突然又开始 307」—— 症状极难对应到本键。
@@ -1385,10 +1429,16 @@ const REF_PREFIX_TO_PROVIDER = [
     //    `${provider.toUpperCase()}_ACCOUNT_${suffix}` 逐字对上。
     ['AGNESCODE', 'agnescode'],
     ['AGNESCODEINTL', 'agnescodeintl'],
+    ['TODAY', 'today'],
+    ['TODAYINTL', 'todayintl'],
     // ⚠️ 百智云（`BAIZHI_ACCOUNT_*`，2026-11-02）：与 MONKEYCODE 系列**无前缀关系**，
     //    但同样必须登记 —— 漏了它，`state.json` 里的账号列表损坏/缺失时，
     //    从凭据 ref 反推 provider 会失败 ⇒ 账号在重启后**静默消失**。
     ['BAIZHI', 'baizhi'],
+    // ⚠️ QuWork（`QURWORK_ACCOUNT_*`，2026-12-08）：与 BAIZHI 同款。
+    //    漏加 = `state.json` 缺失/损坏时，账号从凭据 ref 反推 provider 失败
+    //    ⇒ 重启后**静默消失**（凭据还在 `.credentials.yaml` 里）。
+    ['QURWORK', 'qurwork'],
     // ⚠️ 第 14 个 provider（gemini，2026-10-03）—— 同款坑第 **三** 次。
     // 漏加 = `GEMINI_ACCOUNT_*` 的账号在 `state.json` 缺失时静默消失
     //（凭据还在 `.credentials.yaml` 里，只是索引建不出来，用户只能重新授权）。
@@ -1557,7 +1607,18 @@ function accountFromCredentialRef(ref) {
     const provider = REF_PREFIX_TO_PROVIDER.find(([candidate]) => candidate === prefix)?.[1];
     if (provider === undefined)
         return undefined;
-    const id = `${provider}-${suffix.toLowerCase()}`;
+    /**
+     * ⚠️⚠️ **站点后缀 `_INTL` 必须转成 `-intl`**（issue #215）。
+     *
+     * 凭据 ref 必须是 POSIX 标识符，**不能含连字符** ⇒ 国际站账号的 ref 只能是
+     * `MODELSCOPE_ACCOUNT_<TAIL>_INTL`；而它的**账号 id**（`modelscopeSlotNamesOf` 产出）
+     * 是 `modelscope-<tail>-intl`。若这里直接 `provider-suffix` 拼，会得到
+     * `modelscope-<tail>_intl` —— 与 canonical id 不一致，后果是
+     * 「恢复出来的账号与已有账号对不上 ⇒ 旧账号变孤儿、同一 Key 出现两条」。
+     */
+    const canonicalSuffix = suffix.toLowerCase()
+        .replace(/_intl$/, '-intl');
+    const id = `${provider}-${canonicalSuffix}`;
     return {
         id,
         provider,
@@ -1583,6 +1644,16 @@ function accountFromCredentialRef(ref) {
     };
 }
 /** 文件后端：`$DSH_HOME/jet-hub/state.json`（原子写）。 */
+function readJetHubStateDocument(path) {
+    const text = readFileSync(path, 'utf-8');
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        // JSON.parse 的错误可能带原文片段，状态包含代理凭据，不能回显。
+        throw new Error('状态文件内容不是有效的 JSON');
+    }
+}
 class FileStore {
     home;
     path;
@@ -1601,7 +1672,7 @@ class FileStore {
         try {
             if (!existsSync(this.path))
                 return this.bootstrapFromCredentialRefs();
-            const parsed = JSON.parse(readFileSync(this.path, 'utf-8'));
+            const parsed = readJetHubStateDocument(this.path);
             // ⚠️⚠️ **文档形状坏掉也必须抛，不能返回 `undefined`**（2026-11-05 三审 P0-1）：
             // `undefined` 与「全新安装」同形，而 `AccountPool.ensureLoaded()` 会把
             // 空缓存当成已载入 ⇒ 下一次写入整体覆盖磁盘文档。
@@ -1609,7 +1680,15 @@ class FileStore {
                 throw new Error(`${this.path} 不是 JSON 对象（文档已损坏）`);
             }
             const value = parsed;
+            const droppedFields = new Set();
+            const networkPanel = sanitizeNetworkPanelSettings(value.networkPanel, {
+                onDrop: (field) => droppedFields.add(field),
+            });
+            if (droppedFields.size > 0) {
+                this.logger?.warn?.(`[network-config] state.json 中的面板代理配置包含无效条目，已自动忽略字段：${[...droppedFields].join(', ')}`);
+            }
             return {
+                ...(networkPanel === undefined ? {} : { networkPanel }),
                 accounts: sanitizeAccounts(value.accounts),
                 disabledModels: sanitizeDisabledModels(value.disabledModels),
                 // 老文档没这个键 → 空表（没有任何拒绝），与升级前行为一致。
@@ -1640,6 +1719,8 @@ class FileStore {
                 panelEntry: sanitizePanelEntry(value.panelEntry, value.sidebarEntryEnabled),
                 // 老文档没这个键 → 空数组（未自定义），展示侧按声明顺序渲染。
                 providerOrder: sanitizeProviderOrder(value.providerOrder),
+                // 老文档没这个键 → 关闭（= 升级前行为：已关闭组仍按声明序沉底）。
+                closedProviderFollowsOrder: sanitizeClosedProviderFollowsOrder(value.closedProviderFollowsOrder),
                 // 老文档没这个键 ⇒ `undefined` ⇒ 不附 XFF（与修复前行为逐字节一致）。
                 minimaxXff: sanitizeMinimaxXff(value.minimaxXff),
                 // 老文档没这个键 → 空表（没有任何供应商被关闭），与升级前行为一致。
@@ -1690,9 +1771,18 @@ class FileStore {
     }
     write(state) {
         mkdirSync(join(this.home, 'jet-hub'), { recursive: true });
-        const tmp = `${this.path}.tmp`;
-        writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf-8');
-        renameSync(tmp, this.path);
+        const tmp = `${this.path}.${randomUUID()}.tmp`;
+        try {
+            writeFileSync(tmp, JSON.stringify(state, null, 2), { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
+            renameSync(tmp, this.path);
+        }
+        catch (error) {
+            try {
+                unlinkSync(tmp);
+            }
+            catch { /* 文件可能尚未创建。 */ }
+            throw error;
+        }
     }
     /**
      * 首次启动的数据恢复（**仅在状态文档不存在时**执行一次）。
@@ -1745,6 +1835,8 @@ class FileStore {
                 panelEntry: DEFAULT_PANEL_ENTRY,
                 // 凭据文件里也没有顺序信息 → 空数组（未自定义，与全新安装一致）。
                 providerOrder: [],
+                // 凭据文件里也没有该开关信息 → 关闭（与全新安装一致）。
+                closedProviderFollowsOrder: false,
                 // 凭据文件里没有 XFF 设置 → 不附头（与全新安装一致）。
                 minimaxXff: undefined,
                 // 凭据文件里也没有关闭意图 → 空表（与全新安装一致）。

@@ -32,59 +32,37 @@
 import { normalizeProxy } from './opencode.js';
 export { normalizeProxy };
 /**
- * 按**账号 id** 取该账号的代理串（读账号池字段；未配置时为空串 = 直连）。
- *
- * ⚠️ 返回**原始串**而不是 `NormalizedProxy`：归一可能失败（用户手填了非法地址），
- * 那必须**抛错**让用户看见，而不是静默退回直连。
+ * 按**账号 id** 取该账号的代理串（读账号池字段；未配置时为空串 = 继承渠道默认）。
  */
 export type GeminiProxyLookup = (accountId: string) => string;
 /**
  * 按账号取 fetcher 的工厂（各调用点在**用到那一刻**解析，不预先缓存）。
- *
- * ⚠️ **为什么是「按账号现取」而不是构造时定一份**：适配器在一轮请求内会**换号**
- * （限流/401 时 `getAvailableAccount` 换人，见 `gemini-adapter.ts` 的轮换分支），
- * 出口必须跟着换；把 fetcher 在构造时固化会让换号后**仍走旧账号的出口**。
  */
 export type GeminiFetcherResolver = (accountId: string) => typeof fetch;
 /**
  * 造「按账号取 fetcher」的解析器。
- *
- * ⚠️ **空账号 id（`''`）= 直连**：适配器在拿不到账号 id 时（无池 / 凭据不匹配）
- * 会用空串，此时**刻意直连**而不是查一个空 id 的账号 —— 查不到就是没配代理。
+ * 统一委托给 {@link getChannelFetcher}('gemini', accountId)，遵循：
+ *   账号级（支持 `'direct'` 强制直连） > 渠道级（`channels.gemini.proxy` / `C2A_PROXY_GEMINI`） > 全局默认。
  */
 export declare function createGeminiFetcherResolver(lookup: GeminiProxyLookup): GeminiFetcherResolver;
 /** 解析器只需池子的「按账号读代理」这一个方法（结构化类型，便于单测注入）。 */
 export interface GeminiProxyPoolLike {
     geminiProxyFor(accountId: string): string;
 }
-/** 由 `apply()` 在池子就绪后注入（未注入 / 传 `undefined` 时恒直连）。 */
+/** 由 `apply()` 在池子就绪后注入（未注入 / 传 `undefined` 时仍走渠道级 / 全局配置）。 */
 export declare function setGeminiProxyPool(pool: GeminiProxyPoolLike | undefined): void;
 /**
- * 进程内共用的 fetcher 解析器（三个消费点共用同一份，见上方「为什么放这里」）。
- *
- * ⚠️ 空账号 id / 池未就绪 ⇒ **直连**（不是抛错）：调用方（探测、换号后的重试）
- * 可能合法地拿不到账号 id，抛错会让「测试」按钮直接崩。
+ * 进程内共用的 Gemini fetcher 解析器（认证 / 续期 / 配额 / 项目 / 推理共用同一入口）。
  */
 export declare const geminiFetchForAccount: GeminiFetcherResolver;
 /**
- * 连到 Google 超时/连不上时的**用户可读**提示（修法 3）。
- *
- * ## ⚠️ 为什么「文案本身就是出路」
- *
- * 缺陷的报障形态是「浏览器授权成功、面板里账号一直不出现」，而
- * `refresh.ts` 把 `fetch failed` 归入**可重试的瞬时网络错误**（60s 重试一次、
- * 面板零提示）—— 用户与排障者都看不到任何指向「代理」的线索。
- *
- * ⚠️ **不要把这类错误归 `AUTH` / `QUOTA`**：那两类码会连 message 一起吞掉
- * （Issue IKLBSH 的复发形态），恰好把唯一指路文案吃掉。
- *
- * @param error 原始异常。
- * @param aborted 是否是**自己 arm 的超时**触发（与真正的连接失败区分）。
- *   ⚠️ **调用方必须真的读 signal.aborted**，不能恒传 `false`
- *   （IKLTZ2 审计 P2-2：原三处调用点全是字面量 `false`，于是
- *   `AbortSignal.timeout()` 触发的墙外连接超时 —— 恰恰是 IKLTZ2 的主症状 ——
- *   因为没有 `UND_ERR_*` 错误码而拿不到任何提示；这形同「写进去却没人读」）。
- * @returns 有代理嫌疑时返回提示语，否则返回 `undefined`（调用方用原措辞）。
+ * 登录专用的 Gemini fetcher 解析器。
+ * 严格遵循三层优先级：账号级 → 渠道级（`channels.gemini.proxy` / `C2A_PROXY_GEMINI`）→ 全局默认，
+ * **不再借用池内其它已登录账号的代理**。
  */
+export declare const geminiLoginFetchForAccount: GeminiFetcherResolver;
+export declare const GEMINI_LOGIN_NETWORK_FALLBACK: string;
+/** `true` = 这是个**没有可用错误码**的网络层失败（用于挑兜底文案）。 */
+export declare function isBareFetchFailure(error: unknown): boolean;
 export declare function geminiNetworkHint(error: unknown, aborted: boolean): string | undefined;
 //# sourceMappingURL=gemini-proxy.d.ts.map

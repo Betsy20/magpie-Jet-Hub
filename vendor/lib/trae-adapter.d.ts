@@ -84,6 +84,54 @@ export interface TraeAdapterOptions {
     onCatalogLoaded?: () => void;
 }
 /**
+ * 将 harness 的 **DSH 原生消息块**序列化为 OpenAI 传输格式。
+ *
+ * ## ⚠️ 为什么必须有这一步（真实缺陷）
+ *
+ * DSH 交给适配器的 `GenerateOptions.messages` 用的是**原生块结构**：
+ * `content: [{type:'tool-call',...}]`、`[{type:'tool-result',...}]`、
+ * `[{type:'reasoning',...}]`。它**不是** OpenAI 的 wire 格式。
+ *
+ * 早期实现把 `options.messages` **原样**塞进 `transformToSOLOBody`，而后者只做
+ * 「字符串 content → `[{type:'text'}]`」这一类改写，**不认识** DSH 的块类型。
+ * 实测证据（把 DSH 原生形状喂给 `transformToSOLOBody`）：
+ *
+ * ```json
+ * { "role": "assistant",
+ *   "content": [ { "type": "reasoning", "text": "…" },
+ *                { "type": "tool-call", "id": "call_1", "name": "read", "…" } ] }
+ * ```
+ *
+ * 后果是**每一轮多步对话都坏掉**，且症状极隐蔽：
+ *
+ * 1. **工具调用对模型不可见**：`tool-call` 块不是 SOLO 认识的字段，
+ *    上游只当它是未知 content 片段 —— 模型看不到自己刚才调用过什么；
+ * 2. **工具结果丢失**：`tool-result` 块同样不被识别，模型**永远看不到
+ *    工具返回值**，于是反复请求同一个工具，或凭空编造结果；
+ * 3. `reasoning` 块被当作正文喂回，污染上下文。
+ *
+ * 三个兄弟适配器（`llm-adapter.ts` / `buddy-adapter.ts` /
+ * `lobsterai-adapter.ts`）**都有**这一步 `serializeMessages`，只有 TRAE
+ * 漏了 —— 本文件顶部甚至 already `import` 了 `resolveToolPairing` 却从未使用，
+ * 说明当初就是打算写、但没接上。
+ *
+ * 序列化后的形状与 Go 端（`payload.go:PrepareBody`）的输入**完全一致**：
+ * assistant 带 `tool_calls`（`function` 形态），工具结果展开为独立
+ * `{role:'tool', tool_call_id}` 消息。随后 `transformToSOLOBody` 再按 SOLO
+ * 规则把 `function` → `function_call`（与 Go 端同一条流水线）。
+ *
+ * ## 图片（`imageUrls`）
+ *
+ * `imageUrls` 为 `undefined` 表示整个请求没有图片；非 undefined（**含空 Map**）
+ * 时把带图的 user 消息升级为多模态 parts（`{type:'image_url',...}`）。
+ * 空 Map **不能**降级为 undefined —— 那会让「图片存在但字节读取失败」的
+ * `[image unavailable]` 占位符也被跳过，图片静默消失。
+ */
+export declare function serializeTraeMessages(messages: readonly {
+    role: string;
+    content: unknown;
+}[], imageUrls?: ReadonlyMap<string, string>): Array<Record<string, unknown>>;
+/**
  * 组装模型选择器里展示的名字：`模型名 · 倍率`。
  *
  * ## 为什么倍率必须拼进 `name`

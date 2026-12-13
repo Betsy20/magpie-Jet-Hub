@@ -29,6 +29,7 @@
  * `streamGenerateContent`，只在端点间反复重试 LCA + quota）。此前我们探测失败会
  * 返回空串继续发推理，与原版不一致。
  */
+import { getChannelFetcher } from './channel-http-client.js';
 import { GEMINI_CREDITS_TIMEOUT_MS, GEMINI_DEFAULT_PROJECT, GEMINI_ENDPOINT_DAILY, GEMINI_ENDPOINT_SANDBOX, GEMINI_LOAD_CODE_ASSIST_BODY, GEMINI_LOAD_CODE_ASSIST_PATH, geminiHeaders, } from './gemini.js';
 /**
  * 凭据身份（进程内缓存的键）。
@@ -83,7 +84,7 @@ export async function resolveGeminiProject(options) {
         return { project: fromCredential };
     }
     // 三级：现探
-    const fetcher = options.fetcher ?? fetch;
+    const fetcher = options.fetcher ?? getChannelFetcher('gemini');
     const timeoutMs = options.timeoutMs ?? GEMINI_CREDITS_TIMEOUT_MS;
     const endpoints = options.endpoints ?? [GEMINI_ENDPOINT_SANDBOX, GEMINI_ENDPOINT_DAILY];
     // 自带超时与调用方信号取交集（调用方的更短超时必须能提前打断）。

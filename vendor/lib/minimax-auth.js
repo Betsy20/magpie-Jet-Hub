@@ -15,6 +15,7 @@ import { fetchMinimaxUserIdentity } from './minimax-identity.js';
 import { appendMinimaxJournal } from './minimax-refresh-journal.js';
 import { isTerminalRefreshFailure } from './refresh-failure.js';
 import { inheritMinimaxIdentity, fallbackToEntry, isMinimaxRefreshable, minimaxCredentialExpiresAtMs, describeMinimaxGeoRoute, minimaxFetch, minimaxHeadersFor, normalizeMinimaxModel, } from './minimax.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { pollMinimaxDeviceToken, refreshMinimaxCredential, startMinimaxDeviceAuthorization, fetchMinimaxForcedLoginUrl, } from './minimax-oauth.js';
 /**
  * 过期信息提取器（供共享实现 `refreshAccountWithReconcile` 用）。
@@ -261,7 +262,7 @@ export class MinimaxAuth extends Service {
             return this.options.fetchImpl;
         if (this.options.fetchFor !== undefined)
             return this.options.fetchFor(accountId);
-        return fetch;
+        return getChannelFetcher(this.product.id, accountId);
     }
     /** 申请设备码（供 RPC 提前拿到 loginUrl）。 */
     async fetchDeviceAuthorization(accountId) {

@@ -37,6 +37,8 @@ import { createHash } from 'node:crypto';
 import { readCacheTokenCount } from './cache-token-count.js';
 import { jwtExpiresAtMs } from './buddy.js';
 import { TRAE_CHANNELS } from './trae-product.js';
+import { sanitizeToolSchema } from './buddy-adapter.js';
+import { randomUUID } from 'node:crypto';
 // ── 端点路径 ──
 /** 对话端点（SOLO 自定义 SSE）。 */
 export const TRAE_CHAT_PATH = '/api/agent/v3/llm_utils_chat';
@@ -113,6 +115,45 @@ export function isTraeRefreshable(credential) {
     return typeof credential.refresh_token === 'string' && credential.refresh_token.length > 0;
 }
 // ── 请求头构造 ──
+/** `uid` 是否为「可用作设备号派生种子」的纯数字账号 ID（实测本机账号为 14~16 位）。 */
+const TRAE_NUMERIC_UID = /^\d{6,}$/;
+/**
+ * SOLO 出站点（对话 / 模型目录）实际应发出的 `X-Device-Id`。
+ *
+ * ## 为什么不再直接用凭据里的 `device_id`
+ *
+ * 现象（GitHub issue #239）：对话恒定回
+ * `event:error {"code":4011,"message":"We're sorry, your requests have exceeded the rate limit…"}`，
+ * 与账号额度、模型、时段都无关。
+ *
+ * 根因是**设备号的形态**，不是身份本身：上游按 `X-Device-Id` 归因设备级限流，
+ * 而凭据里的 `device_id` 是 `openssl rand -hex 16` 的产物（**32 位 hex**）。
+ * 本机 2026-12-11 真机 ABAB（同账号、同模型 `deepseek-v4.1-flash`、
+ * 只换这一个头、同一分钟内交错）实测：
+ *
+ * | 形态 | 结果 |
+ * |---|---|
+ * | 32 hex（凭据原值，另测随机 32hex、16 hex） | **4011**（16/16） |
+ * | 15 位字母 | 4011（2/2） |
+ * | 20 / 17 位纯数字 | 4011（6/6） |
+ * | 12 / 14 / 15 位纯数字 | 通过（8/8、4/4、16/16 SSE `metadata`+`output`） |
+ * | 16 位纯数字 | 通过（3/4，1 次瞬时失败，疑似突发节流） |
+ *
+ * ⇒ 上游接受的是「**纯数字、长度 ≤ 16**」的设备号形态；32 hex 必然被拒。
+ * 这与签到链路早已采用的 15 位数字形态一致（`traeCheckinHeaders`），
+ * 因此这里**复用同一份派生实现**（{@link deriveDeviceId15}，salt `devid`），
+ * 让对话与签到对同一账号拿到**逐字相同**的设备身份 —— 同源也是社区方案的
+ * 核心论据，由 `tests/unit/trae-device-id.spec.ts` 锁死。
+ *
+ * ## 回退
+ *
+ * `uid` 缺失或非纯数字时回退凭据里的 `device_id`（原行为逐字不变），
+ * 绝不派生 `undefined` / 空串。返回值可能为空串，调用方据此**不发**该头。
+ */
+export function resolveSoloDeviceId(credential) {
+    const uid = typeof credential.uid === 'string' ? credential.uid : '';
+    return TRAE_NUMERIC_UID.test(uid) ? deriveDeviceId15(uid) : credential.device_id;
+}
 /**
  * 构造 SOLO 对话/模型列表请求头。
  *
@@ -147,8 +188,11 @@ export function traeSOLOHeaders(credential, product, stream, machineIdGeneration
     if (credential.machine_id.length > 0) {
         headers['X-Machine-Id'] = deriveRotatingMachineId(credential.machine_id, machineIdGeneration);
     }
-    if (credential.device_id.length > 0) {
-        headers['X-Device-Id'] = credential.device_id;
+    // 设备号形态见 {@link resolveSoloDeviceId}：凭据里的 32 hex 会被上游按
+    // 设备级限流拒成 4011，故优先用 uid 派生的 15 位数字（与签到同源）。
+    const deviceId = resolveSoloDeviceId(credential);
+    if (deviceId.length > 0) {
+        headers['X-Device-Id'] = deviceId;
     }
     return headers;
 }
@@ -226,6 +270,11 @@ export function traeCheckinHeaders(credential, product, userId) {
  *
  * 每个账号基于其 user_id 永远得到同一套设备标识，使多账号签到各自携带独立
  * 设备身份，规避服务端"每设备每天一次"配额。
+ *
+ * ⚠️ 现在是**两个链路共用**的同一份实现：签到（{@link traeCheckinHeaders}）与
+ * SOLO 对话/模型目录（{@link resolveSoloDeviceId}）都用它，salt 固定为 `devid`。
+ * 改动 salt 或位数前先读 {@link resolveSoloDeviceId}：那边有真机 ABAB 证据说明
+ * 为什么必须是**纯数字**形态，以及为什么两条链路必须逐字同源。
  */
 function deriveDeviceId15(userId) {
     return seededDigits(15, userId, 'devid');
@@ -1339,12 +1388,29 @@ export function traeMaxModeFields(maxContext, outputMax) {
  *   故必须传入该模型所属通道；缺省回退 {@link TRAE_FUNCTION}。
  * @returns 转换后的 SOLO 请求体
  */
-export function transformToSOLOBody(openaiBody, modelMapping, channel) {
+export function transformToSOLOBody(openaiBody, modelMapping, channel, sessionId) {
     const body = {
         ...openaiBody,
         stream: true,
         function: channel !== undefined && channel.length > 0 ? channel : TRAE_FUNCTION,
     };
+    /**
+     * ⚠️⚠️ **`session_id` 必须出现在请求体里**（GitHub issue #218 ①）。
+     *
+     * 上游对**零费率新用户促销模型**（`_contact_config.new_user_promo.enable: true`）
+     * 要求 body 带 `session_id`，否则对**每个 function** 恒定回
+     * `{"code":2001,"message":"missing new user promo request identity"}`，**永不自愈**。
+     *
+     * ⚠️ 本仓库一直把它放在**请求头** `Vscode-Sessionid` 里 —— 头是头、上游读的是 **body**，
+     * 两者不互相替代（放头里这一条就一直是坏的，而网页端能用，用户只会觉得「插件坏了」）。
+     *
+     * 优先级：**调用方 body 已有 > `options.sessionId` > `randomUUID()`**。
+     * 用 DSH 的会话 id 而不是每次随机，能让同一会话在促销模型上保持连续。
+     */
+    const supplied = typeof body.session_id === 'string' && body.session_id.trim().length > 0
+        ? body.session_id
+        : (typeof sessionId === 'string' && sessionId.trim().length > 0 ? sessionId : undefined);
+    body.session_id = supplied !== undefined ? supplied : randomUUID();
     // ── messages 转换 ──
     const msgs = body.messages;
     if (Array.isArray(msgs)) {
@@ -1470,6 +1536,31 @@ function normalizeToolChoice(body) {
  * SOLO 上游要求 parameters 是 string 类型，OpenAI 标准是 object，
  * 因此须把 parameters 对象序列化为 JSON 字符串。
  */
+/**
+ * ★ **把根级 schema 强制成 `type:'object'`**（GitHub issue #218 ②）。
+ *
+ * 为什么不能只靠 `sanitizeToolSchema`：那份的判据是「**没有任何约束关键字**才补 `type:'object'`」——
+ * 那是给 buddy 用的（它的上游能接受非 object 根级）。而 trae 的上游**只接受 object 根级**，
+ * 于是这两类会漏过去并被 4027 拒：
+ *
+ * | 入参 | sanitize 结果 | trae 上游 |
+ * |---|---|---|
+ * | `{properties:{x}}`（有约束关键字、无 type）| 原样（不补 type）| ❌ 4027 |
+ * | `{type:'array'}` | 补 `items`，仍是 array | ❌ 4027 |
+ *
+ * ⇒ 这里再做一层**根级归一**，并刻意保留 `properties` / `required`
+ * （「兜底」不能把用户/DSH 给的参数定义静默丢掉，否则模型看到的是无参数工具）。
+ */
+function forceObjectSchema(schema) {
+    if (schema.type === 'object') {
+        return schema.properties === undefined ? { ...schema, properties: {} } : schema;
+    }
+    const hasShape = schema.properties !== undefined || schema.required !== undefined;
+    return hasShape
+        ? { ...schema, type: 'object', ...schema.properties === undefined ? { properties: {} } : {} }
+        // 其余（含 `type:'array'` / 标量根级）：根级本来就该是 object，归成空 object schema
+        : { type: 'object', properties: {} };
+}
 function normalizeTools(body) {
     const raw = body.tools;
     if (!Array.isArray(raw) || raw.length === 0)
@@ -1482,10 +1573,23 @@ function normalizeTools(body) {
         const fn = t.function;
         if (fn === undefined)
             continue;
-        const params = fn.parameters;
-        if (typeof params === 'object' && params !== null) {
-            fn.parameters = JSON.stringify(params);
-        }
+        /**
+         * ⚠️⚠️ **必须保证 `parameters` 是 `type:'object'` 的 JSON Schema**（issue #218 ②）。
+         *
+         * 原实现只做 `JSON.stringify`，于是这几种形态都被上游 4027 拒
+         * （`tools.N.function.parameters must be a JSON Schema of type object`）：
+         * 无 `parameters`（字段缺失）/ `{}` 无 `type` / 缺 `type` 但有 `properties` / `type:'array'`。
+         *
+         * ⚠️ 这个错误**藏在流内、HTTP 是 200** —— 只看状态码会误判成「成功但没内容」。
+         * ⚠️ 报错里的 `tools.22` **不代表第 22 个工具**，只是问题工具恰好排第 22 位。
+         *
+         * ⇒ **复用** `buddy-adapter` 的 `sanitizeToolSchema`（已导出，覆盖上表全部 +
+         * 递归 12 处子 schema + `pattern` 的 `\0` 转义），不在这里写第二份。
+         */
+        const rawParams = typeof fn.parameters === 'object' && fn.parameters !== null && !Array.isArray(fn.parameters)
+            ? fn.parameters
+            : { type: 'object', properties: {} };
+        fn.parameters = JSON.stringify(forceObjectSchema(sanitizeToolSchema(rawParams)));
         out.push(t);
     }
     if (out.length > 0) {

@@ -36,8 +36,9 @@
 import { Readable } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { request as undiciRequest } from 'undici';
-import { normalizeProxy } from './opencode.js';
+import { ChannelTransportError, getChannelTransport } from './channel-http-client.js';
 import { buildProxyDispatcher } from './opencode-proxy.js';
+import { maskProxyPassword } from './proxy-mask.js';
 /** 上游响应头超时（与 undici `fetch` 的默认值对齐）。 */
 const HEADERS_TIMEOUT_MS = 300_000;
 /** 上游响应体空闲超时（同理）。 */
@@ -55,104 +56,6 @@ function bodyBufferOf(body) {
     if (body instanceof URLSearchParams)
         return Buffer.from(body.toString(), 'utf8');
     throw new TypeError('monkeycodeDirectFetch: 仅支持 string / Uint8Array / ArrayBuffer / URLSearchParams 请求体');
-}
-/**
- * 拆一条 `NO_PROXY` 条目为 `{ host, port? }`。
- *
- * ⚠️ 2026-11-05 审计返工：**不能**用 `entry.split(':')` ——
- * - IPv6 带方括号（`[::1]`、`[::1]:8080`）会被拆成 `[` / `` / `1]`；
- * - 裸 IPv6（`::1`）的多冒号会被当成 `host:port`；
- * - `*.example.com` 的通配前缀会留在 host 里，永远匹配不上。
- * ⇒ 方括号按 `]` 切、只有**恰好一个**冒号时才当端口。
- */
-function noProxyEntry(raw) {
-    const entry = raw.trim().toLowerCase();
-    if (entry.startsWith('[')) {
-        const end = entry.indexOf(']');
-        if (end > 0) {
-            const host = entry.slice(1, end);
-            const rest = entry.slice(end + 1);
-            return { host, ...rest.startsWith(':') ? { port: rest.slice(1) } : {} };
-        }
-    }
-    const firstColon = entry.indexOf(':');
-    if (firstColon >= 0 && firstColon === entry.lastIndexOf(':')) {
-        return { host: entry.slice(0, firstColon), port: entry.slice(firstColon + 1) };
-    }
-    return { host: entry };
-}
-/** `NO_PROXY` 是否命中（`*` / 后缀 / `host:port` / IPv4 / IPv6 / 通配前缀）。 */
-function bypassesProxy(url, noProxy) {
-    if (noProxy === undefined || noProxy.trim() === '')
-        return false;
-    // `URL.hostname` 对 IPv6 带方括号（`[::1]`）；比较前剥掉，并去掉尾点。
-    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-    const port = url.port === '' ? (url.protocol === 'https:' ? '443' : '80') : url.port;
-    for (const raw of noProxy.split(',')) {
-        const entry = raw.trim().toLowerCase();
-        if (entry === '')
-            continue;
-        if (entry === '*')
-            return true;
-        const { host: entryHost, port: entryPort } = noProxyEntry(entry);
-        if (entryPort !== undefined && entryPort !== '' && entryPort !== port)
-            continue;
-        // 通配前缀 `*.example.com` / `.example.com` / 尾点 `example.com.` 一律归一成裸域。
-        const suffix = entryHost
-            .replace(/^\./, '')
-            .replace(/^\*\.?/, '')
-            .replace(/\.$/, '');
-        if (suffix === '')
-            continue;
-        if (host === suffix || host.endsWith(`.${suffix}`))
-            return true;
-    }
-    return false;
-}
-/** 按协议取环境变量里的出口代理（`HTTPS_PROXY` 优先）。 */
-function envProxyFor(url) {
-    if (bypassesProxy(url, process.env.NO_PROXY ?? process.env.no_proxy))
-        return undefined;
-    const raw = url.protocol === 'https:'
-        ? process.env.HTTPS_PROXY ?? process.env.https_proxy ?? process.env.HTTP_PROXY ?? process.env.http_proxy
-        : process.env.HTTP_PROXY ?? process.env.http_proxy;
-    const proxy = raw?.trim();
-    return proxy === undefined || proxy === '' ? undefined : proxy;
-}
-/**
- * 补默认端口（`normalizeProxy` 要求显式端口；环境变量里常省略）。
- *
- * ⚠️ 只用 URL 解析补端口，**不改协议**；解析失败原样返回，让 `normalizeProxy`
- * 给出可读的 reason。
- */
-function withDefaultPort(raw) {
-    try {
-        const url = new URL(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw) ? raw : `http://${raw}`);
-        if (url.port === '') {
-            url.port = url.protocol === 'https:' ? '443' : url.protocol === 'socks5:' ? '1080' : '80';
-        }
-        return url.toString();
-    }
-    catch {
-        return raw;
-    }
-}
-/**
- * 取（或建）代理 dispatcher —— **复用** `opencode-proxy.ts` 的加固实现。
- *
- * ⚠️ 不要在这里 `new ProxyAgent(...)`（2026-11-05 审计 P1）：仓库那份实现带
- * `clientFactory + pipelining: 0`，用来避免 Clash 类代理静默关闭空闲 CONNECT
- * 隧道导致的请求挂死（实测 2/10 → 10/10，见 `opencode-proxy.ts` 模块头）；
- * 同时它自带 LRU（上限 16）与 `closeAllProxyDispatchers()`（`index.ts` 的
- * `ctx.effect` 已在插件卸载时调用）⇒ 不会留下孤儿连接池。
- */
-function dispatcherFor(proxy) {
-    const normalized = normalizeProxy(withDefaultPort(proxy));
-    if (!normalized.ok) {
-        // ⚠️ 必须给**可区分**的文案：否则与上游网络故障同形（用户不知道是代理填错）。
-        throw new Error(`monkeycode: 出口代理配置非法（${normalized.reason}）`);
-    }
-    return buildProxyDispatcher(normalized.proxy);
 }
 /** 单层 `content-encoding` → 解压流（不认识的编码返回 `undefined`）。 */
 function decompressorFor(encoding) {
@@ -192,12 +95,14 @@ function decompressBody(body, encoding) {
  * 只实现适配器真正用到的 Response 表面（`ok` / `status` / `headers` / `body` /
  * `text()`）；响应体流式桥接，不预先缓冲。
  */
-export async function monkeycodeDirectFetch(input, init) {
+export async function monkeycodeDirectFetch(input, init, context = {}) {
     if (input instanceof Request) {
         // ⚠️ 上一版静默丢 body（`content-length: 0`）；与其留个 footgun，不如显式报错。
         //    适配器只传 URL 字符串，这条不可达。
         throw new TypeError('monkeycodeDirectFetch: 不支持 Request 入参（请传 URL 字符串 + init）');
     }
+    const channel = context.channel ?? 'monkeycode';
+    const accountId = context.accountId ?? '';
     const url = new URL(String(input));
     const method = (init?.method ?? 'GET').toUpperCase();
     const headers = new Headers(init?.headers);
@@ -210,18 +115,24 @@ export async function monkeycodeDirectFetch(input, init) {
     const signal = init?.signal ?? undefined;
     if (signal?.aborted === true)
         throw new DOMException('The operation was aborted', 'AbortError');
-    const proxy = envProxyFor(url);
+    const { transport: dispatcher, effective } = getChannelTransport(channel, accountId, url, {
+        poolFactory: buildProxyDispatcher,
+    });
     try {
         const response = await undiciRequest(url, {
             method,
             headers: Object.fromEntries(headers.entries()),
             ...(body === undefined ? {} : { body }),
             ...(signal === undefined ? {} : { signal }),
-            ...(proxy === undefined ? {} : { dispatcher: dispatcherFor(proxy) }),
+            dispatcher: dispatcher,
             headersTimeout: HEADERS_TIMEOUT_MS,
             bodyTimeout: BODY_TIMEOUT_MS,
         });
         const status = response.statusCode;
+        if (effective.mode === 'proxy' && status === 407) {
+            void response.body.dump().catch(() => { });
+            throw new ChannelTransportError('proxy_auth', channel, `[channel=${channel}] 代理认证失败 (HTTP 407, ${effective.proxy.label})`, { proxyLabel: effective.proxy.label });
+        }
         // ⚠️ `Response` 构造器只接受 200..599；超出时在**异步路径**抛未捕获异常会
         //    带走宿主进程（205 是 null-body status，带 body 也会抛）。
         if (status < 200 || status > 599) {
@@ -261,6 +172,16 @@ export async function monkeycodeDirectFetch(input, init) {
         // 否则调用方的 `isAbortLike` / `signal.aborted` 判据会把它记成普通失败。
         if (signal !== undefined && signal.aborted)
             throw new DOMException('The operation was aborted', 'AbortError');
+        if (error instanceof ChannelTransportError)
+            throw error;
+        const detail = maskProxyPassword(error instanceof Error ? error.message : String(error));
+        if (effective.mode === 'proxy') {
+            const statusCode = typeof error === 'object' && error !== null ? error.statusCode : undefined;
+            const isProxy407 = statusCode === 407 || /\b407\b|Proxy response \(?407\)?/i.test(detail);
+            throw new ChannelTransportError(isProxy407 ? 'proxy_auth' : 'proxy_connect', channel, isProxy407
+                ? `[channel=${channel}] 代理认证失败 (HTTP 407, ${effective.proxy.label}): ${detail}`
+                : `[channel=${channel}] 代理连接失败 (${effective.proxy.label}): ${detail}`, { cause: error, proxyLabel: effective.proxy.label });
+        }
         throw error;
     }
 }

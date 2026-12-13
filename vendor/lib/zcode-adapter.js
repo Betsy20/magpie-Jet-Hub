@@ -51,7 +51,8 @@
  * **不是**「同一页面重复 mint 必 `F001`」—— 那条是页面 origin 问题（`about:blank`）
  * 的旧结论，已被 `zcode-captcha.ts` 的 `CAPTCHA_PAGE_ORIGIN` 修正推翻，两者无关。
  */
-import { EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { EMPTY_RESPONSE_CODE, LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog, isCatalogFresh, isCatalogFreshFor } from './model-catalog.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';
 import { broadcastCatalogChanged } from './catalog-broadcast.js';

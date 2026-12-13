@@ -113,8 +113,9 @@ export class BuddyAuth extends Service {
     async login(flowOptions = {}) {
         this.active = true;
         const ref = flowOptions.refName ? credentialRef(flowOptions.refName) : credentialRef(this.credentialRefName);
+        const loginFetcher = this.options.fetcher ?? (this.options.fetchFor !== undefined ? this.fetcherForAccount(flowOptions.accountId ?? '') : undefined);
         const flow = await runBuddyLoginFlow({
-            ...this.options.fetcher !== undefined ? { fetcher: this.options.fetcher } : {},
+            ...loginFetcher !== undefined ? { fetcher: loginFetcher } : {},
             ...flowOptions,
             // 产品配置决定 auth/state 的 platform 与登录 URL 附加参数：调用方显式传入优先，
             // 否则用本实例的产品（WorkBuddy 实例不会退回 CodeBuddy）。
@@ -229,8 +230,8 @@ export class BuddyAuth extends Service {
      * 抽出来供 {@link refresh} 与 {@link refreshAccountCredential} 共用，
      * 避免两处各写一遍「换 token → 合并字段」而逐渐分叉。
      */
-    async refreshCredential(credential) {
-        const token = await refreshToken(credential, this.fetchImpl, undefined, this.product);
+    async refreshCredential(credential, accountId = '') {
+        const token = await refreshToken(credential, this.fetcherForAccount(accountId), undefined, this.product);
         return {
             ...credential,
             access_token: token.accessToken,
@@ -267,7 +268,7 @@ export class BuddyAuth extends Service {
         if (!isRefreshable(credential)) {
             throw new RefreshTokenExpiredError('无 refresh_token，请重新登录');
         }
-        const refreshed = await this.refreshCredential(credential);
+        const refreshed = await this.refreshCredential(credential, accountId ?? '');
         await this.ctx.credentials.set(ref, JSON.stringify(refreshed));
         await syncAccountExpiry({
             pool,
@@ -301,9 +302,23 @@ export class BuddyAuth extends Service {
     async refreshAll(pool) {
         const accounts = await pool.listAccounts(this.product.id);
         for (const entry of accounts) {
-            // 只跳过「不可续期」的账号；enabled 与续期无关（见方法注释）。
-            if (!entry.refreshable)
-                continue;
+            /**
+             * ⚠️⚠️ **不得按池里的 `refreshable` 跳过**（Gitee IL07B4，2026-12-04）。
+             *
+             * 旧实现这里是一句 `if (!entry.refreshable) continue` —— 把**每轮对账的结果**
+             * 当成了**续期门禁**，于是任何一次被写成 `false` 之后（一次误标、一次瞬时失败、
+             * 一次他处并发续期把 RT 烧掉）该账号**永不进入续期循环**：定时那轮跳过它、
+             * 启动首轮也跳过它 ⇒ 凭据明明还能用，用户看到的是「自动续期没工作、重启也没用」，
+             * 只能逐个点回来。这是**单向门**（`AGENTS.md` §4.7 已为 codearts 记过同型事故）。
+             *
+             * 正确口径：**判据读凭据材料**（下面的 `isRefreshable(credential)`），
+             * 池里的 `refreshable` 只是**每轮由凭据对账出来的结果**，不是案底 ——
+             * 误标会在下一轮自动改回 `true`（自愈）。
+             * 读凭据只是**本地存储访问**，不花网络也不花模型额度，所以「靠它省请求」是错省，
+             * 省掉的是自愈能力。
+             *
+             * `enabled` 同样与续期无关（停用只影响自动选号），这里也不看。
+             */
             try {
                 const ref = credentialRef(entry.credentialRef);
                 const resolved = await this.ctx.credentials.resolve(ref);
@@ -339,6 +354,21 @@ export class BuddyAuth extends Service {
                     await pool.updateAccount(entry.id, { refreshable: false });
                     continue;
                 }
+                /**
+                 * ★ **自愈回写**：凭据材料证明「还能续」，而池里记着 `refreshable: false`
+                 * ⇒ 把误标改回 `true`。只在**值变化**时写盘（账号列表是整体落盘，
+                 * 每 30 分钟无条件写一次是白噪声）。
+                 */
+                if (!entry.refreshable) {
+                    try {
+                        await pool.updateAccount(entry.id, { refreshable: true });
+                        this.ctx.logger?.warn?.(`[${this.product.id}] [refreshable-healed] 账号 ${entry.id} 的凭据材料完好`
+                            + '（含 refresh_token），已把池内 refreshable 由 false 改回 true 并继续续期。');
+                    }
+                    catch {
+                        // 写盘失败不影响本轮续期
+                    }
+                }
                 await refreshAccountWithReconcile({
                     pool,
                     provider: this.product.id,
@@ -347,7 +377,7 @@ export class BuddyAuth extends Service {
                     credential,
                     accessors: BUDDY_EXPIRY_ACCESSORS,
                     current: entry,
-                    refresh: (c) => this.refreshCredential(c),
+                    refresh: (c) => this.refreshCredential(c, entry.id),
                     save: (c) => this.ctx.credentials.set(ref, JSON.stringify(c)),
                     makeTerminalError: (message) => new RefreshTokenExpiredError(message),
                     warn: (message) => this.ctx.logger?.warn?.(message),
@@ -421,7 +451,7 @@ export class BuddyAuth extends Service {
         if (pool) {
             const available = await pool.getAvailableAccount(this.product.id, '');
             if (available) {
-                return fetchModels(available.credential, this.fetchImpl, undefined, this.product, this.lastCatalogOutcome);
+                return fetchModels(available.credential, this.fetcherForAccount(available.entry.id), undefined, this.product, this.lastCatalogOutcome);
             }
         }
         const resolved = await this.ctx.credentials.resolve(credentialRef(this.credentialRefName));
@@ -435,7 +465,7 @@ export class BuddyAuth extends Service {
             this.markCatalogIncomplete();
             return [];
         }
-        return fetchModels(credential, this.fetchImpl, undefined, this.product, this.lastCatalogOutcome);
+        return fetchModels(credential, this.fetcherForAccount(''), undefined, this.product, this.lastCatalogOutcome);
     }
     /**
      * 最近一次 {@link fetchModels} 的各来源成败（issue IKJVTF，审计 I3）。
@@ -456,6 +486,14 @@ export class BuddyAuth extends Service {
     /** 注入的 fetch（测试用）；默认为全局 fetch。 */
     get fetchImpl() {
         return this.options.fetcher ?? fetch;
+    }
+    /** 按账号解析 fetch：显式测试替身优先 > `fetchFor(accountId)` > 全局 `fetch`。 */
+    fetcherForAccount(accountId = '') {
+        if (this.options.fetcher !== undefined)
+            return this.options.fetcher;
+        if (this.options.fetchFor !== undefined)
+            return this.options.fetchFor(accountId);
+        return fetch;
     }
 }
 /**

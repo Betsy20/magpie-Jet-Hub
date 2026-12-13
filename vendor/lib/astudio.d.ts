@@ -249,7 +249,7 @@ export declare function astudioAuthRetryPlan(params: {
     refreshFailed: boolean;
 }): AstudioAuthRetryAction;
 /** 推理失败的语义分类。 */
-export type AstudioErrorKind = 'auth' | 'model-not-found' | 'quota' | 'permission-denied' | 'rate-limit' | 'context-window' | 'timeout' | 'transport' | 'server' | 'bad-request' | 'unknown';
+export type AstudioErrorKind = 'auth' | 'model-not-found' | 'quota' | 'permission-denied' | 'client-outdated' | 'rate-limit' | 'context-window' | 'timeout' | 'transport' | 'server' | 'bad-request' | 'unknown';
 /** {@link classifyAstudioError} 的输出。 */
 export interface AstudioErrorInfo {
     kind: AstudioErrorKind;
@@ -579,14 +579,7 @@ export declare function astudioResponsesToChatSse(response: Response): Response;
  * 不是写死。上游哪天加个视觉模型，本行不改就自动生效。
  */
 export declare function astudioCatalogToFallback(model: AstudioCatalogModel): AstudioFallbackModel;
-/**
- * 目录的**可见性过滤**：只暴露裸 slug 形态的真实模型。
- *
- * 判据（fact 376/380 实测）：
- * - `visibility === 'hide'` 的条目是 acode 内核的**内部别名**，不能出现在选择器里；
- * - `base_instructions`（实测 18 278 B）**只影响展示**：对外必须剔掉，
- *   但它同时是内核 `modelInfo` 的必填字段 ⇒ 只能在**这份精简视图**里省，
- *   `AstudioCatalogModel.raw` 必须留全量（见其注释）。
- */
+/** 该模型 id 是否是「目录头副作用」产出的、网关不支持的 id。 */
+export declare function isAstudioUnsupportedModelId(id: string): boolean;
 export declare function astudioVisibleModels(models: readonly AstudioCatalogModel[]): AstudioCatalogModel[];
 //# sourceMappingURL=astudio.d.ts.map

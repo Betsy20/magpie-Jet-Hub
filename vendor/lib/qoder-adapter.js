@@ -73,8 +73,10 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
     var e = new Error(message);
     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
 });
+import { LlmError } from './llm-error-compat.js';
 import { randomUUID } from 'node:crypto';
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { getChannelFetcher } from './channel-http-client.js';
 import { isInsideAggregateDispatch } from './aggregate-dispatch-context.js';
 import { createModelCatalog, isCatalogFreshFor } from './model-catalog.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';
@@ -103,7 +105,7 @@ import { projectRequestImage } from './image-budget.js';
 import { registerAdapterIdempotent, } from './llm-register-compat.js';
 import { collectImages, consumeOpenAiSse, errorDetail, httpErrorCode, isTransportError, ModelQueuedError, serializeMessages, } from './openai-compat.js';
 import { planSessionTitleThinking } from './session-title.js';
-import { BILLING_BUSINESS_CODE, BILLING_BUSINESS_CODES, QUEUE_BUSINESS_CODE, QUEUE_MAX_ATTEMPTS, QUEUE_MAX_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError, queueDelayMs, } from './model-queue.js';
+import { BILLING_BUSINESS_CODE, BILLING_BUSINESS_CODES, QUEUE_BUSINESS_CODE, QUEUE_MAX_ATTEMPTS, QUEUE_FALLBACK_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError, queueDelayMs, } from './model-queue.js';
 const parseQoderQueueError = parseQueueError;
 const qoderQueueDelayMs = queueDelayMs;
 /**
@@ -119,11 +121,16 @@ const QUEUE_MIN_DELAY_MS = 1_000;
  * ⚠️ **向后兼容的再导出**：排队解析的实现已移到 `src/model-queue.ts`
  * （因为 SSE 消费器也要用，而它不能被本模块反向 import —— 会成环）。
  * 这里保留同名导出，避免既有调用方与测试失效。
+ *
+ * ⚠️ **`QODER_QUEUE_MAX_DELAY_MS` 已删除**（2026-12-11）：它原名
+ * `QUEUE_MAX_DELAY_MS = 10_000`，是「单次等待封顶 10 秒」那个核心 bug 的载体
+ * （把上游「等 60s」切成 6 轮重发）。封顶改由**排队总预算**承担，故不再有
+ * 这个常量；兜底语义改为 {@link QUEUE_FALLBACK_DELAY_MS}。
  */
 export { BILLING_BUSINESS_CODE as QODER_BILLING_CODE, 
 // ⚠️ IKKJFH：额度类**码值集合**也公开（对外 API 面），
 // 与上面的单码值并存 —— 单码值只为兼容，判据请用集合。
-BILLING_BUSINESS_CODES as QODER_BILLING_CODES, QUEUE_BUSINESS_CODE as QODER_QUEUE_CODE, QUEUE_MAX_ATTEMPTS as QODER_QUEUE_MAX_ATTEMPTS, QUEUE_MAX_DELAY_MS as QODER_QUEUE_MAX_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError as parseQoderQueueError, queueDelayMs as qoderQueueDelayMs, };
+BILLING_BUSINESS_CODES as QODER_BILLING_CODES, QUEUE_BUSINESS_CODE as QODER_QUEUE_CODE, QUEUE_MAX_ATTEMPTS as QODER_QUEUE_MAX_ATTEMPTS, QUEUE_FALLBACK_DELAY_MS as QODER_QUEUE_FALLBACK_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError as parseQoderQueueError, queueDelayMs as qoderQueueDelayMs, };
 /**
  * 判断一个错误是否为**额度受限**（`QUOTA_EXCEEDED`）。
  *
@@ -330,6 +337,17 @@ export function transportErrorDetail(error) {
  * @param code - `LlmError.code`（拿不到时传 `''`）。
  * @param text - 上游原文 / 错误 message（供文案腿使用；无则传 `''`）。
  */
+/**
+ * Permit one CLI-identity retry only for an app-only model's explicit routing/signature rejection.
+ * Queue and billing responses must stay on their existing wait/account-switch paths.
+ */
+export function shouldFallbackQoderAppIdentity(status, body) {
+    if (status !== 400 && status !== 403)
+        return false;
+    if (/10605|model_queued|credit|quota|billing/i.test(body))
+        return false;
+    return /signature\s+(?:invalid|mismatch)|invalid\s+signature|client[_ -]?(?:type|identity)|session[_ -]?type|business[_ -]?(?:product|type)|unsupported\s+model|model[_ -]?not[_ -]?found/i.test(body);
+}
 export function classifyQoderFailure(code, text) {
     // ① 额度：码值（含 `QUOTA` 别名）+ 文案兜底，判据只留一份（`isQuotaExceededError`
     //    的等价形态，但这里按「码 + 文本」两参形式表达，供无 `Error` 对象的场合复用）。
@@ -439,15 +457,112 @@ export function qoderEffortsFor(model) {
  * 排队总时长上限（毫秒），可用 `DSH_QODER_QUEUE_TIMEOUT_MS` 覆盖。
  *
  * ⚠️ **不能用 `parseInt(…) || 默认值`**：`0` 是**合法**配置（表示「不等，立即
- * 判超时」，单测就靠它验证该开关），而 `0` 是 falsy，会被 `||` 静默换成 30 分钟
+ * 判超时」，单测就靠它验证该开关），而 `0` 是 falsy，会被 `||` 静默换成默认值
  * —— 那会让这个开关在「想关掉排队等待」时**恰好失效**。故显式判 `undefined`。
+ *
+ * ## 默认值演进（每一次都有具体理由，别凭感觉改回去）
+ *
+ * | 版本 | 默认 | 依据 |
+ * |---|---|---|
+ * | 旧 | 30 分钟 | 上游「排到就放行」的乐观假设 |
+ * | 2026-12-11 上午 | 120 秒 | 排队期间零字节产出，调用方 100~120 秒先超时 |
+ * | **2026-12-11 晚（现行）** | **300 秒** | 用户指示「排队不能马上失败，要等」 |
+ *
+ * 300 秒的依据：上游 `10605` 的 `retryAfterSeconds` 实测恒为 **30 或 60**，
+ * 5 分钟能容纳 **5~10 个**完整的上游建议周期。旧策略「短等一轮 → 换号 →
+ * 立即失败」已被用户否掉（真机截图里 CN 版 `p3` 队列同样持续排队），
+ * 故预算必须长到「真的能等到放行」，而不是象征性地等一轮。
+ *
+ * ⚠️ 预算只约束**总时长**，**不再**约束单次等待 —— 单次等待严格照上游说的值
+ * （见 {@link QUEUE_FALLBACK_DELAY_MS} 与 `waitForQueueFrames`）。
  */
-function resolveQueueTimeoutMs() {
+export function resolveQueueTimeoutMs() {
     const raw = process.env.DSH_QODER_QUEUE_TIMEOUT_MS;
     if (raw === undefined || raw.length === 0)
-        return 30 * 60_000;
+        return 300_000;
     const parsed = Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 30 * 60_000;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 300_000;
+}
+/** 排队预算里**仍然可用**的毫秒（余额与墙上时间取更严格者，永不为负）。 */
+function queueRemainingMs(budget) {
+    return Math.max(0, Math.min(budget.remainingMs, budget.deadline - Date.now()));
+}
+/**
+ * **排队预算耗尽**的结构化错误（`QUEUE` 的一个子类）。
+ *
+ * ## 为什么必须结构化，而不是靠错误文案判断
+ *
+ * 「预算耗尽后换号重试同一模型」的触发点只允许是**预算耗尽**。同文件里还有
+ * 其它 `QUEUE` 错误（`DSH_QODER_QUEUE_MAX_ATTEMPTS` 上限、用户取消、`fast` 档），
+ * 以及 `qoder-traffic-guard.ts` 的「本地账号并发已满」——
+ * **后者的语义是「立即拒绝」，绝不能触发排队换号**（会把本地资源竞争误当成上游
+ * 排队，绕开并发闸门）。用文案正则区分这些错误是最容易随改字而失效的做法，
+ * 故这里给预算耗尽一个独立的类，调用点用 `instanceof` 判。
+ *
+ * ⚠️ 继承宿主的 `LlmError`（兼容层导出的就是宿主同一个构造函数）⇒
+ * `instanceof LlmError`、`code === 'QUEUE'` 对上层保持原语义，宿主不重试。
+ */
+export class QoderQueueTimeoutError extends LlmError {
+    budgetMs;
+    queueAttempt;
+    queueProgress;
+    constructor(message, budgetMs, queueAttempt, queueProgress) {
+        super(message, 'QUEUE');
+        this.name = 'QoderQueueTimeoutError';
+        this.budgetMs = budgetMs;
+        this.queueAttempt = queueAttempt;
+        this.queueProgress = queueProgress;
+    }
+}
+/** 把预算毫秒格式化成文案（≥1 秒用「秒」，更短用「毫秒」，避免 `0.05 秒` 这种读数）。 */
+function formatQueueBudget(ms) {
+    if (ms >= 1_000 && ms % 1_000 === 0)
+        return `${ms / 1_000} 秒`;
+    if (ms >= 1_000)
+        return `${(ms / 1_000).toFixed(1)} 秒`;
+    return `${ms} 毫秒`;
+}
+/**
+ * 预算耗尽时的用户可见文案（**信息完整**：等多久 / 几个上游周期 / 哪些账号 / 几轮）。
+ *
+ * ## 为什么必须写全（用户 2026-12-11 的原话）
+ *
+ * > 失败文案要让人知道「到底等了多久、试了哪些号」，不能只说「排队中」。
+ *
+ * 旧文案只有一句「上游该模型排队超过 N」—— 用户既不知道我们换过号，也不知道
+ * 上游建议的周期是 30s 还是 60s，于是无法判断「再等等」还是「换渠道」。
+ *
+ * ## ⚠️ 不把「改用 qodercn」写成主要出路
+ *
+ * 中国版**同样会排队**（用户 2026-12-11 的截图：`qodercn` 回 `10605`、
+ * `queueType=p3`）—— 把它写成唯一建议等于把用户从一个队列推到另一个队列。
+ * 故主建议是「稍后再试（队列恢复后会放行）」，换渠道只作为附带选项如实标注。
+ */
+function queueTimeoutMessage(label, attempt, progress) {
+    const details = [
+        `已等 ${formatQueueBudget(progress.waitedMs)}`,
+        `共 ${progress.rounds} 轮等待（第 ${attempt.attempt} 次进入排队）`,
+        `modelKey=${JSON.stringify(attempt.modelKey)}`,
+        attempt.queueType === undefined ? '' : `queueType=${attempt.queueType}`,
+        attempt.queueCount === undefined ? '' : `queueCount=${attempt.queueCount}`,
+        attempt.retryAfterSeconds === undefined
+            ? ''
+            : `上游每次建议等 ${attempt.retryAfterSeconds}s`,
+        progress.accounts.length > 1
+            ? `已换号 1 次（${progress.accounts.join(' → ')}）`
+            : progress.accounts.length === 1 ? `账号 ${progress.accounts[0]}` : '',
+    ].filter((part) => part.length > 0);
+    const advice = label === 'qodercn'
+        ? '建议：稍后再试（中国版与国际版同样会排队，队列恢复后即放行）。'
+        : '建议：稍后再试（队列恢复后即放行）；若想换渠道，可试「Qoder 中国版（qodercn）」，但它同样会排队。';
+    return `${label}: 上游该模型排队超过 ${formatQueueBudget(progress.budgetMs)}（${details.join('，')}）。${advice}`;
+}
+export function decideQueueRepeatPlan(input) {
+    if (input.rotated)
+        return 'wait';
+    if (input.attempts < 1)
+        return 'wait';
+    return input.canRotate ? 'rotate' : 'wait';
 }
 export function resolveQueueWaitMode() {
     const raw = (process.env.DSH_QODER_QUEUE_WAIT_MODE ?? '').trim().toLowerCase();
@@ -960,7 +1075,7 @@ export class QoderAdapter extends LlmAdapter {
             const searchFetcher = this.hasInjectedFetchImpl
                 ? this.fetchImpl
                 : this.fetchFor === undefined
-                    ? this.fetchImpl
+                    ? getChannelFetcher(this.product.id, this.options.currentAccountId?.() ?? '')
                     : this.fetchFor(this.options.currentAccountId?.() ?? '');
             // ⚠️⚠️ **必须自己 arm 一份预算**（PR95 审计修正的真实缺口）：本模块此前
             //    只透传 `signal`，于是 `NativeSearchCodes.timeout` / `aborted` 在 Qoder
@@ -1449,7 +1564,7 @@ export class QoderAdapter extends LlmAdapter {
             return await fetchRemote();
         }
         catch (error) {
-            this.options.warn?.(`[qoder] 模型目录读取失败，退用内置兜底表：${errorMessage(error)}`);
+            this.options.warn?.(`[${this.product.id}] 模型目录读取失败，退用内置兜底表：${errorMessage(error)}`);
             return [];
         }
     }
@@ -1523,10 +1638,10 @@ export class QoderAdapter extends LlmAdapter {
         let imageUrls;
         if (imageRefs.size > 0) {
             if (!this.inputModalitiesFor(options.model).includes('image')) {
-                throw new LlmError(`qoder: 模型 "${options.model}" 不支持图片输入`, 'UNSUPPORTED_CONTENT');
+                throw new LlmError(`${this.product.id}: 模型 "${options.model}" 不支持图片输入`, 'UNSUPPORTED_CONTENT');
             }
             if (this.options.readImage === undefined) {
-                throw new LlmError('qoder: 图片输入需要附件服务', 'UNSUPPORTED_CONTENT');
+                throw new LlmError(`${this.product.id}: 图片输入需要附件服务`, 'UNSUPPORTED_CONTENT');
             }
             // 保留**空 Map**（而非降级为 undefined）：图片存在但全部读取失败时，
             // 空 Map 仍会让 userContentParts 产出 [image unavailable] 占位符。
@@ -1552,7 +1667,7 @@ export class QoderAdapter extends LlmAdapter {
             credential = await this.options.resolveCredential(options.model, options.sessionId);
         }
         if (credential === undefined || credential.access_token.length === 0) {
-            throw new LlmError('qoder: no usable credential; log in first', 'MISSING_CREDENTIAL');
+            throw new LlmError(`${this.product.id}: no usable credential; log in first`, 'MISSING_CREDENTIAL');
         }
         // 2. 补齐 **uid**（加密推理必需）。
         //
@@ -1591,6 +1706,14 @@ export class QoderAdapter extends LlmAdapter {
         // （用户报障「qwen3.8-flash 执行任务出现任务调用 xml 泄露任务终止」）。
         const tools = buildQoderTools(options.tools);
         const fallback = this.catalogModel(options.model);
+        // App identity is a narrow lane for remotely discovered app-only models; the CLI
+        // default continues to serve every standard model and the independent web-search path.
+        const appOnlyModel = fallback?.requiresAppIdentity === true;
+        let requestMetadata = appOnlyModel
+            ? (this.product.appClientMetadata ?? this.product.clientMetadata)
+            : this.product.clientMetadata;
+        let requestSessionType = appOnlyModel ? this.product.appSessionType : undefined;
+        let appIdentityCliFallbackUsed = false;
         /**
          * 会话自动命名（`purpose: 'session-title'`）的思考与预算决策（issue IKKVDH）。
          *
@@ -1624,11 +1747,12 @@ export class QoderAdapter extends LlmAdapter {
                         securityOauthToken: c.security_oauth_token ?? c.access_token,
                     },
                     machineId: c.machine_id,
-                    metadata: { ...this.product.clientMetadata },
+                    metadata: { ...requestMetadata },
                     host: this.product.encryptedInferBase,
                 });
                 return client.prepareInfer({
                     modelKey: options.model,
+                    ...(requestSessionType === undefined ? {} : { sessionType: requestSessionType }),
                     userText,
                     ...(systemText !== undefined ? { systemText } : {}),
                     isReasoning: fallback?.supportsThinking ?? false,
@@ -1711,7 +1835,26 @@ export class QoderAdapter extends LlmAdapter {
         // 失败 → 排队时白白续期一次，再落到 harness 的 5 次通用退避（500/1000/2000/
         // 4000/8000 ≈ 共 15.5 秒）—— 而服务端明确要求等 30 秒，于是**永远等不到**；
         // 中国版那条「等 2 秒就能成功」的瞬时排队也因走错路径而反复失败。
-        const queueDeadline = Date.now() + resolveQueueTimeoutMs();
+        /**
+         * 排队**总预算**的账本（HTTP 层与 SSE 层共用同一份）。
+         *
+         * ⚠️ 为什么是「递减的余额」而不是只用墙上时间 deadline：
+         * 单次等待长度现在**由上游决定**（30s / 60s，见 `waitForQueueFrames`），
+         * 而单测注入的 `sleep` 是**假实现**（不推进真实时钟）。若只用
+         * `Date.now() >= deadline` 判超时，假等待永远到不了预算 ⇒ 用例只能测到
+         * 「次数上限」，测不到真正的**时间预算**语义。余额递减让「等满预算」在
+         * 真实时钟与假时钟下**同一条路径**，两条判据取更严格的那个。
+         */
+        const queueBudget = {
+            totalMs: resolveQueueTimeoutMs(),
+            remainingMs: 0,
+            deadline: 0,
+            waitedMs: 0,
+            waits: 0,
+            finalAttemptPending: false,
+        };
+        queueBudget.remainingMs = queueBudget.totalMs;
+        queueBudget.deadline = Date.now() + queueBudget.totalMs;
         const configuredAttempts = process.env.DSH_QODER_QUEUE_MAX_ATTEMPTS?.trim();
         const parsedAttempts = configuredAttempts ? Number(configuredAttempts) : QUEUE_MAX_ATTEMPTS;
         const maxQueueAttempts = Number.isSafeInteger(parsedAttempts) && parsedAttempts >= 0
@@ -1744,6 +1887,158 @@ export class QoderAdapter extends LlmAdapter {
             triedAccounts.add(activeAccountId);
         }
         /**
+         * 最近一次**进入排队等待**的摘要（含账号 / 轮次 / 上游排队字段）。
+         *
+         * 用途：预算可能在「上一次等待结束、下一次请求发出之前」耗尽 —— 那时是
+         * 循环顶部的检查抛错，没有 `waitForQueueFrames` 内部的错误对象可读，
+         * 但文案与换号日志仍然需要这次排队的完整信息。
+         */
+        let lastQueueAttempt;
+        /**
+         * 排队**换号一次**的状态（用户 2026-12-11 的要求）。
+         *
+         * > 可以换号重试同一模型一次，不能换不同模型
+         *
+         * ⚠️ 2026-12-11 晚的修订（用户否掉了当天上午的「换号后立即失败」）：
+         * 换号**不是终态**，它只是「同一模型换条出口再试」；换号后仍排队就
+         * **继续等**，直到 {@link QoderQueueBudget} 耗尽才是终态。
+         *
+         * - 最多一次：`queueRotation` 一旦存在就不再向池要号（避免 A→B→C… 无限换号）。
+         * - 换号失败（池里没有可用账号）也不再是终态：记进 `queueRotationGaveUp`，
+         *   之后**只等不换**，预算耗尽才失败。
+         * - modelKey 全程来自 `options.model`，换号**不动**它。
+         */
+        let queueRotation;
+        /**
+         * 换号**试过但池里没有可用账号** ⇒ 之后不再向池要号（只等）。
+         *
+         * ⚠️ 不记这一位的话，`decideQueueRepeatPlan` 每轮都会算出 `rotate`，
+         * 于是每轮都去问一次池（读盘）—— 预算 300 秒 / 30 秒周期就是 10 次无谓读盘。
+         */
+        let queueRotationGaveUp = false;
+        /** 用上游排队信息构造一次尝试摘要（`attempt` 由调用方给，保持与计数一致）。 */
+        const queueAttemptFor = (info, attempt) => ({
+            accountId: activeAccountId,
+            attempt,
+            modelKey: info?.modelKey ?? options.model,
+            ...(info?.queueCount === undefined ? {} : { queueCount: info.queueCount }),
+            ...(info?.serviceAvailable === undefined ? {} : { serviceAvailable: info.serviceAvailable }),
+            ...(info?.queueType === undefined ? {} : { queueType: info.queueType }),
+            ...(info?.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: info.retryAfterSeconds }),
+        });
+        /**
+         * 排队进度的**只读快照**（终态文案用）。
+         *
+         * 账号链按「试过的顺序」给：换过号就是 `[A, B]`，否则只有当前号。
+         */
+        const queueProgressOf = () => ({
+            budgetMs: queueBudget.totalMs,
+            waitedMs: queueBudget.waitedMs,
+            rounds: queueBudget.waits,
+            accounts: (queueRotation === undefined
+                ? [activeAccountId]
+                : [queueRotation.first.accountId, activeAccountId]).filter((id) => id !== undefined && id.length > 0),
+        });
+        /**
+         * 当前是否有号可换（排队策略分流的判据）。
+         *
+         * 与 {@link rotateQueueAccount} 的前置条件保持一致：没有账号池、拿不到当前
+         * 账号 id（探测适配器）、已经换过号、或换号失败过，都算「没有退路」。
+         *
+         * ⚠️ **聚合单候选 / 探测适配器必须落到 `false`**：它们靠「等到成功」才能
+         * 工作（2026-11-14 的真实缺陷 —— 把可恢复的排队翻成硬失败），故这条判据
+         * 同时是「`getAvailableAccount` 一次都不许调」的守卫。
+         */
+        const canRotateQueueAccount = () => queueRotation === undefined
+            && !queueRotationGaveUp
+            && this.options.accountPool !== undefined
+            && activeAccountId !== undefined
+            && activeAccountId.trim().length > 0;
+        /**
+         * 因**排队**换一个未尝试过的账号（重试同一模型），最多一次。
+         *
+         * ## 名额的释放 / 申请
+         *
+         * 排队等待开始前调用点已 `slot?.[Symbol.dispose]()`（见各调用处的注释），
+         * 本函数只负责**取号**；换号后 `continue` 回到外层循环顶部，由既有的
+         * `acquireSlotOrRotate` 用**新账号**重新申请本地并发名额。⇒ 全程没有绕过
+         * `acquireQoderRequest` / `getAvailableAccount(exclude)` 的路径。
+         *
+         * ## 为什么不写冷却
+         *
+         * 排队是**模型级**的上游背压，不是账号故障（与 `fast` 档的既有取舍同源）。
+         * 故类别传 `'queue'`（`recordsQoderRateLimit` 恒 false），但 `tried` 仍然
+         * 记账 —— 否则池可能把刚超时的同一个号再给回来，白等一轮。
+         *
+         * @returns 新凭据；**已换过 / 没有其它可用账号**时返回 `undefined`
+         *   （调用方**继续等**，不再把它当终态）。
+         */
+        const rotateQueueAccount = async (attempt) => {
+            // 已换过号 ⇒ 不再取号（避免 A→B→C… 无限换号）。
+            if (queueRotation !== undefined)
+                return undefined;
+            // 没有账号身份就无法把它记进 `tried` ⇒ 池可能把同一个号再给回来。
+            // 这条路径（探测适配器 `currentAccountId` 为空）直接报「没号可换」。
+            if (activeAccountId === undefined || activeAccountId.trim().length === 0)
+                return undefined;
+            const previous = activeAccountId;
+            let switched;
+            try {
+                switched = await this.switchAccountOnQuota(options, triedAccounts, activeAccountId, 'queue');
+            }
+            catch (switchError) {
+                /**
+                 * 与 `transport` / `slot-busy` 两条换号路径同款纪律：**池读盘失败**这类
+                 * 无码错误折成「没号可换」，但带码的 `LlmError`（如新账号缺 uid）必须
+                 * 透传 —— 否则用户看到的是「排队」，真因却是某个账号凭据不完整。
+                 */
+                if (switchError instanceof LlmError)
+                    throw switchError;
+                return undefined;
+            }
+            if (switched === undefined)
+                return undefined;
+            queueRotation = { first: attempt };
+            /**
+             * ⚠️ **换号成功后必须重置排队预算**：不重置的话新账号一进入等待就
+             * 「预算已被上一个号吃光」⇒「换号」等于空转（第一版就是这样，直到写用例
+             * 时用「B 也排队」的场景才暴露）。
+             *
+             * 注意语义：预算因此是「**每个账号一轮**」—— 最多换一次号 ⇒ 整轮最多
+             * `2 × 预算`。文案会分别报出「本轮预算」与「累计已等」，不掩盖这个事实。
+             * 次数计数同样**不**重置：它是整轮的上限，不该因换号而翻倍。
+             */
+            queueBudget.remainingMs = queueBudget.totalMs;
+            queueBudget.deadline = Date.now() + queueBudget.totalMs;
+            this.options.warn?.(`[${this.product.id}] 排队未放行，换号重试同一模型（第 1/1 次）：`
+                + `${previous} → ${switched.accountId}，modelKey=${JSON.stringify(attempt.modelKey)}，`
+                + `上游要求等待 ${attempt.retryAfterSeconds === undefined ? '未知' : `${attempt.retryAfterSeconds}`}s，`
+                + `已等待 ${attempt.attempt - 1} 轮；换号后**继续等**，预算耗尽才失败`);
+            return switched;
+        };
+        /**
+         * 排队**预算耗尽**后的处置。
+         *
+         * ## 现行语义（2026-12-11 晚，用户要求「要等」）
+         *
+         * 正常路径下这里只在「预算真的用完了」时才被调用，此时：
+         * - **已换过号** ⇒ 直接抛（再等也没有预算了，且换号只允许一次）；
+         * - **没号可换**（探测适配器 / 无池）⇒ 直接抛；
+         * - **还有号且还没换过** ⇒ 换一次号并**重置预算**再等一轮（`DSH_QODER_QUEUE_TIMEOUT_MS=0`
+         *   这类「显式不等」的配置会走到这里；语义仍是「换一次号再说」）。
+         *
+         * ⚠️ 绝不把「换号」当终态（那是被用户否掉的策略）。
+         */
+        const retryQueueAfterTimeout = async (error) => {
+            lastQueueAttempt = error.queueAttempt;
+            // 已换过号 / 换号已被证明「池里没有其它可用账号」⇒ 不再问池，直接终态。
+            // （少了 `queueRotationGaveUp` 这一条，会在终态前**再问一次池**：
+            //  预算耗尽的 `retryQueueAfterTimeout` 与策略里的 `rotate` 各问一次。）
+            if (queueRotation !== undefined || queueRotationGaveUp)
+                throw error;
+            return rotateQueueAccount(error.queueAttempt);
+        };
+        /**
          * 取**当前生效账号**该走的 fetcher（真实报障 2026-10-21）。
          *
          * ⚠️ **在循环内按 `activeAccountId` 现取**（每次发送前调一次，不缓存）：
@@ -1771,7 +2066,7 @@ export class QoderAdapter extends LlmAdapter {
             if (this.hasInjectedFetchImpl)
                 return this.fetchImpl;
             if (this.fetchFor === undefined)
-                return this.fetchImpl;
+                return getChannelFetcher(this.product.id, activeAccountId ?? '');
             return this.fetchFor(activeAccountId ?? '');
         };
         // 4. 剥掉加密端点的响应信封，交给统一的 OpenAI SSE 消费器。
@@ -1874,8 +2169,30 @@ export class QoderAdapter extends LlmAdapter {
                     continue;
                 }
                 const slot = __addDisposableResource(env_1, acquired.slot, false);
-                if (queueAttempts > 0 && Date.now() >= queueDeadline) {
-                    throw new LlmError('qoder: 排队等待超时', 'QUEUE');
+                if (queueAttempts > 0 && queueRemainingMs(queueBudget) <= 0) {
+                    /**
+                     * 预算在「上一次等待结束、这一次请求发出之前」耗尽。
+                     *
+                     * ⚠️ **例外：最后一发**。若那次等待刚好把预算用尽（`finalAttemptPending`），
+                     * 必须先把这一次请求发出去 —— 否则最后那一段等待就白等了：队列可能
+                     * 恰好在其中放行。只有在「最后一发也排队」时才落到 `waitForQueueFrames`
+                     * 的终态（那里的余额同样是 0）。
+                     */
+                    if (queueBudget.finalAttemptPending) {
+                        queueBudget.finalAttemptPending = false;
+                    }
+                    else {
+                        const attempt = lastQueueAttempt ?? queueAttemptFor(undefined, queueAttempts);
+                        const timeoutError = new QoderQueueTimeoutError(queueTimeoutMessage(this.product.id, attempt, queueProgressOf()), queueBudget.totalMs, attempt, queueProgressOf());
+                        const switched = await retryQueueAfterTimeout(timeoutError);
+                        if (switched !== undefined) {
+                            credential = switched.credential;
+                            activeAccountId = switched.accountId;
+                            authRefreshed = false;
+                            continue;
+                        }
+                        throw timeoutError;
+                    }
                 }
                 /**
                  * ⚠️⚠️ **传输级失败必须能换号**（issue IKR5ZD，2026-10-28 现场取证）。
@@ -1975,6 +2292,18 @@ export class QoderAdapter extends LlmAdapter {
                     authRefreshed = false; // 新账号可再续期一次
                     continue;
                 }
+                if (!response.ok && appOnlyModel && !appIdentityCliFallbackUsed) {
+                    const appIdentityErrorBody = await response.clone().text().catch(() => '');
+                    if (shouldFallbackQoderAppIdentity(response.status, appIdentityErrorBody)) {
+                        // One app→CLI retry is limited to this single app-only model; no request
+                        // for standard models/search is ever rewritten or retried on another identity.
+                        appIdentityCliFallbackUsed = true;
+                        this.options.warn?.(`[${this.product.id}] app identity rejected for hmodel; retrying once with CLI identity`);
+                        requestMetadata = this.product.clientMetadata;
+                        requestSessionType = undefined;
+                        continue;
+                    }
+                }
                 const errorText = response.ok ? '' : await response.text().catch(() => '');
                 if (!response.ok) {
                     // 排队业务码可能出现在不同 HTTP 状态中，先识别再处理认证、额度和限流。
@@ -1983,7 +2312,7 @@ export class QoderAdapter extends LlmAdapter {
                         // ⚠️⚠️ **排队等待期间必须先让出并发名额**（2026-11-15 审计 P1）。
                         //
                         // `using slot` 与 `waitForQueueFrames`（最长 `DSH_QODER_QUEUE_TIMEOUT_MS`，
-                        // 默认 30 分钟）在**同一个 `for (;;)` 体内** ⇒ 整个等待期该账号的
+                        // 默认 300 秒）在**同一个 `for (;;)` 体内** ⇒ 整个等待期该账号的
                         // `active` 都是 true ⇒ 同账号的下一个请求在 `acquireQoderRequest`
                         // 处**直接被拒**（`QUEUE`），而 `QUEUE` **不在**宿主的
                         // `DEFAULT_RETRYABLE_CODES` 里 ⇒ 不重试；且这里在 `sendEncrypted`
@@ -1995,8 +2324,62 @@ export class QoderAdapter extends LlmAdapter {
                         slot?.[Symbol.dispose]();
                         // ⚠️ 必须 `for await … yield`：`waitForQueueFrames` 是异步生成器，
                         // `visible` 档的心跳帧要靠这里转交给上层（见该方法的注释）。
-                        for await (const frame of this.waitForQueueFrames(queueInfo, ++queueAttempts, queueDeadline, options, activeAccountId, maxQueueAttempts, retryAfterMsFromResponse(response.headers)))
-                            yield frame;
+                        const attempt = queueAttemptFor(queueInfo, queueAttempts + 1);
+                        lastQueueAttempt = attempt;
+                        /**
+                         * **排队策略判定**（见 {@link decideQueueRepeatPlan}）：
+                         * 首次 / 无号可换 ⇒ 等；第 2 次且有号可换 ⇒ **换号一次**；换号后
+                         * 仍排队 ⇒ **继续等**（预算耗尽才是终态，用户 2026-12-11 的要求）。
+                         */
+                        const plan = decideQueueRepeatPlan({
+                            attempts: queueAttempts,
+                            rotated: queueRotation !== undefined,
+                            canRotate: canRotateQueueAccount(),
+                        });
+                        if (plan === 'rotate') {
+                            const switched = await rotateQueueAccount(attempt);
+                            if (switched !== undefined) {
+                                credential = switched.credential;
+                                activeAccountId = switched.accountId;
+                                authRefreshed = false;
+                                continue;
+                            }
+                            /**
+                             * 换不到号（池空 / 全是已试过的）⇒ **不是终态**：记下「别再去问池」，
+                             * 落到下面的等待分支，预算耗尽才是终态（用户要求「要等」）。
+                             */
+                            queueRotationGaveUp = true;
+                        }
+                        try {
+                            for await (const frame of this.waitForQueueFrames({
+                                queueInfo,
+                                attempts: ++queueAttempts,
+                                budget: queueBudget,
+                                options,
+                                accountId: activeAccountId,
+                                maxAttempts: maxQueueAttempts,
+                                retryAfterHeaderMs: retryAfterMsFromResponse(response.headers),
+                                rotation: queueRotation,
+                            }))
+                                yield frame;
+                        }
+                        catch (error) {
+                            /**
+                             * **只有预算耗尽**（`QoderQueueTimeoutError`）才换号重试同一模型一次。
+                             * `fast` 档 / 次数上限 / 用户取消仍是普通 `LlmError('QUEUE')`，
+                             * 原样抛出，不换号（它们不是「上游让我等」的语义）。
+                             */
+                            if (!(error instanceof QoderQueueTimeoutError))
+                                throw error;
+                            const switched = await retryQueueAfterTimeout(error);
+                            if (switched !== undefined) {
+                                credential = switched.credential;
+                                activeAccountId = switched.accountId;
+                                authRefreshed = false;
+                                continue;
+                            }
+                            throw error;
+                        }
                         continue;
                     }
                 }
@@ -2090,8 +2473,63 @@ export class QoderAdapter extends LlmAdapter {
                                 // ⚠️⚠️ 同上：SSE 内嵌排队也要先让出名额 —— HTTP 层与 SSE 层是
                                 // **两个入口、同一条不变式**，只修一处会让另一半静默失效。
                                 slot?.[Symbol.dispose]();
-                                for await (const frame of this.waitForQueueFrames(queueInfoOf(error), ++queueAttempts, queueDeadline, options, activeAccountId, maxQueueAttempts, retryAfterMsFromResponse(response.headers)))
-                                    yield frame;
+                                const streamQueueInfo = queueInfoOf(error);
+                                const attempt = queueAttemptFor(streamQueueInfo, queueAttempts + 1);
+                                lastQueueAttempt = attempt;
+                                /**
+                                 * 与 HTTP 层**同一套**策略判定（见 {@link decideQueueRepeatPlan}）：
+                                 * 首次 / 无号可换 ⇒ 等；第 2 次且有号可换 ⇒ 换号一次；换号后仍排队
+                                 * ⇒ **继续等**（预算耗尽才是终态）。两处必须同形，否则会重演
+                                 * 「只改了一条入口」的经典缺陷。
+                                 */
+                                const plan = decideQueueRepeatPlan({
+                                    attempts: queueAttempts,
+                                    rotated: queueRotation !== undefined,
+                                    canRotate: canRotateQueueAccount(),
+                                });
+                                if (plan === 'rotate') {
+                                    const switched = await rotateQueueAccount(attempt);
+                                    if (switched !== undefined) {
+                                        credential = switched.credential;
+                                        activeAccountId = switched.accountId;
+                                        authRefreshed = false;
+                                        queued = true;
+                                        break;
+                                    }
+                                    // 换不到号 ⇒ 不是终态：之后只等，预算耗尽才失败（与 HTTP 层同形）。
+                                    queueRotationGaveUp = true;
+                                }
+                                /**
+                                 * 与 HTTP 层逐字同形：**只有预算耗尽**才换号重试同一模型一次；
+                                 * 换号成功同样用 `queued = true; break` 回到外层循环顶部重发
+                                 *（本路径 `emitted === false`，重发不会重放已输出的内容）。
+                                 */
+                                let queueSwitched;
+                                try {
+                                    for await (const frame of this.waitForQueueFrames({
+                                        queueInfo: streamQueueInfo,
+                                        attempts: ++queueAttempts,
+                                        budget: queueBudget,
+                                        options,
+                                        accountId: activeAccountId,
+                                        maxAttempts: maxQueueAttempts,
+                                        retryAfterHeaderMs: retryAfterMsFromResponse(response.headers),
+                                        rotation: queueRotation,
+                                    }))
+                                        yield frame;
+                                }
+                                catch (queueError) {
+                                    if (!(queueError instanceof QoderQueueTimeoutError))
+                                        throw queueError;
+                                    queueSwitched = await retryQueueAfterTimeout(queueError);
+                                    if (queueSwitched === undefined)
+                                        throw queueError;
+                                }
+                                if (queueSwitched !== undefined) {
+                                    credential = queueSwitched.credential;
+                                    activeAccountId = queueSwitched.accountId;
+                                    authRefreshed = false;
+                                }
                                 queued = true;
                                 break;
                             }
@@ -2316,7 +2754,7 @@ export class QoderAdapter extends LlmAdapter {
                 catch (error) {
                     // ⚠️ 记账失败**如实留日志**（静默吞掉会让「号没被标记」变成不可排查的
                     // 现象 —— 本仓库记过多次同款）。拿不到 logger 时用 console.warn 兜底。
-                    const detail = `qoder: 写入限流标记失败（账号 ${activeAccountId} / 模型 ${options.model}）：${String(error)}`;
+                    const detail = `${this.product.id}: 写入限流标记失败（账号 ${activeAccountId} / 模型 ${options.model}）：${String(error)}`;
                     if (typeof console !== 'undefined')
                         console.warn(detail);
                 }
@@ -2345,72 +2783,139 @@ export class QoderAdapter extends LlmAdapter {
      * 心跳帧，故调用方必须 `for await (…) yield frame` 而不是 `await` ——
      * 直接 `await` 一个生成器只会拿到生成器对象、永远不执行（语法上不报错，
      * 是最容易漏的改法）。
+     *
+     * ## 单次等待 = 上游说的值（2026-12-11 用户指示：**排队不能马上失败，要等**）
+     *
+     * 旧实现把单次等待封顶 10 秒，于是「等 60 秒」被切成 6 轮重发 —— 每轮重发
+     * 在服务端眼里都是一次**重新排队**，结果越等越排不上。现在：
+     *
+     * | 情形 | 单次等待 |
+     * |---|---|
+     * | 上游给了 `retryAfterSeconds` / `retry_after_ms` / `Retry-After` | **原样等**（只受总预算约束） |
+     * | 上游给了 0 | 抬到 {@link QUEUE_MIN_DELAY_MS}（防忙重试风暴） |
+     * | 上游什么都没给 | {@link QUEUE_FALLBACK_DELAY_MS}（10 秒） |
+     * | 剩余预算不足一个周期 | 等**剩余预算**，等完后仍排队 ⇒ 预算耗尽终态 |
+     *
+     * ⚠️ 表最后一行是刻意的：等完剩下的预算之后**还会重发一次**（调用方在 sleep
+     * 之后才 `continue`），所以「等不满一个周期」的等待不是白等 —— 队列恰好在那
+     * 一小段里放行时，请求就能过。
      */
-    async *waitForQueueFrames(queueInfo, attempts, deadline, options, accountId, maxAttempts, retryAfterHeaderMs) {
+    async *waitForQueueFrames(input) {
+        const { queueInfo, attempts, budget, options, accountId, maxAttempts, retryAfterHeaderMs, rotation, } = input;
         /**
          * ⚠️ 模式只解析**一次**：同一次等待里读两遍 `process.env` 是 TOCTOU —— 两次
          * 调用之间环境变量被改过，就会出现「按 `fast` 判定、按 `visible` 分支执行」
          * 的错配（本 PR 初版就是两处各读一次）。
          */
         const { mode, viaAggregate } = resolveEffectiveQueueWaitMode();
-        const waitMs = qoderQueueDelayMs(queueInfo)
-            ?? (retryAfterHeaderMs === undefined ? undefined : Math.min(retryAfterHeaderMs, QUEUE_MAX_DELAY_MS));
-        // ⚠️ 拿不到服务端延迟时**不忙等**：用保守的短退避，避免瞬间烧掉机会
-        // （客户端 W7c() 此时会退回 ltA() 指数退避）。
-        const totalMs = waitMs !== undefined && waitMs > 0 ? waitMs : QUEUE_MIN_DELAY_MS;
+        /**
+         * 上游建议的单次等待（毫秒）：**原样取用，绝不封顶**。
+         *
+         * 优先序与客户端一致：`retry_after_ms` → `retryAfterMs` → `retryAfterSeconds×1000`
+         * → 响应头 `Retry-After`。拿不到才用兜底（10 秒），显式 0 抬到 1 秒。
+         */
+        const upstreamDelayMs = qoderQueueDelayMs(queueInfo) ?? retryAfterHeaderMs;
+        const desiredMs = upstreamDelayMs === undefined
+            ? QUEUE_FALLBACK_DELAY_MS
+            : Math.max(upstreamDelayMs, QUEUE_MIN_DELAY_MS);
+        /**
+         * 本次真正等待的毫秒 = `min(上游建议, 剩余预算)`。
+         *
+         * ⚠️ 上限来自**总预算**而不是固定常量 —— 这就是「60 秒队列不再被切成 6 段」
+         * 的实现要点。
+         */
+        const remainingMs = queueRemainingMs(budget);
+        const waitMs = Math.min(desiredMs, remainingMs);
         const { queueType, queueCount, serviceAvailable, retryAfterSeconds } = queueInfo ?? {};
         const modelKey = queueInfo?.modelKey ?? options.model;
+        /** 本次等待的可观测摘要（warn 与超时错误共用，字段逐字一致）。 */
+        const queueAttempt = {
+            accountId,
+            attempt: attempts,
+            modelKey,
+            ...(queueType === undefined ? {} : { queueType }),
+            ...(queueCount === undefined ? {} : { queueCount }),
+            ...(serviceAvailable === undefined ? {} : { serviceAvailable }),
+            ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+        };
+        /** 终态文案用的进度快照（账号链按「试过的顺序」）。 */
+        const progress = {
+            budgetMs: budget.totalMs,
+            waitedMs: budget.waitedMs,
+            rounds: budget.waits,
+            accounts: (rotation === undefined
+                ? [accountId]
+                : [rotation.first.accountId, accountId]).filter((id) => id !== undefined && id.length > 0),
+        };
         /**
          * 排队必须有**外部可观测痕迹**，否则「上游排队」与「进程挂死」完全同形。
          *
          * ⚠️ 真实代价（2026-11-10）：排队期间网关不产出任何帧、也不写任何日志，
          * 调用方只会看到自己的超时，排查时无从下手（本仓库为此排查了一整晚）。
          *
-         * ⚠️ 只在**首次**排队（以及终态的 `fast` 档）记，不逐次刷：`wait` 档最多
-         * 重试 180 次，每次都记会把日志刷满，反而看不见别的错误。
+         * ⚠️ **2026-12-11 起改为每次进入等待都记一条**（原先只记第 1 次）：
+         * 用户明确要求「能看出在排队而不是卡死」。频率可控 —— 单次等待**照上游说的值**
+         * （30s / 60s）、默认总预算 300 秒 ⇒ 最多 6~10 条 warn；`visible` 档的心跳帧
+         * 走流通道，不额外写日志。旧实现「每 10 秒一条」的密度随封顶取消一起消失。
          *
          * ⚠️⚠️ `fast` 是**终态**：它在下面直接 `throw`，若把日志写在 throw 之后，
          * 这一档将**一条都不写** —— 而它恰恰是最需要线索的一档（用户只看到一条
          * `QUEUE` 错误，没有任何「哪个模型在排队」的信息）。故抽成闭包，两处都调。
+         *
+         * ⚠️ 渠道名取 `this.product.id`（`qodercn` 不得显示成 `qoder`）；
+         * 账号只打 id，**绝不打 token / 签名**。
          */
         const warnQueue = (waitMsForLog) => {
-            if (attempts !== 1 && mode !== 'fast')
-                return;
-            this.options.warn?.(`[qoder] ${this.product.id} 上游排队（10605）：`
-                + `${mode === 'fast' ? '未等待' : `等待 ${waitMsForLog}ms`}`
+            // 剩余预算**每次现算**：闭包创建时算一次会让后续几次等待报同一个陈旧值。
+            const remainingSec = Math.max(0, Math.ceil(queueRemainingMs(budget) / 1_000));
+            /** 换过号之后每次等待都要说明「已换号 A→B，继续等」（用户要求留痕）。 */
+            const rotationNote = rotation === undefined
+                ? ''
+                : `，已换号 ${rotation.first.accountId ?? '?'} → ${accountId ?? '?'}，继续等`;
+            this.options.warn?.(`[${this.product.id}] 上游排队（10605）：`
+                + `${mode === 'fast' ? '未等待' : `等待 ${formatQueueBudget(waitMsForLog)}`}`
                 + `（模式 ${mode}${viaAggregate ? '（聚合调用，交由聚合切换下一个候选）' : ''}，第 ${attempts} 次`
+                + `，剩余预算 ${remainingSec}s`
                 + `，modelKey=${JSON.stringify(modelKey)}`
                 + `${queueType === undefined ? '' : `，queueType=${JSON.stringify(queueType)}`}`
                 + `${queueCount === undefined ? '' : `，queueCount=${queueCount}`}`
                 + `${serviceAvailable === undefined ? '' : `，serviceAvailable=${serviceAvailable}`}`
                 + `${accountId === undefined ? '' : `，account=${accountId}`}`
-                + `${retryAfterSeconds === undefined ? '' : `，retryAfterSeconds=${retryAfterSeconds}`}）`);
+                + `${retryAfterSeconds === undefined ? '' : `，上游要求等待 ${retryAfterSeconds} 秒`}`
+                + `${rotationNote}）`);
         };
         // `fast`：不问「等多久」，立刻把排队作为结论抛回去（见 resolveQueueWaitMode）。
         if (mode === 'fast') {
             // 终态也必须留痕（见 warnQueue 的注释）。
             warnQueue(0);
             throw new LlmError(viaAggregate
-                ? 'qoder: 上游模型排队中（聚合调用不等待，交由聚合切换下一个候选）'
-                : 'qoder: 上游模型排队中（DSH_QODER_QUEUE_WAIT_MODE=fast，未等待）', 'QUEUE');
+                ? `${this.product.id}: 上游模型排队中（聚合调用不等待，交由聚合切换下一个候选）`
+                : `${this.product.id}: 上游模型排队中（DSH_QODER_QUEUE_WAIT_MODE=fast，未等待）`, 'QUEUE');
         }
-        // ⚠️ **先判时间、再判次数**：时间上限是硬约束（用户可调），次数上限只是
+        // ⚠️ **预算耗尽才是终态**（用户 2026-12-11：「排队不能马上失败，要等」）。
+        //
+        // 两个来源都必须在这里判：
+        // ① 余额为 0（每轮等待已按实际 sleep 递减 —— 假时钟下单测也走这条）；
+        // ② 上限配置为 **0**（`DSH_QODER_QUEUE_TIMEOUT_MS=0` = 用户显式要求不等）。
+        // 用 `<=` 而不是 `<`：余额为 0 表示「一点预算都不剩」，不能再等 0 毫秒后
+        // 重发（那会把 `sleep(0)` 变成忙循环）。
+        //
+        // ⚠️ **必须是结构化 `QoderQueueTimeoutError`**：调用方只对这一个类做
+        // 「换号重试同一模型一次」；裸 `LlmError('QUEUE')` 还有上限 / 取消 / fast
+        // 三个来源，用文案判会随改字失效（见该类的模块注释）。
+        if (!(waitMs > 0)) {
+            throw new QoderQueueTimeoutError(queueTimeoutMessage(this.product.id, queueAttempt, progress), budget.totalMs, queueAttempt, progress);
+        }
+        // ⚠️ **先判预算、再判次数**：预算耗尽是终态语义（用户可调），次数上限只是
         // 防御性兜底。反过来写会让「180 次空转」在绝大多数情况下先生效，
         // 使 `DSH_QODER_QUEUE_TIMEOUT_MS` **形同虚设**（写用例时实测到了）。
-        //
-        // ⚠️ 用 `>=` 而不是 `>`：上限为 **0** 是合法配置（「不等，立即判超时」），
-        // 而同一毫秒内 `Date.now() > now + 0` 为 **false**，会让它**先等一次**才
-        // 超时 —— 那与「0 = 不等待」的语义不符（单测专门守这一点）。
-        if (Date.now() + totalMs >= deadline) {
-            throw new LlmError('qoder: 排队等待超时', 'QUEUE');
-        }
         if (attempts > maxAttempts) {
-            throw new LlmError(`qoder: 排队重试超过上限（${maxAttempts} 次）`, 'QUEUE');
+            throw new LlmError(`${this.product.id}: 排队重试超过上限（${maxAttempts} 次）`, 'QUEUE');
         }
         if (options.signal?.aborted === true) {
-            throw new LlmError('qoder: 排队等待期间请求已取消', 'QUEUE');
+            throw new LlmError(`${this.product.id}: 排队等待期间请求已取消`, 'QUEUE');
         }
-        warnQueue(totalMs);
+        warnQueue(waitMs);
         if (mode === 'visible') {
             /**
              * 先发一帧**排队提示**（`queue-notice`），再进入心跳循环。
@@ -2437,7 +2942,7 @@ export class QoderAdapter extends LlmAdapter {
                     queued: true,
                     provider: this.product.id,
                     attempt: attempts,
-                    waitMs: totalMs,
+                    waitMs,
                     modelKey,
                     ...queueType === undefined ? {} : { queueType },
                     ...queueCount === undefined ? {} : { queueCount },
@@ -2448,9 +2953,9 @@ export class QoderAdapter extends LlmAdapter {
             };
             // 分片等待 + 心跳：客户端能持续收到帧，不会把「排队中」当成卡死。
             // ⚠️ 剩下的最后一片可能短于心跳间隔，故按 `Math.min` 收敛，保证总时长
-            // 仍然**精确等于** `totalMs`（否则 visible 档会悄悄比 wait 档多等一截）。
+            // 仍然**精确等于** `waitMs`（否则 visible 档会悄悄比 wait 档多等一截）。
             const heartbeatMs = resolveQueueHeartbeatMs();
-            let remaining = totalMs;
+            let remaining = waitMs;
             while (remaining > 0) {
                 /**
                  * ⚠️ 必须是**正数**：`resolveQueueHeartbeatMs()` 已把 `<= 0` 归一到默认值，
@@ -2465,7 +2970,7 @@ export class QoderAdapter extends LlmAdapter {
                 remaining -= slice;
                 // ⚠️ 这次检查**不是**循环条件的重复：它检测的是「**等待期间**被中止」。
                 if (isAborted(options.signal)) {
-                    throw new LlmError('qoder: 排队等待期间请求已取消', 'QUEUE');
+                    throw new LlmError(`${this.product.id}: 排队等待期间请求已取消`, 'QUEUE');
                 }
                 // 空串 `text-delta`：消费端是 `content += ''`，不改动正文与用量，
                 // 只是让 SSE 通道上真的有字节流过（这就是本档的全部意义）。
@@ -2473,15 +2978,27 @@ export class QoderAdapter extends LlmAdapter {
                 // `text-delta` 直接抛 `text-delta index must be a non-negative safe integer`。
                 yield { type: 'text-delta', index: 0, text: '' };
             }
+            // 预算按**实际等掉**的量递减（`visible` 档是分片之和，恒等于 `waitMs`）。
+            budget.remainingMs -= waitMs;
+            budget.waitedMs += waitMs;
+            budget.waits += 1;
+            // 这一段等待刚好把预算用尽 ⇒ 允许调用方再发**一次**「最后一发」。
+            if (budget.remainingMs <= 0)
+                budget.finalAttemptPending = true;
             return;
         }
-        await this.sleep(totalMs, options.signal);
+        await this.sleep(waitMs, options.signal);
+        budget.remainingMs -= waitMs;
+        budget.waitedMs += waitMs;
+        budget.waits += 1;
+        if (budget.remainingMs <= 0)
+            budget.finalAttemptPending = true;
         // ⚠️ 这次检查**不是**上一次的重复：它检测的是「**等待期间**被中止」。
         // `AbortSignal.aborted` 是随时间的可变状态，但 TS 会静态窄化成字面量
         // `false` 而报「无重叠」—— 故经**不透明函数**读取，避免静态收窄掩盖
         // 这个真实场景（`await` 之后状态可能已变）。
         if (isAborted(options.signal)) {
-            throw new LlmError('qoder: 排队等待期间请求已取消', 'QUEUE');
+            throw new LlmError(`${this.product.id}: 排队等待期间请求已取消`, 'QUEUE');
         }
         // ⚠️ 排队**不刷新凭据**、不换账号：它与认证和额度都无关。
     }
@@ -2498,7 +3015,7 @@ export class QoderAdapter extends LlmAdapter {
         const patched = await this.options.resolveUid?.(credential);
         if (patched?.uid !== undefined && patched.uid.length > 0)
             return patched;
-        throw new LlmError('qoder: 凭据缺少 uid，加密推理无法签名（请重新登录该账号）', 'MISSING_CREDENTIAL');
+        throw new LlmError(`${this.product.id}: 凭据缺少 uid，加密推理无法签名（请重新登录该账号）`, 'MISSING_CREDENTIAL');
     }
     /** 发送一次**加密**推理请求（`agent_chat_generation`）。
      *
@@ -2514,15 +3031,56 @@ export class QoderAdapter extends LlmAdapter {
         //    载荷里（签名覆盖 payload + key + date + body + path），且只补缺失，
         //    所以不会碰 `Authorization` 里的 `Bearer COSY.<载荷>.<签名>`。
         applyQoderAlignmentHeaders(headers);
+        /**
+         * ★★★ **响应头阶段必须有超时**（GitHub #191「重试后无限等待」）。
+         *
+         * ## 缺陷
+         *
+         * 本方法原先只透传 `options.signal`。而 `consumeOpenAiSse` 的两个预算
+         * （`firstTokenTimeoutMs` / `chunkTimeoutMs`，默认各 120s）**都在拿到 `Response`
+         * 之后**才生效 —— 它们包的是 `response.body` 的读取。
+         *
+         * ⇒ 上游**收下请求却不回响应头**时，`await fetcher(...)` 会一直挂着：
+         *   既没有 first-token 计时器（还没进读取循环），也没有任何其它预算。
+         *   用户看到的就是「重试发出去了 → 一直『深度求索中……x分x秒』」，
+         *   直到宿主自己的工具超时或用户手动取消。
+         *
+         * ## 修法
+         *
+         * 给**fetch 这一步**单独一个 `AbortSignal`，预算复用 `firstTokenTimeoutMs`
+         * （语义一致：都是「多久还没收到任何东西就算超时」）。
+         *
+         * ⚠️⚠️ 必须**只作用于 fetch**：undici 会把请求的 signal 也绑到响应体上，
+         * 若直接用 `AbortSignal.timeout(...)` 长期挂在那里，**流到一半会被它掐断**
+         * （比如 5 分钟的长回复）。所以用独立 controller + `finally` 里 `clearTimeout`，
+         * 拿到响应头后该 controller **再也不会 abort** ⇒ 响应体不受影响。
+         */
+        const headerBudgetMs = resolveFirstTokenTimeoutMs();
+        const headerController = new AbortController();
+        const headerTimer = setTimeout(() => {
+            headerController.abort();
+        }, headerBudgetMs);
+        headerTimer.unref?.();
+        const headerSignal = options.signal === undefined
+            ? headerController.signal
+            : AbortSignal.any([options.signal, headerController.signal]);
         try {
             return await fetcher(request.url, {
                 method: 'POST',
                 headers,
                 body: request.body,
-                signal: options.signal,
+                signal: headerSignal,
             });
         }
         catch (error) {
+            /**
+             * 头阶段超时：`options.signal` **没被取消**，但我们的 controller 触发过 ⇒
+             * 归成明确的 TIMEOUT，而不是让它以裸 `AbortError` 漏上去（那会被上面
+             * `isTransportError` 判成不明传输错误，或更糟：被当成用户主动取消而静默）。
+             */
+            if (headerController.signal.aborted && options.signal?.aborted !== true) {
+                throw new LlmError(`${this.product.id}: 等待响应头超时（${Math.round(headerBudgetMs / 1000)}s 内未收到任何响应头）`, 'TIMEOUT', { cause: error });
+            }
             if (options.signal?.aborted)
                 throw error;
             if (isTransportError(error)) {
@@ -2534,7 +3092,7 @@ export class QoderAdapter extends LlmAdapter {
                  * ⚠️ `cause` 仍原样挂上（`transportErrorDetail` 只影响 message）——
                  * 上层若想程序化取原始错误，链路不能断。
                  */
-                throw new LlmError(`qoder: transport error: ${transportErrorDetail(error)}`, 'TRANSPORT', { cause: error });
+                throw new LlmError(`${this.product.id}: transport error: ${transportErrorDetail(error)}`, 'TRANSPORT', { cause: error });
             }
             throw error;
         }

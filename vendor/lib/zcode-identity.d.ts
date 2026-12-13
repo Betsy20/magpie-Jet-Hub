@@ -115,7 +115,7 @@ export declare const OFFICIAL_CLI_PREFIX: string;
  */
 export declare const OFFICIAL_STABLE_SECTIONS: readonly string[];
 /** 官方预期的 `cliPrefix + stable` 合计长度（供自检与单测断言）。 */
-export declare const OFFICIAL_IDENTITY_CHARS = 2643;
+export declare const OFFICIAL_IDENTITY_CHARS = 3074;
 /** Anthropic Messages 的内容块（ZCode 只接受 `text` 块）。 */
 export interface ZcodeTextBlock {
     type: 'text';

@@ -60,6 +60,7 @@
 import { MAGICREW, MAGICREW_LOGIN_GIFT_PATH, MAGICREW_ONBOARDING_TASKS_PATH, } from './magicrew-product.js';
 import { magicrewApiHeaders } from './magicrew-credits.js';
 import { DECIMAL_LITERAL_RE, magicrewDecimalOf } from './magicrew-number.js';
+import { getChannelFetcher } from './channel-http-client.js';
 /** 已知**不支持手动完成**的任务 code —— 别再白试（服务端回 9303）。 */
 export const MAGICREW_NOT_MANUALLY_COMPLETABLE = Object.freeze(['first_ai_work']);
 /** `9303` = 该新人引导任务不支持手动完成（服务端业务码）。 */
@@ -116,7 +117,7 @@ async function magicrewRequest(params, path, init) {
                 + '该站的业务 API 会回「用户所在组织不存在」',
         };
     }
-    const fetchImpl = params.fetchImpl ?? fetch;
+    const fetchImpl = params.fetchImpl ?? getChannelFetcher(product.id);
     let response;
     try {
         response = await fetchImpl(`${product.host}${path}`, {

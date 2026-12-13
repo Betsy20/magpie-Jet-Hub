@@ -43,7 +43,8 @@
  *
  * @module src/auto-adapter.ts
  */
-import { LlmAdapter, LlmError, ReasoningEffortId, contentHasImage } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { LlmAdapter, ReasoningEffortId, contentHasImage } from '@deepseek-ai/dsh-llm';
 import { registerAdapterIdempotent } from './llm-register-compat.js';
 import { translateReasoningEffort } from './reasoning-ladder.js';
 // ⚠️ 选型口径的**唯一权威**是 `aggregate-core.ts`（哨兵语义 / 排序 / 倍率解析）；

@@ -20,7 +20,8 @@
  * `resolveToolPairing` / `normalizeToolArguments` / `isTruncatedArguments`）——
  * 它们处理的是 **OpenAI 协议层的通用陷阱**，与具体厂商无关。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { LlmAdapter, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog, isCatalogFreshFor } from './model-catalog.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';
@@ -38,7 +39,7 @@ import { reportLedgerAccount } from './token-ledger.js';
 import { planSessionTitleThinking } from './session-title.js';
 // ⚠️ `detail` 那条腿**只留一份实现**（`openai-compat.ts`）：本仓库 6 份同义的
 // `errorDetail` 各写一条判据必然漂移（IKLBSH A1）。
-import { detailFieldText, TOOL_RESULT_IMAGE_TEXT } from './openai-compat.js';
+import { carriesOffloadedImage, detailFieldText, OFFLOADED_IMAGE_TEXT, TOOL_RESULT_IMAGE_TEXT, } from './openai-compat.js';
 import { readCacheTokenCount } from './cache-token-count.js';
 /** 本适配器注册的 provider 路由名（历史常量，等价于 `LOBSTERAI.id`）。 */
 export const PROVIDER = 'lobsterai';
@@ -376,6 +377,14 @@ function userContentParts(content, imageUrls) {
             continue;
         }
         if (block.type === 'image') {
+            // ⚠️ 已折叠（image/offload）的图绝不能去查字节：它的字节可能已被截图清理
+            // 删除，读盘会抛 ATTACHMENT_NOT_FOUND 让整轮对话失败。改为占位文本下发，
+            // 与下方「字节解析不到」的 [image unavailable] 分支**同构**（同一形态已验证）。
+            if (block.offloaded === true) {
+                hasImage = true;
+                parts.push({ type: 'text', text: OFFLOADED_IMAGE_TEXT });
+                continue;
+            }
             hasImage = true;
             const url = block.attachment?.attachmentId === undefined
                 ? undefined
@@ -409,6 +418,12 @@ function collectImages(content, refs) {
             continue;
         const block = raw;
         if (block.type === 'image' && typeof block.attachment?.attachmentId === 'string') {
+            // ⚠️ 已折叠（image/offload）的图只以占位文本下发，字节可能已被清理
+            //（computer-use 的截图清理会删除它们）。若仍收集：① 字节已删时读盘抛
+            // ATTACHMENT_NOT_FOUND 让整轮失败；② 字节尚存时也会被原样重传，折叠
+            // 等于没生效。DSH 官方适配器同此纪律（先 projectOffloadedImages 再读）。
+            if (block.offloaded === true)
+                continue;
             refs.set(block.attachment.attachmentId, block.attachment);
             continue;
         }
@@ -430,7 +445,7 @@ function collectImages(content, refs) {
  * undefined —— 那会让「图片存在但字节读取失败」的 `[image unavailable]`
  * 占位符也被跳过，图片静默消失。
  */
-function serializeMessages(messages, imageUrls) {
+export function serializeMessages(messages, imageUrls) {
     const wire = [];
     // OpenAI 兼容协议要求 tool_call 与 tool 结果严格配对：缺任一侧后端都会
     // 以 400 拒绝整个请求，而这条坏历史会被每次请求原样重放 ——
@@ -530,7 +545,13 @@ function serializeMessages(messages, imageUrls) {
         const text = contentToText(message.content);
         // 工具结果之外的常规内容（含顶层图片）。
         const regular = content.filter((block) => !(typeof block === 'object' && block !== null && block.type === 'tool-result'));
-        const parts = imageUrls === undefined ? undefined : userContentParts(regular, imageUrls);
+        // ⚠️⚠️ **`carriesOffloadedImage` 这个条件不是等效冗余**（P2-2，独立对抗审计）：
+        // 「全部图都被折叠」时 `collectImages` 收不到任何 ref ⇒ `imageUrls` 是
+        // `undefined` ⇒ 只看前一个条件就会走纯文本路径，而「折叠图 ⇒ 占位文本」的
+        // 分支永远执行不到 ⇒ 图被**无痕丢弃**。判据见 `openai-compat.ts`。
+        const parts = imageUrls === undefined && !carriesOffloadedImage(regular)
+            ? undefined
+            : userContentParts(regular, imageUrls ?? new Map());
         // ⚠️⚠️ **两条互斥分支**（Issue IKLIFH 的落点，与 buddy 适配器同型）：
         //
         // | 本条形态               | 处置                                                |
@@ -570,8 +591,21 @@ function serializeMessages(messages, imageUrls) {
                 continue;
             // 内嵌图片挂起到其后的 user 消息；文本留在 tool 消息里。
             let resultText = '(no output)';
-            if (imageUrls !== undefined && Array.isArray(result.content)) {
-                const resultParts = userContentParts(result.content, imageUrls);
+            if ((imageUrls !== undefined
+                || (Array.isArray(result.content) && carriesOffloadedImage(result.content)))
+                && Array.isArray(result.content)) {
+                /**
+                 * ★★ 内层「全折叠」也要留占位（2026-12-11 独立对抗审计的残余缺口）。
+                 *
+                 * 修前判据只有 `imageUrls !== undefined`；而 `collectImages` 刻意跳过折叠图
+                 * ⇒ 工具结果里的图**全部**折叠时 `imageUrls` 是 `undefined` ⇒ 内层那条
+                 * 「折叠 ⇒ 占位文本」的分支（`userContentParts` 的递归）永远执行不到
+                 * ⇒ 模型收到 `(no output)`（「工具没有输出」），真相是「输出里有一张图被省略」。
+                 *
+                 * 与共享实现（`openai-compat.ts` 的 `serializeMessages`）**同口径**：
+                 * 判据补「内层出现折叠图」，映射表缺省时传空 Map（只有折叠图会用到它）。
+                 */
+                const resultParts = userContentParts(result.content, imageUrls ?? new Map());
                 if (resultParts !== undefined) {
                     pendingToolImages.push(...resultParts.filter((part) => part.type !== 'text'));
                     const joined = resultParts

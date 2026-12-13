@@ -47,7 +47,8 @@
  *
  * @module src/monkeycode-adapter.ts
  */
-import { LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { createModelCatalog } from './model-catalog.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';
 import { broadcastCatalogChanged } from './catalog-broadcast.js';
@@ -340,9 +341,8 @@ export class MonkeycodeAdapter extends LlmAdapter {
         }
         const url = monkeycodeMessagesUrl(this.product);
         const headers = monkeycodeHeaders(slot.credential, { body, product: this.product });
-        // ⚠️ 默认必须走 `undici.request` 模块直连（见 {@link monkeycodeDirectFetch}）：
-        // bili 的 global fetch 拦截会把带 `X-OhmyAgent-Signature` 的请求判成正文签名并 403。
-        const fetcher = this.options.fetchImpl ?? monkeycodeDirectFetch;
+        const fetcher = this.options.fetchImpl
+            ?? ((targetUrl, init) => monkeycodeDirectFetch(targetUrl, init, { channel: this.product.id, accountId: slot.accountId }));
         return fetcher(url, {
             method: 'POST',
             headers,

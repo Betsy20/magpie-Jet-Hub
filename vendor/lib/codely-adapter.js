@@ -42,7 +42,8 @@
  * `createModelCatalog`（与 trae / cline 等家同款）：门控 → 远端优先、失败回退
  * 兜底表 → 黑名单 → 三态回填。
  */
-import { LlmAdapter, LlmError, ToolCallId } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 // 消息序列化**复用** `openai-compat.ts` 的权威实现：它已处理
 // `tool_calls` / `role:'tool'` / `content:null` 规范 / 孤儿工具调用清理
 // （`resolveToolPairing`）。自己再写一份必然漂移（仓库首条红线）。
@@ -1749,6 +1750,16 @@ function collectCodelyImages(content, refs) {
             continue;
         const block = raw;
         if (block.type === 'image' && typeof block.attachment?.attachmentId === 'string') {
+            // ⚠️⚠️ **已折叠（`image/offload`）的图不得收集**（P2-4，独立对抗审计）。
+            // 本函数是全仓**唯一**没有这道守卫的收集器（其余四份早已如此：`openai-compat`
+            // 的 `collectImages`、`buddy-adapter`、`lobsterai-adapter`、`trae-adapter`）。
+            // 后果：每请求**每张折叠图白读一次原图字节**（`.catch` 是逐 ref 的，不会让
+            // 整轮失败）⇒ 折叠完全没省下任何 IO/内存，且调用方据此把 `imageRefs.size > 0`
+            // ⇒ 走多模态路径，把折叠图当成「字节读取失败」的 `[image unavailable]` 占位。
+            // ⚠️ 判据必须 `=== true`（严格）：truthy 的 `'true'` 不是折叠标记，按 truthy
+            // 判会把**活图**当折叠图丢掉（方向更糟）。
+            if (block.offloaded === true)
+                continue;
             refs.set(block.attachment.attachmentId, block.attachment);
             continue;
         }

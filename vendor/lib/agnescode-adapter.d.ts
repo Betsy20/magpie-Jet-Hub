@@ -69,6 +69,8 @@ export interface AgnescodeAdapterOptions {
      *（Qoder 那次已经踩过：测试静默变成随机真值）。生产不传 ⇒ 全局 `fetch`。
      */
     fetchImpl?: typeof fetch;
+    /** 按账号解析隔离代理/直连 fetcher（优先级：fetchImpl > fetchFor(accountId) > global fetch）。 */
+    readonly fetchFor?: (accountId: string) => typeof fetch;
 }
 export declare class AgnescodeAdapter extends LlmAdapter {
     private readonly options;
@@ -171,6 +173,7 @@ export declare class AgnescodeAdapter extends LlmAdapter {
      *
      * @returns 各账号目录的**并集**（按 id 去重、保持首次出现顺序）；无账号 ⇒ `[]`
      */
+    private fetcherForAccount;
     private catalog;
     stream(options: GenerateOptions): AsyncIterable<StreamChunk>;
     /** 指定槽发一次请求。 */

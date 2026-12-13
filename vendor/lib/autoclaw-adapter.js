@@ -4,7 +4,8 @@
  * 把 DSH 的 `LlmAdapter` 调用转发到智谱 AutoClaw 桌面端代理网关。
  * 遵循 OpenAI Chat Completions 协议，并实施必要的 406 绕过前缀校验与动态签名。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { LlmAdapter, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
 import { AUTOCLAW, AUTOCLAW_DECLARED_EFFORTS, AUTOCLAW_DEFAULT_EFFORT, AUTOCLAW_EFFORT_LABELS, inputModalitiesOf, } from './autoclaw-product.js';
 import { AUTOCLAW_CHAT_PATH, AUTOCLAW_MODEL_CONFIG_PATH, autoclawHttpErrorCode, calculateAutoclawSign, cleanBearerToken, normalizeAutoclawModel, autoclawMaxTokens, autoclawEffortForRequest, parseAutoclawRemoteModels, prepareAutoclawMessages, buildAutoclawHeaders, } from './autoclaw.js';
 import { serializeMessages, collectImages, consumeOpenAiSse, } from './openai-compat.js';

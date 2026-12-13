@@ -26,9 +26,10 @@
  *
  * @module src/aggregate-adapter.ts
  */
+import { LlmError } from './llm-error-compat.js';
 // ⚠️ `contentHasImage` 是**值导入**（`auto-adapter.ts` 同款）：带图判定必须与宿主
 // capability 判据**同一函数**（它含 tool-result 递归），自己写一遍必然漂移。
-import { LlmAdapter, LlmError, ProviderRequestId, ReasoningEffortId, contentHasImage } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ProviderRequestId, ReasoningEffortId, contentHasImage } from '@deepseek-ai/dsh-llm';
 import { buildVirtualModels } from './aggregate-catalog.js';
 import { bindAggregateDispatch } from './aggregate-dispatch-context.js';
 // ⚠️ `NEVER` / `UNUSABLE` **必须**从这里导入（Task 3 的共享底座）。它们从不在
@@ -1171,6 +1172,14 @@ export class AggregateAdapter extends LlmAdapter {
         // 永远不可见（**静默**）。它是 `x-api-key: sk-…` 的按量付费网关，
         // 与 MonkeyCode 两站的 oma_ 凭据/每日额度完全无关，只是同源上游。
         'baizhi',
+        // QuWork（2026-12-08）：`channel: true` ⇒ 必须进本清单，否则它的模型
+        // **永不进聚合目录、静默不可见**。
+        //
+        // ⚠️ 本数组只是第一道门（模型层归并）。QuWork **未接入**
+        //    `WIRED_EXPIRY_PROVIDERS`（没有可用的到期/重置时刻端点）⇒ 候选层仍会
+        //    被那张表剔掉，与 qiniu 同格；它登记在 `expiry-runtime-parity.spec.ts`
+        //    的 `NOT_EXPIRY_WIRED` 豁免表里。
+        'qurwork',
         // ⚠️ AgnesCode（两站，2026-11-19）：`channel: true` ⇒ 必须进本清单，否则
         //    它的模型**永不进聚合、静默不可见**。
         //    ⚠️⚠️ 本数组只是**第一道门**；决定候选表可见性的是
@@ -1180,6 +1189,8 @@ export class AggregateAdapter extends LlmAdapter {
         //    该陷阱（只改本数组、忘了那张表 ⇒ 候选层被静默剔掉）已复发 7 次。
         'agnescode',
         'agnescodeintl',
+        'today',
+        'todayintl',
         // officeace（2026-10-12）：华为 MaaS 云端直连渠道，`channel: true`
         // ⇒ 必须进聚合目录，否则它的模型**永不进聚合、静默不可见**。
         // ⚠️ 本数组**只是第一道门**（模型层归并）。真正决定「在不在候选表里」的是
@@ -1267,6 +1278,9 @@ export class AggregateAdapter extends LlmAdapter {
         //    （折算原语 `marvisExpiry`，属「有余额但不下发到期时间」那一类：
         //    有余额即 `NEVER`、烧光即 `UNUSABLE`）。
         'marvis',
+        // ⚠️ 豆包（doubao，2026-11-28）：已接入模型目录、余额与临期折算，三处同改
+        //    （本数组 + `WIRED_EXPIRY_PROVIDERS` + `createProviderExpiry()`）。
+        'doubao',
     ]);
     /**
      * 本插件注册的渠道 id（`aggregate` 与 `jet-hub-auto` 自身除外）。
@@ -2672,6 +2686,21 @@ export class AggregateAdapter extends LlmAdapter {
                  * 的「只在成功时写」）—— 见产出内容处的注释与流结束后的提交处。
                  */
                 let pendingProvider;
+                /**
+                 * **幂等**提交「本轮实际服务的渠道」到徽标数据源。
+                 *
+                 * 两处调用：`finish` 帧交出**之前**（主路径，防下游提前 `return()` 截断）与
+                 * 流正常结束处（保底，`finish` 帧缺失的形态）。重复调用无副作用。
+                 */
+                const commitActiveProvider = () => {
+                    if (pendingProvider === undefined)
+                        return;
+                    // ⚠️ 是**实际发往**的 `target.provider`，不是候选序第一个（带图改道时可能不同）。
+                    // ⚠️ 同时更新「最近一次」指针：`Map` 的迭代顺序是**插入顺序**，
+                    //    覆盖已存在的键**不改变**其位置 ⇒ 不能靠它取「最近」。
+                    self.activeProviderByModel.set(modelKey, pendingProvider);
+                    self.lastActiveProvider = pendingProvider;
+                };
                 try {
                     // ⚠️ 派发必须带上「聚合调用」标记（见 `aggregate-dispatch-context.ts`）：
                     //    渠道据此把「暂时排队」改判为「本候选失败」，让这里能切到下一个候选，
@@ -2848,18 +2877,29 @@ export class AggregateAdapter extends LlmAdapter {
                             //   （即候选真的把整轮跑完）才提交进 Map。见下方 `return` 之前的提交处。
                             pendingProvider = target.provider;
                         }
+                        /**
+                         * ⚠️⚠️ **提交必须发生在 `finish` 帧交出之前**（GitHub #214 的衍生缺陷）。
+                         *
+                         * 下游只要有「拿到 `finish` 就收工」的中间件（`dsh-model-fallback-queue` 就是），
+                         * 它会对本生成器调 `return()` —— 那是**正常结束**，于是下面 `for await`
+                         * 之后的收尾代码**永不执行** ⇒ `activeProviderByModel` 不写 ⇒
+                         * 用量徽标永远停在「聚合 · 待首次请求」（请求其实是成功的，静默错）。
+                         *
+                         * ⚠️ 不能靠 `finally` / `return()` 回调补救：`return()` 会跳到 `finally`、
+                         * **跳过 `return` 之前的收尾语句**；而这里需要的是「已经成功的证据」——
+                         * `finish` 帧本身就是那个证据（错误帧在上面已处理、不会走到这里）。
+                         */
+                        if (chunk.type === 'finish') {
+                            if (pendingProvider !== undefined)
+                                commitActiveProvider();
+                        }
                         yield chunk;
                     }
                     if (pendingUsage !== undefined)
                         yield pendingUsage;
                     // ⚠️ 走到这里 = 该候选的流**正常结束**（没有抛错、没有失败帧）⇒ 提交「实际选中」。
-                    if (pendingProvider !== undefined) {
-                        // ⚠️ 是**实际发往**的 `target.provider`，不是候选序第一个（带图改道时可能不同）。
-                        // ⚠️ 同时更新「最近一次」指针：`Map` 的迭代顺序是**插入顺序**，
-                        //    覆盖已存在的键**不改变**其位置 ⇒ 不能靠它取「最近」。
-                        self.activeProviderByModel.set(modelKey, pendingProvider);
-                        self.lastActiveProvider = pendingProvider;
-                    }
+                    // 保底提交（主路径已在 `finish` 帧交出前提交过；`finish` 缺失时靠这里）
+                    commitActiveProvider();
                     return;
                 }
                 catch (error) {

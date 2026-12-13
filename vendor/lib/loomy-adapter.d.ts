@@ -72,6 +72,34 @@ export interface LoomyRemoteModel {
  * 模型的输入模态含 `image`（能看图），那不是生图模型。
  * ⚠️ 展示名经 `loomyDisplayName` 规范化（远端原值是三种括号风格混用）。
  */
+/**
+ * ★★★ **多账号目录取并集**（GitHub #207）。
+ *
+ * ## 缺陷
+ *
+ * 目录原先只拉「手动顺序里第一个可用账号」的远端目录（`fetchRemoteModels` 里
+ * `pool.getAvailableAccount(LOOMY.id, '')`）⇒ 第二个账号独有的模型在模型选择器里
+ * **永久选不到**。实测两账号目录 10 vs 2 条、差集 2 个模型。
+ *
+ * 这与 `agnescode`（`catalog()` 里 `merged` 并集）和 `qoder`（远端按账号下发必须并集）
+ * 是同一类坑，loomy 是漏网的那家。
+ *
+ * ## ⚠️ 为什么并集是对的（有真机实测，不是推断）
+ *
+ * 报障者做的决定性实验（2026-12-01，真实凭据、逐个串行、SSE 流）：
+ * **目录 ≠ 可用性** —— 账号 A 能调 B 独有的 `spark.x2.6-low` / `spark.x2.6-4b`（均 200 OK），
+ * 账号 B 也能调 A 独有的 `spark.x2.6` / `GLM-5.3-Flash`（均 200 OK）。
+ *
+ * ⇒ 因此**不需要**给选号加「只挑含该模型的账号」的过滤（那会把可用组合凭空砍掉）；
+ * 只要把目录并起来让模型**可选**即可 —— 任何账号都能服务它们。
+ *
+ * ## 合并规则
+ *
+ * 按 `id`（上游 `model_item_key` 规范化后的 id，请求里用它路由）去重，**先到先得**：
+ * 同一 id 在两个账号的目录里可能带不同 `name`/`tags`（活动标签按账号下发），
+ * 保守取**先出现**的那份，不拼接、不覆盖 —— 拼接会造出上游没下发的组合。
+ */
+export declare function mergeLoomyRemoteCatalogs(catalogs: readonly (readonly LoomyRemoteModel[])[]): LoomyRemoteModel[];
 export declare function parseLoomyRemoteModels(payload: unknown): LoomyRemoteModel[];
 /** {@link LoomyAdapter} 的构造选项。 */
 export interface LoomyAdapterOptions {
@@ -221,6 +249,27 @@ export type LoomyFailureClass = 'quota' | 'rate' | 'auth' | 'upstream' | 'other'
  * `classifyRaccoonFailure` 是同一张表的两个实现，任一侧单方面改动都会造成
  * 本文件记的这起「同型复发」。回归用例用同一批真实报文喂两个分类器对拍。
  */
+/**
+ * ★★ **把上游响应头里的追踪标识摘出来**（2026-11-28，Gitee IKXQMQ）。
+ *
+ * ## 为什么需要
+ *
+ * 报障者在本插件得到 `loomy: 请求有误，请重试；若多次出现请更新应用版本`，
+ * 而**同一账号在 Loomy 官方 IDE 里正常**。那句话经核实**是上游原话**
+ * （本仓 `errorDetail()` 不截断、完整透传 message）。
+ *
+ * ⇒ 但**响应头一个都没读** ⇒ 上游若把业务码放在头里（很多网关这么做），
+ * 用户和我们都**永远看不到**。这与刚修的 codearts `TM.00000001`
+ * （文案要 logid 却不输出）是**同族缺陷**。
+ *
+ * ## 只取一层，不做猜测
+ *
+ * 只用**通用**的追踪头名（各家网关都用这几个），命中就附、没命中就不附 ——
+ * 不编造字段、不猜业务含义。
+ */
+export declare function loomyTraceHeadersOf(headers: {
+    get(name: string): string | null;
+} | undefined): string;
 export declare function classifyLoomyFailure(errorText: string, status: number): LoomyFailureClass;
 /**
  * 该失败是否值得「换下一个账号」重试。

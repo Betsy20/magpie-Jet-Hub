@@ -71,10 +71,11 @@ minimaxExpiry, zcodeExpiry,
 // ⚠️ MonkeyCode 国内站 / 国际站 + 百智云（本 fork 独有，2026-11-02 新增）
 monkeycodeExpiry, baizhiExpiry, 
 // ⚠️ AgnesCode（国内站 / 国际站共用，本 fork 独有，2026-11-19 新增）
-agnescodeExpiry, } from './aggregate-expiry.js';
+agnescodeExpiry, todayExpiry, doubaoExpiry, } from './aggregate-expiry.js';
 // ⚠️ AgnesCode（2026-11-19）：两站共用同一个折算原语，但**必须各传各的 product**
 //（账号池不互通、域名族不同）。
 import { AGNESCODE, AGNESCODE_INTL } from './agnescode-product.js';
+import { TODAY, TODAY_INTL } from './today-product.js';
 // ⚠️ Qoder（国际版 / 中国版，2026-10-20 新增）：与 minimax 同款 —— 两站共用
 //    同一套 `src/qoder*.ts` 实现，差异全在 `src/qoder-product.ts` 的
 //    `QODER` / `QODER_CN` 常量（域名 / client_id / 模型表）。
@@ -94,6 +95,7 @@ import { ASTUDIO } from './astudio-product.js';
 // ⚠️ MiniMax Code（中国版 / 国际版，2026-10-20 新增）
 import { MINIMAX, MINIMAX_INTL } from './minimax-product.js';
 import { CODEBUDDY, WORKBUDDY } from './product.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { LOBSTERAI } from './lobsterai-product.js';
 import { TRAE } from './trae-product.js';
 // ⚠️ Magicrew（超级麦吉，2026-10-29 新增）：折算原语**就在取数模块里**
@@ -116,7 +118,7 @@ function buddyFamilyExpiry(product) {
     return {
         credentialExpiry: (c, context) => buddyExpiry(product, c, context?.cachedBalance === undefined
             ? undefined
-            : () => context.cachedBalance(context.accountId)),
+            : () => context.cachedBalance(context.accountId), getChannelFetcher(product.id, context?.accountId ?? '')),
     };
 }
 /**
@@ -131,7 +133,11 @@ export function createProviderExpiry(deps = {}) {
         buddy: buddyFamilyExpiry(CODEBUDDY),
         workbuddy: buddyFamilyExpiry(WORKBUDDY),
         loomy: { credentialExpiry: (c) => loomyExpiry(c) },
-        codearts: { credentialExpiry: (c) => codeArtsExpiry(c) },
+        codearts: {
+            credentialExpiry: (c, context) => codeArtsExpiry(c, context?.cachedBalance === undefined
+                ? undefined
+                : () => context.cachedBalance(context.accountId)),
+        },
         zcode: { credentialExpiry: (c, context) => zcodeExpiry(c, context) },
         lobsterai: {
             credentialExpiry: (c, context) => lobsteraiExpiry(c, LOBSTERAI, context?.cachedBalance === undefined
@@ -192,10 +198,25 @@ export function createProviderExpiry(deps = {}) {
         agnescode: {
             credentialExpiry: (c, context) => agnescodeExpiry(c, AGNESCODE, context?.cachedBalance === undefined
                 ? undefined
-                : () => context.cachedBalance(context.accountId)),
+                : () => context.cachedBalance(context.accountId), getChannelFetcher(AGNESCODE.id, context?.accountId ?? '')),
         },
         agnescodeintl: {
             credentialExpiry: (c, context) => agnescodeExpiry(c, AGNESCODE_INTL, context?.cachedBalance === undefined
+                ? undefined
+                : () => context.cachedBalance(context.accountId), getChannelFetcher(AGNESCODE_INTL.id, context?.accountId ?? '')),
+        },
+        today: {
+            credentialExpiry: (c, context) => todayExpiry(c, TODAY, context?.cachedBalance === undefined
+                ? undefined
+                : () => context.cachedBalance(context.accountId), getChannelFetcher(TODAY.id, context?.accountId ?? '')),
+        },
+        todayintl: {
+            credentialExpiry: (c, context) => todayExpiry(c, TODAY_INTL, context?.cachedBalance === undefined
+                ? undefined
+                : () => context.cachedBalance(context.accountId), getChannelFetcher(TODAY_INTL.id, context?.accountId ?? '')),
+        },
+        doubao: {
+            credentialExpiry: (c, context) => doubaoExpiry(c, context?.cachedBalance === undefined
                 ? undefined
                 : () => context.cachedBalance(context.accountId)),
         },
@@ -248,7 +269,7 @@ export function createProviderExpiry(deps = {}) {
         monkeycodeintl: {
             credentialExpiry: (c, context) => monkeycodeExpiry(c, MONKEYCODE_INTL, context?.cachedBalance === undefined
                 ? undefined
-                : () => context.cachedBalance(context.accountId)),
+                : () => context.cachedBalance(context.accountId), context?.accountId),
         },
         baizhi: {
             credentialExpiry: (c, context) => baizhiExpiry(c, BAIZHI, context?.cachedBalance === undefined
@@ -294,6 +315,7 @@ export function createProviderExpiry(deps = {}) {
                      * ⇒ 两站都显式传，判据同形。
                      */
                     product: MAGICREW,
+                    fetchImpl: getChannelFetcher(MAGICREW.id, context?.accountId ?? ''),
                     ...context?.cachedBalance === undefined
                         ? {}
                         : {
@@ -317,6 +339,7 @@ export function createProviderExpiry(deps = {}) {
                     jwt: credential?.jwt ?? '',
                     organizationCode: credential?.organizationCode ?? '',
                     product: MAGICREW_INTL,
+                    fetchImpl: getChannelFetcher(MAGICREW_INTL.id, context?.accountId ?? ''),
                     ...context?.cachedBalance === undefined
                         ? {}
                         : {
@@ -385,9 +408,9 @@ function qoderFamilyExpiry(product, deps) {
         // ⚠️ **按 `accountId` 现取**（与 `minimaxIntl` 同款）：账号可能随时改代理。
         //    `context.accountId` 缺失时传空串 —— 与解析器的契约一致
         //    （空 id 会去查「登录预置」那条，查不到则直连）。
-        deps.qoderFetchFor === undefined
-            ? undefined
-            : deps.qoderFetchFor(context?.accountId ?? '')),
+        product.id === QODER.id && deps.qoderFetchFor !== undefined
+            ? deps.qoderFetchFor(context?.accountId ?? '')
+            : undefined),
     };
 }
 /**
@@ -420,11 +443,12 @@ function minimaxFamilyExpiry(product, deps) {
          * 一致性由 `expiry-runtime-parity.spec.ts` 的真跑 `apply()` 锁住。
          */
         product.id === 'minimaxintl'
-            && deps.minimaxIntlFetchFor !== undefined
-            && context?.accountId !== undefined
-            && context.accountId !== ''
-            ? deps.minimaxIntlFetchFor(context.accountId)
-            : undefined),
+            ? (deps.minimaxIntlFetchFor !== undefined
+                && context?.accountId !== undefined
+                && context.accountId !== ''
+                ? deps.minimaxIntlFetchFor(context.accountId)
+                : undefined)
+            : getChannelFetcher(product.id, context?.accountId ?? '')),
     };
 }
 //# sourceMappingURL=provider-expiry.js.map

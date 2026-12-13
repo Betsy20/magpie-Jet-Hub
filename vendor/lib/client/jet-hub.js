@@ -146,6 +146,7 @@ var STYLES = `
 /* 腾讯 Marvis：占位图标自带蓝底 ⇒ 容器底色用白，避免与蓝底叠加偏色。 */
 .dim-jh-providerIcon.marvis { background: white; }
 .dim-jh-providerIcon.baizhi { background: white; }
+.dim-jh-providerIcon.qurwork { background: white; }
 .dim-jh-providerIcon.buddy { background: white; }
 .dim-jh-providerIcon.workbuddy { background: white; }
 .dim-jh-providerIcon.lobsterai { background: white; }
@@ -186,6 +187,7 @@ var STYLES = `
    ⚠️ 本文件的样式整体是一个模板字符串 —— 注释里不能出现反引号（会提前终止）。 */
 .dim-jh-providerIcon.magicrew { background: transparent; }
 .dim-jh-providerIcon.doubao { background: transparent; }
+.dim-jh-providerIcon.today { background: white; }
 /* 聚合 provider：内联 SVG（三渠道汇聚），白底容器中显示清晰。
    ⚠️ 加这一条是必要的 —— 上面每家的 logoClass 都各自声明了背景，
       没有兜底规则，缺了会让聚合的图标容器**没有背景**（与其它行不一致）。 */
@@ -198,6 +200,10 @@ var STYLES = `
 /* provider 文案：align dsh-im .dim-channelCopy */
 .dim-jh-providerLabel { min-width: 0; display: grid; }
 .dim-jh-providerLabel strong { overflow: hidden; color: inherit; font-size: 14px; line-height: 20px; font-weight: 680; text-overflow: ellipsis; white-space: nowrap; }
+.dim-jh-provider[data-proxy-inherited='true'], .dim-jh-provider[data-proxy-tier] { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.dim-jh-globalProxyMark { padding: 0 4px; border-radius: 4px; font-size: 10px; line-height: 16px; white-space: nowrap; color: var(--dsw-alias-brand-primary, #1677ff); background: color-mix(in srgb, currentColor 10%, transparent); }
+.dim-jh-globalProxyMark[data-proxy-tier='channel'] { color: #0f766e; }
+.dim-jh-globalProxyMark[data-proxy-tier='direct'] { color: var(--dsw-alias-label-tertiary, #8f959e); }
 
 /* ── 供应商级一键开关（左侧 rail 的分组 + 行尾开关）── */
 /* 分组：与 rail 同为 grid，组之间留出间隔。分组只是展示分组，不改变声明顺序。 */
@@ -284,6 +290,11 @@ var STYLES = `
 .dim-jh-accountTag[data-tone="off"] { color: var(--dsw-alias-label-tertiary, #8f959e); background: rgb(143 149 158 / 12%); }
 /* 「限额中」标记：与 metaRow 的 warn 同色系，让「沉到底部的原因」一眼可辨。 */
 .dim-jh-accountTag[data-tone="warn"] { color: #b45309; background: rgb(227 116 0 / 12%); }
+/* 账号卡代理模式与层级徽章（注释内严禁出现反引号） */
+.dim-jh-accountProxyTag[data-proxy-tier='direct'] { color: var(--dsw-alias-label-secondary, #646a73); background: rgb(143 149 158 / 12%); }
+.dim-jh-accountProxyTag[data-proxy-tier='global'] { color: var(--dsw-alias-brand-primary, #1677ff); background: color-mix(in srgb, currentColor 10%, transparent); }
+.dim-jh-accountProxyTag[data-proxy-tier='channel'] { color: #0f766e; background: rgb(15 118 110 / 12%); }
+.dim-jh-accountProxyTag[data-proxy-tier='account'] { color: #7c3aed; background: rgb(124 58 237 / 12%); }
 /* 状态徽章兼作启停开关（用户 2026-10-26：把底部「停用」按钮的功能合并进来）。
    ⚠️ 只加「可点」的观感，不动 data-tone 的配色 —— 绿 / 灰两态与合并前逐字一致。 */
 /* 用户反馈「不明显」（2026-10-26）：只给 cursor 不够 —— 胶囊本身太像一个
@@ -498,15 +509,10 @@ var STYLES = `
    ⚠️ 2026-11-05 之前它是页头下方的**下拉卡片**（.dim-jh-checkinPanel，
    配 .dim-jh-checkinWrap 做定位锚点）；页头整个删掉、四个按钮搬进侧边栏
    底部之后，那五条规则全部失去 DOM 对应，已删除。 */
-.dim-jh-settingsSection { display: flex; flex-direction: column; gap: 8px; }
-.dim-jh-settingsSectionTitle { font-size: 13px; line-height: 20px; font-weight: 600; color: var(--dsw-alias-label-primary, #1f2329); }
-/* 分区之间的分隔线：设置弹窗现在有 5 个分区（供应商 / 定时签到 / 备份恢复 /
-   渠道原生搜索 / 思考强度），只靠 gap 已经分不清边界（用户 2026-11-11 报障
-   「设置界面怎么出现下拉条了」时，视觉上也正是一整片挤在一起）。
-   ⚠️ 用 border-top 而不是加 margin：margin 会让「内容超限」更早发生，
-   而这里要的恰恰是把同样的内容**排得更紧、更清晰**。
-   首个分区不画线（:first-child），否则顶部多一条悬空横线。 */
-.dim-jh-settingsSection + .dim-jh-settingsSection { padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
+.dim-jh-settingsSection { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 12px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.dim-jh-settingsSectionTitle { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--dsw-alias-label-primary, #1f2329); padding-bottom: 6px; border-bottom: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
+/* 分区之间的分隔：每个分区使用独立圆角边框卡片，卡片间留 12px 间距（注释内严禁出现反引号）。 */
+.dim-jh-settingsSection + .dim-jh-settingsSection { margin-top: 12px; }
 /* 开关 + 文字的一行（可点区只包开关与文字，不包整行 —— 同 .dim-jh-checkinToggle
    的既有口径：包整行会让行尾空白也变成命中区）。 */
 /* ⚠️ 允许换行：文案较长，窄弹窗下必须能折到第二行，否则会把弹窗撑出横向滚动条
@@ -553,6 +559,10 @@ var STYLES = `
    ⚠️ 本文件整体是 JS 模板字符串，注释里绝不能出现反引号（本行因此红过多次）。 */
 .dim-jh-iconTextBtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .dim-jh-iconTextBtn svg { display: block; flex: none; }
+/* 渠道代理与模型相邻；与其余页头按钮统一边框、圆角、间距和悬停效果。 */
+.dim-jh-channelModelActions { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.dim-jh-proxyModeDot { box-sizing: border-box; width: 6px; height: 6px; flex: none; border: 1px solid currentColor; border-radius: 50%; }
+.dim-jh-channelProxyBtn[data-proxy-mode='proxy'] .dim-jh-proxyModeDot { color: var(--dsw-alias-brand-primary, #1677ff); background: currentColor; }
 /* 加载态：图标自转（「刷新积分」换图标后没有文字可换，只能靠动效表达进行中）。
    ⚠️ 必须尊重 prefers-reduced-motion —— 前庭功能敏感的用户会被旋转动画伤到，
    这是无障碍硬要求，不是可选项。降级后仍有 .dim-jh-btn:disabled 的 .5 透明度可辨识。
@@ -839,7 +849,7 @@ var STYLES = `
 .dim-jh-settingsModal {
   width: min(840px, 100%);
   max-height: min(940px, calc(100vh - 48px));
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 1px solid var(--dsw-alias-border-l2, #dfe1e5);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-label-primary, #fff) 8%, transparent),
     0 16px 48px rgba(0, 0, 0, 0.38);
@@ -852,6 +862,8 @@ var STYLES = `
    本次就因此构建失败过一次）—— 说明 CSS 属性时一律不加反引号。 */
 .dim-jh-modalBody { flex: 1 1 auto; min-height: 0; margin-top: 10px; overflow-y: auto; overflow-x: hidden; }
 .dim-jh-modalBody .dim-jh-empty { padding: 24px; }
+.dim-jh-settingsModal .dim-jh-modalHead { padding-bottom: 10px; border-bottom: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
+.dim-jh-settingsModal .dim-jh-modalBody { padding-right: 4px; }
 
 /* 每行一个模型：左侧名称 + id，右侧开关 */
 /* ⚠️ grid-template-columns: minmax(0, 1fr) 是**必须的**，不能省。
@@ -1632,7 +1644,8 @@ col.dim-jh-ledgerColAccount { width: 12.68%; }
    token **不报错**，静默取 fallback #fff，于是深色模式下变成「浅色文字 + 白底」，
    文字完全看不见（用户报障）。这里对齐官方 Input 原语用的 bg-layer-1，
    并去掉 fallback 以免再次掩盖 token 拼错。 */
-.dim-jh-input { box-sizing: border-box; width: 100%; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; background: var(--dsw-alias-bg-layer-1); font-size: 13px; color: var(--dsw-alias-label-primary); }
+.dim-jh-input { box-sizing: border-box; width: 100%; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2, #d0d3d9); border-radius: 6px; background: var(--dsw-alias-bg-layer-1); font-size: 13px; color: var(--dsw-alias-label-primary); transition: border-color .15s ease, box-shadow .15s ease; }
+.dim-jh-input:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 45%, var(--dsw-alias-border-l2, #d0d3d9)); }
 .dim-jh-input:focus { outline: none; border-color: var(--dsw-alias-brand-primary, #1677ff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 20%, transparent); }
 /* placeholder 用官方 Input 的 dimmed 色：默认色在深色模式下对比度不足。 */
 .dim-jh-input::placeholder { color: var(--dsw-alias-label-dimmed); }
@@ -1803,16 +1816,36 @@ col.dim-jh-ledgerColAccount { width: 12.68%; }
   cursor: help;
 }
 
-.dim-jh-windowLabel { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; font-size: 11.5px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+/* ★★★ 2026-11-27：flex-wrap 从 nowrap 改成 **wrap**（用户定稿第 5 条）。
+ * 原因：这一行现在多了「剩余< [阈值] 积分」三段，窄屏（400px）下放不下。
+ * 定稿要求：**徽标降第二行，输入框不压缩**。
+ * ⚠️ 不能改成「压缩输入框」—— 52px 已是「36500」的下限（内容区 38px），
+ *   再压会把数字截断成「3650」，用户看不出自己设的是什么。 */
+.dim-jh-windowLabel { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; font-weight: 600; color: var(--dsw-alias-label-primary); }
 .dim-jh-windowDot { width: 8px; height: 8px; flex: none; border-radius: 999px; }
 .dim-jh-windowDot[data-tone="imminent"] { background: var(--dsw-alias-state-error-primary, #d93025); }
 .dim-jh-windowDot[data-tone="short"] { background: var(--dsw-alias-state-warn-primary, #b45309); }
 .dim-jh-windowDot[data-tone="permanent"] { background: var(--dsw-alias-state-success-primary, #15803d); }
-.dim-jh-windowInput { width: 92px; flex: none; box-sizing: border-box; padding: 4px 6px; border: .5px solid var(--dsw-alias-border-l2); border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+/* ★★★ 2026-11-27：92px → 52px（窗口框与新增的阈值框**统一**宽度）。
+ * 实测依据（浏览器量过，见 PR 说明）：
+ *   「36500」在 12px 字号下文本宽 **33px**，52px 框内容区 **38px** ⇒ 余 5px ✅
+ *   text-align 改 center：短数字（1 / 20）居中比右对齐更整齐。
+ * ⚠️ 不要为「看起来更宽」改回 92px —— 那一行还要容下「剩余< [20] 积分 覆盖 N 个账号」，
+ *   实测整行自然宽 371px，弹窗内容区 520px；92px 两个框会把徽标挤到第二行。 */
+.dim-jh-windowInput { width: 52px; flex: none; box-sizing: border-box; padding: 4px 6px; border: .5px solid var(--dsw-alias-border-l2); border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .dim-jh-windowInput:focus { outline: none; border-color: var(--dsw-alias-brand-primary); }
 .dim-jh-windowInput[aria-invalid="true"] { border-color: var(--dsw-alias-state-error-primary, #d93025); }
+/* ★ 阈值**关闭态**（空串）：虚线边框 + 灰字。
+ * ⚠️ 不用「实线 + 空白」—— 那会被读成「正在加载」或「读取失败」。 */
+.dim-jh-windowInputOff { border-style: dashed; color: var(--dsw-alias-label-tertiary); }
+.dim-jh-windowInputOff::placeholder { color: var(--dsw-alias-label-tertiary); opacity: .55; }
 .dim-jh-windowUnit { flex: none; font-size: 11px; color: var(--dsw-alias-label-tertiary); }
-.dim-jh-windowCover { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; line-height: 1.7; white-space: nowrap; }
+/* ★★★ 2026-11-27：覆盖徽标**紧跟阈值**，不再靠右。
+ * 定稿实测：margin-left 用 auto 会把它推到整行最右（v4），
+ * 而用户要求「紧跟阈值」（v5）⇒ 固定 4px。
+ * ⚠️ 不要为了「对齐好看」改回 auto —— 那样徽标会离它描述的阈值很远，
+ *   用户会以为是「整行总数」而不是「这一档的覆盖数」。 */
+.dim-jh-windowCover { flex: none; display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; line-height: 1.7; white-space: nowrap; }
 .dim-jh-windowCover b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .dim-jh-windowCover[data-tone="imminent"] { color: var(--dsw-alias-state-error-primary, #d93025); background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #d93025) 12%, transparent); border: .5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary, #d93025) 25%, transparent); }
 .dim-jh-windowCover[data-tone="short"] { color: var(--dsw-alias-state-warn-primary, #b45309); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 12%, transparent); border: .5px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 25%, transparent); }
@@ -1911,6 +1944,37 @@ col.dim-jh-ledgerColAccount { width: 12.68%; }
 .dim-jh-windowSpacer { flex: 1; }
 
 .dim-jh-modalActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* 渠道与账号代理弹窗（注释内严禁出现反引号） */
+.dim-jh-proxyModal { width: min(580px, 100%); }
+.dim-jh-proxyHead { align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
+.dim-jh-proxyCloseBtn { flex: none; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; font-size: 16px; line-height: 1; }
+.dim-jh-proxyBody { display: flex; flex-direction: column; gap: 12px; }
+.dim-jh-proxyStatusCard { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l1, #eef0f3); background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.dim-jh-proxyStatusLine { font-size: 13px; line-height: 19px; font-weight: 600; color: var(--dsw-alias-label-primary, #1f2329); word-break: break-all; }
+.dim-jh-proxyFallback { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #4e5969); word-break: break-all; }
+.dim-jh-proxyHint { margin: 0; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary, #8f959e); }
+.dim-jh-proxyFormBlock { display: flex; flex-direction: column; gap: 10px; }
+.dim-jh-proxyModeGroup { display: inline-flex; align-self: flex-start; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l1, #eef0f3); background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.dim-jh-proxyModeTab { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 7px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #4e5969); cursor: pointer; user-select: none; transition: background .15s ease, color .15s ease, box-shadow .15s ease; }
+.dim-jh-proxyModeTab > input { margin: 0; accent-color: var(--dsw-alias-brand-primary, #1677ff); }
+.dim-jh-proxyModeTab[data-active='true'] { background: var(--dsw-alias-bg-layer-3, #fff); color: var(--dsw-alias-brand-primary, #1677ff); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.dim-jh-presetRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dim-jh-presetLabel { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary, #8f959e); }
+.dim-jh-presetBtn { padding: 3px 10px; font-size: 12px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.dim-jh-presetBtn[data-active='true'] { border-color: var(--dsw-alias-brand-primary, #1677ff); color: var(--dsw-alias-brand-primary, #1677ff); background: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 8%, var(--dsw-alias-bg-layer-3, #fff)); font-weight: 600; }
+.dim-jh-proxyField { display: flex; flex-direction: column; gap: 6px; }
+.dim-jh-proxyFieldHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dim-jh-proxyFieldLabel { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--dsw-alias-label-primary, #1f2329); }
+.dim-jh-proxyFieldHint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary, #8f959e); }
+.dim-jh-proxyInput { padding: 9px 12px; border: 1px solid var(--dsw-alias-border-l2, #d0d3d9); border-radius: 8px; background: var(--dsw-alias-bg-layer-3, #fff); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04); transition: border-color .15s ease, box-shadow .15s ease; }
+.dim-jh-proxyInput:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 50%, var(--dsw-alias-border-l2, #d0d3d9)); }
+.dim-jh-proxyInput:focus { outline: none; border-color: var(--dsw-alias-brand-primary, #1677ff); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02), 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 18%, transparent); }
+.dim-jh-proxyResult { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 18px; background: rgb(34 197 94 / 10%); color: #15803d; }
+.dim-jh-proxyResult[data-tone='warn'] { background: rgb(227 116 0 / 10%); color: #b45309; }
+.dim-jh-proxyError { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 18px; background: rgb(217 48 37 / 8%); color: var(--dsw-alias-label-danger, #b3261e); }
+.dim-jh-proxyFooter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
+.dim-jh-proxyFooterTools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dim-jh-proxyFooterMain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 /* ── 备份 / 恢复弹窗的方向切换条（2026-10-27 合并两个入口后新增）──
    ⚠️ 这是「换一页」不是「选项」：两个按钮互斥、点即生效，故用按钮 + data-active
    而不是 radio（radio 的语义是随表单一起提交，这里没有提交动作）。
@@ -3018,26 +3082,47 @@ col.dim-jh-ledgerColAccount { width: 12.68%; }
 .dim-jh-aggPanel > .dim-jh-aggToolbar,
 .dim-jh-aggPanel > .dim-jh-aggNotice,
 .dim-jh-aggPanel > .dim-jh-aggEmpty,
+.dim-jh-aggPanel > .dim-jh-aggSearchEmpty,
 .dim-jh-aggPanel > .dim-jh-aggModel,
 .dim-jh-aggPanel > .dim-jh-aggFooter { flex: none; }
-.dim-jh-aggIntro { display: flex; flex-direction: column; gap: 4px; }
-.dim-jh-aggTitle { margin: 0; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary, #1a1a1a); }
-.dim-jh-aggIntroLine { margin: 0; font-size: 12px; line-height: 1.7; color: var(--dsw-alias-label-secondary); }
-.dim-jh-aggIntroWarn { margin: 0; font-size: 12px; line-height: 1.7; color: var(--dsw-alias-label-tertiary); }
+.dim-jh-aggIntro { display: flex; flex-direction: column; gap: 10px; padding: 15px 18px; border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 18%, var(--dsw-alias-border-l2, #d0d3d9)); border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 5%, var(--dsw-alias-bg-layer-1, #fff)) 0%, var(--dsw-alias-bg-layer-2, #f7f8fa) 100%); box-shadow: 0 1px 3px rgb(31 35 41 / 5%); }
+.dim-jh-aggTitle { margin: 0; font-size: 16px; line-height: 22px; font-weight: 650; letter-spacing: 0.1px; color: var(--dsw-alias-label-primary, #1f2329); }
+.dim-jh-aggSummary { margin: 0; font-size: 13px; line-height: 1.65; color: var(--dsw-alias-label-secondary, #4e5969); }
+.dim-jh-aggIntroMeta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; }
+.dim-jh-aggChips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dim-jh-aggChip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 16%, var(--dsw-alias-border-l2, #d0d3d9)); border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 6%, var(--dsw-alias-bg-layer-1, #fff)); color: var(--dsw-alias-label-secondary, #4e5969); font-size: 11.5px; line-height: 17px; white-space: nowrap; }
+.dim-jh-aggChipIcon { flex: none; width: 13px; height: 13px; color: var(--dsw-alias-brand-primary, #1677ff); }
+.dim-jh-aggRulesBtn { appearance: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border: 1px solid var(--dsw-alias-border-l2, #d0d3d9); border-radius: 999px; background: var(--dsw-alias-bg-layer-1, #fff); color: var(--dsw-alias-label-secondary, #4e5969); font: inherit; font-size: 11.5px; line-height: 17px; cursor: pointer; white-space: nowrap; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.dim-jh-aggRulesBtn:hover { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 48%, var(--dsw-alias-border-l2, #d0d3d9)); color: var(--dsw-alias-brand-primary, #1677ff); background: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 10%, var(--dsw-alias-bg-layer-1, #fff)); }
+.dim-jh-aggRulesBtn:focus-visible { outline: 2px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 45%, transparent); outline-offset: 2px; }
+.dim-jh-aggRulesChevron { width: 13px; height: 13px; transition: transform .15s ease; }
+.dim-jh-aggRulesChevron[data-open='true'] { transform: rotate(180deg); }
+.dim-jh-aggRulesBox { padding: 10px 13px; border: 1px solid var(--dsw-alias-border-l2, #e5e6eb); border-left: 3px solid var(--dsw-alias-brand-primary, #1677ff); border-radius: 8px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #fff) 88%, var(--dsw-alias-bg-layer-2, #f7f8fa)); }
+.dim-jh-aggRulesList { display: grid; gap: 6px; margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.65; color: var(--dsw-alias-label-secondary, #4e5969); }
+.dim-jh-aggRulesList strong { color: var(--dsw-alias-label-primary, #1f2329); font-weight: 600; }
 /* ⚠️⚠️ 工具行必须**允许换行**（真实缺陷，用户 2026-10-16 验收截图）：
-   原本是 display: flex 且默认 nowrap ⇒ 面板一窄，「排序：按临期」/「拒绝非临期」
-   这些多字按钮被压到只剩几个字符宽，**文字竖排**逐字折行（截图里正是那样）。
-   ⇒ flex-wrap: wrap 让它们换行，而不是被压扁。
-   ⚠️ 本文件是模板字符串：注释里**绝不能出现反引号**（会提前闭合模板，报错却指向
-   注释那一行，看起来像 CSS 写错了 —— AGENTS.md 有专条记录，我这次又踩了一次）。 */
-.dim-jh-aggToolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-/* ⚠️ 计数**独占一行**（用户 2026-10-16：「43 个聚合模型应该显示在按钮下面」）。
-   两道措施：
-   ① HTML 里它排在全部按钮**之后**（见 jet-hub.js 的工具行注释）；
-   ② 这里给 flex-basis: 100% —— 强制换行到下一行，而不是「面板够宽时又跑到按钮右侧」。
-      用户要的是**位置**（在按钮下面），不是「窄的时候才换行」。
-   order: 1 是纵深防御：即使将来有人把它的 HTML 顺序挪回前面，它仍排在按钮之后。 */
-.dim-jh-aggCount { flex-basis: 100%; order: 1; font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+   flex-wrap: wrap 让按钮与右侧搜索框在窄面板下自动换行，而不是被压扁。
+   ⚠️ 本文件是模板字符串：注释里**绝不能出现反引号**。 */
+.dim-jh-aggToolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 2px 0 0; }
+.dim-jh-aggToolbar > .dim-jh-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 11px; line-height: 1; font-weight: 500; }
+/* 计数与按钮及右侧搜索框同行对齐；在 HTML 中仍位于全部操作按钮之后。 */
+.dim-jh-aggCount { flex-basis: auto; order: 0; margin: 0 2px; font-size: 12px; line-height: 30px; color: var(--dsw-alias-label-tertiary, #8f959e); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim-jh-aggSearch { box-sizing: border-box; flex: 0 1 280px; min-width: 190px; margin-left: auto; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 9px; border: 1px solid var(--dsw-alias-border-l2, #d0d3d9); border-radius: 8px; background: var(--dsw-alias-bg-input, var(--dsw-alias-bg-layer-1, #fff)); transition: border-color .15s ease, box-shadow .15s ease; }
+.dim-jh-aggSearch:hover { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 38%, var(--dsw-alias-border-l2, #d0d3d9)); }
+.dim-jh-aggSearch:focus-within { border-color: var(--dsw-alias-brand-primary, #1677ff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 15%, transparent); }
+.dim-jh-aggSearchIcon { flex: none; width: 13.5px; height: 13.5px; color: var(--dsw-alias-label-tertiary, #8f959e); }
+.dim-jh-aggSearchInput { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--dsw-alias-label-primary, #1f2329); font: inherit; font-size: 12px; line-height: 18px; outline: none; }
+.dim-jh-aggSearchInput::placeholder { color: var(--dsw-alias-label-tertiary, #8f959e); }
+.dim-jh-aggSearchCount { flex: none; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 10%, var(--dsw-alias-bg-layer-1, #fff)); color: var(--dsw-alias-brand-primary, #1677ff); font-size: 11px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim-jh-aggSearchClear { appearance: none; flex: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--dsw-alias-bg-layer-2, #f4f5f7); color: var(--dsw-alias-label-tertiary, #8f959e); cursor: pointer; transition: background .15s ease, color .15s ease; }
+.dim-jh-aggSearchClear svg { width: 11px; height: 11px; }
+.dim-jh-aggSearchClear:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 14%, var(--dsw-alias-bg-layer-2, #f4f5f7)); color: var(--dsw-alias-label-primary, #1f2329); }
+.dim-jh-aggSearchClear:focus-visible { outline: 2px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 45%, transparent); outline-offset: 1px; }
+.dim-jh-aggSearchEmpty { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px 12px; border: 1px dashed var(--dsw-alias-border-l2, #d0d3d9); border-radius: 9px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 12.5px; }
+@media (max-width: 720px) {
+  .dim-jh-aggSearch { flex: 1 1 100%; min-width: 0; margin-left: 0; }
+  .dim-jh-aggChip { white-space: normal; }
+}
 /* ⚠️⚠️ 工具栏的按钮**不再有自己的样式类**（2026-10-16，用户第二次验收）。
    原先这里是自造的 .dim-jh-aggRefresh / .dim-jh-aggBtn（圆角 6px、无背景色、
    primary 只是描边变蓝），与全站标准按钮 .dim-jh-btn（圆角 8px、有底色、
@@ -3418,6 +3503,32 @@ col.dim-jh-ledgerColAccount { width: 12.68%; }
 .dim-jh-resumeRow { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px;
   color: var(--dsw-alias-label-secondary, #4e5969); }
 .dim-jh-resumeRowText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 设置弹窗里的「网络与代理」全局配置分段（由 codearts2api 顶栏迁移而来；注释内严禁出现反引号） */
+.dim-jh-networkExplain { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l1, #eef0f3); border-radius: 8px; background: var(--dsw-alias-bg-layer-3, #fff); font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #4e5969); }
+.dim-jh-networkExplain p { margin: 0; }
+.dim-jh-networkExplain ul { margin: 2px 0; padding-left: 18px; }
+.dim-jh-networkSubTitle { margin-top: 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--dsw-alias-label-primary, #1f2329); }
+.dim-jh-networkForm { display: flex; flex-direction: column; gap: 8px; }
+.dim-jh-networkForm .dim-jh-input { padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2, #d0d3d9); border-radius: 8px; background: var(--dsw-alias-bg-layer-3, #fff); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04); }
+.dim-jh-networkForm .dim-jh-input:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 50%, var(--dsw-alias-border-l2, #d0d3d9)); }
+.dim-jh-networkForm .dim-jh-input:focus { outline: none; border-color: var(--dsw-alias-brand-primary, #1677ff); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02), 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary, #1677ff) 18%, transparent); }
+.dim-jh-networkLabel { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--dsw-alias-label-secondary, #4e5969); }
+.dim-jh-networkInputRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dim-jh-networkInputRow > .dim-jh-input { flex: 1 1 220px; width: auto; min-width: 0; }
+.dim-jh-networkTextarea { resize: vertical; line-height: 1.5; }
+.dim-jh-networkError { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-danger, #b3261e); }
+.dim-jh-networkSaved { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-success-primary, #15803d); }
+.dim-jh-networkStatus { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l1, #eef0f3); border-radius: 8px; background: var(--dsw-alias-bg-layer-3, #fff); font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #4e5969); }
+.dim-jh-networkStatus p { margin: 0; }
+.dim-jh-networkStatus code { padding: 1px 4px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); font-size: 11px; }
+.dim-jh-networkStatus summary { cursor: pointer; color: var(--dsw-alias-brand-primary, #1677ff); }
+.dim-jh-networkList { margin: 4px 0 0; padding-left: 18px; }
+.dim-jh-networkImpactOverlay { z-index: 3100; }
+.dim-jh-networkImpactDialog { width: min(520px, 100%); gap: 8px; }
+.dim-jh-networkImpactText { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #4e5969); }
+.dim-jh-networkImpactList { max-height: 180px; overflow-y: auto; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-primary, #1f2329); }
+.dim-jh-networkWarning { margin: 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 10%, transparent); font-size: 12px; line-height: 18px; color: var(--dsw-alias-state-warn-primary, #b45309); }
 `;
 var PLUGIN_ID = "dsh-providers-hub";
 var STYLE_TAG_ID = PLUGIN_ID + "/jet-hub.css";
@@ -3464,7 +3575,7 @@ function ensureJetHubStyles() {
 }
 
 // plugin-src/client/jet-hub.js
-var React10 = __toESM(require("react"), 1);
+var React13 = __toESM(require("react"), 1);
 
 // src/provider-registry.ts
 var PROVIDER_REGISTRY = Object.freeze([
@@ -4440,30 +4551,50 @@ var PROVIDER_REGISTRY = Object.freeze([
     logoClass: "doubao",
     // ⚠️ `dailyCheckin: true`（2026-11-03 **真机实测接通**）：`POST /alice/ug/campaign/landing/checkin`
     //    返回 `checked_in:true, reward_amount:200, continuous_days:2, idempotent:true`。
-    //    签到带 `a_bogus` 签名（页面 `bdms.frontierSign` 生成）⇒ 走 CDP 页面会话，
-    //    实现在 `src/doubao-signin.ts` 的 `claimDoubaoDailyViaPage`。
+    //    签到带 `a_bogus` 签名（2026-11-25 起在 `node:vm` 沙箱里跑 `bdms` SDK 生成，
+    //    不依赖浏览器），实现在 `src/doubao-signin.ts` 的 `claimDoubaoDailyViaHttp`。
     // ⚠️⚠️ **`balance: true` 的语义是「本渠道进 credits 表」，不是「上游有余额」**
     //   （2026-11-13 审计返工，PR #29 初版把两件事混成一件）：
     //   这张表同时服务 `credits.claimAll`（签到）与 `credits.balances`（余额），
     //   而 `credits-runtime-parity.spec.ts` 有两条硬不变式把「表里有哪些渠道」
     //   绑在 `credits.balance === true` 上（`Object.keys(table) === 余额能力集`）。
     //   豆包的**签到**必须走这张表（`claimDoubaoDailyCheckin`），故这里必须是 `true`。
-    //   ⚠️ 但上游**没有**积分余额概念（签到给的是「每日额度权益」，不是积分包；
-    //   `src/doubao-credits.ts:15-16` 逐字写明「无独立余额端点」）⇒ 余额那一腿
-    //   由 `credits.balances` 端点**短路成空列表**（见 `src/jet-hub-rpc.ts` 的
-    //   doubao 分支），绝不让一个注定为 `null` 的读数冒出去。
-    //   ⚠️ 为什么不能改 `false`：那会让 `createProviderCredits()` 少一条
-    //   ⇒ `credits.claimAll` 对豆包回 `unsupported provider: doubao` ⇒ 签到静默失效。
+    //   余额那一条走 `src/doubao-credits.ts` 的 `fetchDoubaoBalanceDetailed`：
+    //   `POST /alice/commerce/sale/subscription/overview/`，零浏览器零签名，
+    //   面板能读到真实额度（`quota_balance_overview`）。
     credits: { balance: true, dailyCheckin: true },
-    // ✅ **进每日自动链**（2026-11-22 变更，原为排除）：
-    //    签到的 `a_bogus` 签名确实要起一次 headless Chromium（`--headless=new`，
-    //    `src/doubao-signin.ts` 的 spawn 参数），但代价是**每账号每天一次、
-    //    单次几十秒**，与 zcode 那个「按设备烧阿里云 captcha 配额」不同源 ——
-    //    zcode 是拿第三方配额换积分，豆包只是本地起一个临时 profile 的浏览器。
-    //    默认开启的收益（每天自动 +200 额度）大于这点开销，故不再排除。
-    //    ⚠️ 想退出自动链的用户可把该渠道的账号**停用**（停用账号不参与选号与签到），
-    //    或把面板上的渠道开关关掉，无需改代码。
-    autoCheckinExcluded: false,
+    /**
+     * ★★★ **这两格缺一不可**（2026-11-26 双审 P1）。
+     *
+     * ## 为什么必须登记
+     *
+     * `src/doubao-credits.ts` 会给拿不到逐笔到期的包置 `expiryUnknown: true`
+     * —— 但**展示层要看 `windowDays` 才会把子量渲染成「到期未知」**
+     * （`credit-expiry.js:1267` 那条分支）。而 `windowDays` 由后端
+     * `credits.balances` 按 `usesExpiryWindow` 决定是否回填（`jet-hub-rpc.ts:10741`）。
+     *
+     * 缺这两格的实际后果（正向审计实测）：`splitCreditsByExpiry` 返回 `null`
+     * ⇒ `showPackageList = false` ⇒ **面板只剩「积分 4003」，连 hover 的资源包都不挂**
+     * ⇒ `expiryUnknown` 这个标记**一次都不会出现在 UI 上**。
+     *
+     * ⇒ 红线「不得把未知说成永久」是满足的（它现在什么都不说），
+     *   但**修复意图（让用户知道「会过期、只是不知道哪天」）完全没达成**。
+     *
+     * ## 为什么是这两格成对
+     *
+     * `permanentLock` 那条派生守卫要求「`usesExpiryWindow` 的家必须有
+     * `creditPackages`（同一份数据）」。缺任一格，另一格就是空转。
+     *
+     * ⚠️ **不开 `permanentLock`**：豆包的积分没有「永久」这一档，
+     *   开了会冒出「锁定永久积分」的 UI。
+     */
+    creditPackages: true,
+    usesExpiryWindow: true,
+    // ⚠️ 刻意**不**写 `autoCheckinExcluded`（2026-11-26 复核）：零浏览器之后签到就是
+    //    一条 POST，进不进自动链应由**面板那格「豆包自动签到」**（`doubaoCheckinEnabled()`）
+    //    回答 —— 省略 = `false` ⇒ 默认参与、开关默认勾上，与其余渠道一致；
+    //    用户想要「只在手点时签」就把那格开关关掉（显式 doc 字段优先于默认）。
+    //    别在这里补 `true`：那会把面板开关的默认值改成关，等于替用户做了决定。
     // ⚠️ `rateLimit: false` 必须显式写：本渠道当前没有适配器、不写
     //    `modelRateLimits`、也不在 `probeById` 里 ⇒ 「重测 / 重置」点下去恒惰性
     //   （与 magicrew / accio 旧格同因）。将来接推理链路时再翻正。
@@ -4471,21 +4602,10 @@ var PROVIDER_REGISTRY = Object.freeze([
     // ⚠️ 不登记 accountTest / creditPackages / permanentLock / usesExpiryWindow
     //    —— 全部省略 = false，与「上游未实测、不编造数据」的口径一致。
     //
-    // ⚠️⚠️ **`channel: false`（与 codely 当年「UI 先行阶段」同型）**：签到已接通，
-    //    但本渠道**没有模型目录 / 适配器 / auth 服务**（纯签到渠道，无推理链路）。
-    //    `channel: true` 会点燃 `refresh-targets-derived.spec.ts` 的「channel ⇒ 必须有
-    //    modelAdapters 目录」守卫（报错「关闭 provider 后模型仍可选」），而 doubao 根本
-    //    没有目录可关。`credits` 的两个判据都独立于 `channel`：`dailyCheckin: true`
-    //    让签到入口照常出现（`checkinProviders()` 按 `supportsDailyCheckin` 过滤），
-    //    `balance: true` 让豆包进 credits 表（签到的 `claim` 走同一张表；余额那一腿
-    //    由端点短路成空列表，见上方 `credits` 那条）。
-    // ⚠️ 2026-11-22 更正：模型目录/适配器已接通（src/doubao-adapter.ts），
-    //    已进 modelAdapters 表 ⇒ 运行时 noModelLeg 门（channel===false AND
-    //    modelAdapters[provider]===undefined）不成立，模型腿照常读取、对话照常路由。
-    //    这里**刻意保持 false**：豆包凭据是 cookie（无 refresh 端点、无 auth 服务），
-    //    翻 true 会点燃「channel ⇒ 必须有 auth/聚合/续期」三张派生守卫（与 codely 当年
-    //    channel:false 但有目录的形态同型）。签到与余额两条腿独立于 channel。
-    channel: false
+    // ⚠️ 2026-11-28：豆包已接通模型目录/适配器、推理、余额（含真实 end_time 到期日）
+    //    以及聚合路由与临期折算，翻为 `channel: true`（仅因浏览器 Cookie 凭据无
+    //    `XxxAuth` 服务与 refresh 端点而在 `AUTH_EXEMPT` 中登记豁免）。
+    channel: true
   },
   {
     /**
@@ -4538,6 +4658,62 @@ var PROVIDER_REGISTRY = Object.freeze([
     // ⚠️ 与国内站共用同一份图标资产（同一个产品的两套部署）。
     logoClass: "agnescode",
     credits: { balance: true, dailyCheckin: false },
+    channel: true
+  },
+  {
+    id: "today",
+    label: "Today (国内版)",
+    displayName: "Today (国内版)",
+    logoClass: "today",
+    credits: { balance: true, dailyCheckin: false },
+    creditPackages: true,
+    usesExpiryWindow: true,
+    channel: true
+  },
+  {
+    id: "todayintl",
+    label: "Today (国际版)",
+    displayName: "Today (国际版)",
+    logoClass: "today",
+    credits: { balance: true, dailyCheckin: false },
+    creditPackages: true,
+    usesExpiryWindow: true,
+    channel: true
+  },
+  {
+    /**
+     * QuWork（`quwork.cn`，2026-12-08 接入）。
+     *
+     * QuWork 是**基于 DeepSeek Harness 的 AI 工作台**，同时提供一个标准
+     * OpenAI 兼容模型网关（`https://llm.quwork.cn/v1`）⇒ 本插件把它当作
+     * 普通渠道接入：网页登录一次拿到 `llm_token`，之后模型调用与账号池
+     * 与其他 provider 完全同构。
+     *
+     * ## 能力登记依据（2026-12-08 真机）
+     *
+     * - `balance: true`：`GET https://llm.rrzu.com/api/user/self` 实测 200，
+     *   `data.points_entitlement = { total_points: "107.58",
+     *   limited_points: "0.00", permanent_points: "107.58" }`。
+     * - `dailyCheckin: false`：QuWork 有每日签到端点，但本次 PR 只做渠道
+     *   接入（模型 + 账号 + 积分展示），签到不在范围内 —— 显式 `false`
+     *   表示「本次没接」，而不是「忘了登记」。
+     * - `creditPackages: true`：余额确实是多个命名桶（永久 / 限时 / 订阅），
+     *   卡片 hover 应能看到明细；没有到期时刻的桶标 `expiryUnknown`，不编日期。
+     * - `rateLimit` 省略（= true）：适配器会写模型级限流标记（429/402），
+     *   限流按钮必须有。
+     * - `accountTest` 省略：探活要真发一次推理，消耗真实积分。
+     * - `permanentLock` / `usesExpiryWindow` 省略：上游只给聚合标量、
+     *   没有逐包到期时间，两档都以「包带到期时间」为前提。
+     *
+     * ⚠️ **声明序必须在 marvis 之前**：`provider-registry.spec.ts` 锁了
+     *    「marvis / magicrew / magicrewintl 紧邻 aggregate 之前」的声明序。
+     */
+    id: "qurwork",
+    label: "QuWork",
+    displayName: "QuWork",
+    logoClass: "qurwork",
+    credits: { balance: true, dailyCheckin: false },
+    creditPackages: true,
     channel: true
   },
   {
@@ -5095,6 +5271,10 @@ function nextProviderOrderAfterGroupDrop(openIds, closedIds, sourceId, targetId,
   }
   return null;
 }
+function closedProviderGroupRows(closed, order, declaredOrder, followsOrder) {
+  if (followsOrder !== true) return closed;
+  return sortOpenProvidersByOrder(closed, order, declaredOrder);
+}
 function providerSwitchRows(providers, statuses, order) {
   const { open, closed } = groupProviders(providers, statuses);
   const orderedOpen = sortOpenProvidersByOrder(open, order);
@@ -5128,651 +5308,451 @@ function providerToggleSummary(providers, statuses) {
 
 // plugin-src/client/opencode-proxy-modal.js
 var React = __toESM(require("react"), 1);
+
+// src/proxy-mask.ts
+function maskProxyPassword(url) {
+  return url.replace(/(\w+:\/\/[^:@/]+):(?:(?!\w+:\/\/)[^/])*@/g, "$1:***@").replace(/(\w+:\/\/)[^:@/\s]+@/g, "$1***@").replace(/(^|[\s（(\['"])([^:@/\s（(\['"]+):(?:(?!\w+:\/\/)[^/\s])+@/g, "$1$2:***@");
+}
+
+// plugin-src/client/network-panel-ui.js
+var NETWORK_SETTINGS_CHANGED = "dim-jh:network-settings-changed";
+var NETWORK_OPEN_SETTINGS = "dim-jh:open-settings";
+function redactProxyText(text) {
+  return maskProxyPassword(String(text ?? "")).replace(/(\w+:\/\/)[^/@]+@/g, "$1");
+}
+var PROXY_ORIGIN = {
+  panel: "管理面板",
+  "network.yaml": "network.yaml",
+  environment: "环境变量",
+  builtin: "内置默认"
+};
+function describeProxyOrigin(origin) {
+  return Object.hasOwn(PROXY_ORIGIN, origin) ? PROXY_ORIGIN[origin] : "未知";
+}
+function channelProxyFor(network, provider) {
+  return network?.channels?.find((entry2) => entry2.id === provider);
+}
+function tierSummary(tier) {
+  const origin = Object.hasOwn(PROXY_ORIGIN, tier.origin) ? PROXY_ORIGIN[tier.origin] : "未知";
+  const label = tier.mode === "proxy" && tier.label ? `（${redactProxyText(tier.label)}）` : "";
+  return `${tier.mode === "proxy" ? `代理${label}` : "直连"} · 来源：${origin}`;
+}
+function globalProxySummary(global) {
+  if (!global) return "全局设置尚未读取";
+  if (global.mode === "inherit") return "全局未配置代理，使用本机直连 · 来源：内置默认";
+  return `全局${tierSummary(global)}`;
+}
+function channelProxySummary(channel, global) {
+  if (!channel) return "本渠道代理设置尚未读取";
+  if (channel.setting.mode !== "inherit") return `渠道${tierSummary(channel.setting)}`;
+  return globalProxySummary(global);
+}
+function channelProxyFallbackSummary(channel, global) {
+  const fallback = channel.fallback ?? (channel.setting.panelMode === "inherit" ? channel.setting : null);
+  if (!fallback) return "清除面板覆盖后，先使用本渠道的文件或环境变量配置；若都未设置，再跟随全局。";
+  const next = fallback.mode === "inherit" ? globalProxySummary(global) : `渠道${tierSummary(fallback)}`;
+  return `本面板留空或清除覆盖后：${next}。`;
+}
+function accountProxyFallbackSummary(tier, channel, global) {
+  if (tier && tier.mode !== "inherit") return `账号留空或清除覆盖后：账号${tierSummary(tier)}。`;
+  const next = channelProxySummary(channel, global);
+  return tier ? `账号留空或清除覆盖后：${next}。` : `账号留空后先跟随账号级文件或环境变量配置；若没有这类配置，则跟随渠道（${next}）。`;
+}
+function channelProxyBadge(network, provider) {
+  const channel = channelProxyFor(network, provider);
+  if (!channel) return null;
+  if (channel.setting.mode === "proxy") {
+    return { tier: "channel", label: "渠道", title: `代理模式：${channelProxySummary(channel, network.global)}` };
+  }
+  if (channel.setting.mode === "inherit" && network.global?.mode === "proxy") {
+    return { tier: "global", label: "全局", title: `继承${globalProxySummary(network.global)}` };
+  }
+  return { tier: "direct", label: "直连", title: `代理模式：${channelProxySummary(channel, network.global)}` };
+}
+function accountProxyBadge(account, provider, network) {
+  const channel = channelProxyFor(network, provider);
+  if (!channel) return null;
+  const raw = String(
+    account?.opencodeProxy ?? account?.minimaxIntlProxy ?? account?.geminiProxy ?? account?.qoderProxy ?? ""
+  ).trim();
+  if (raw === "direct") {
+    return { tier: "direct", label: "账号直连", title: "代理模式：直连（账号级强制直连）" };
+  }
+  if (raw !== "") {
+    return { tier: "account", label: "账号代理", title: `代理模式：账号代理（${redactProxyText(raw)}）` };
+  }
+  if (channel.setting.mode === "proxy") {
+    return { tier: "channel", label: "渠道代理", title: `代理模式：${channelProxySummary(channel, network.global)}` };
+  }
+  if (channel.setting.mode === "direct") {
+    return { tier: "direct", label: "渠道直连", title: `代理模式：${channelProxySummary(channel, network.global)}` };
+  }
+  if (network.global?.mode === "proxy") {
+    return { tier: "global", label: "全局代理", title: `代理模式：继承${globalProxySummary(network.global)}` };
+  }
+  if (network.global?.mode === "direct") {
+    return { tier: "direct", label: "全局直连", title: `代理模式：${channelProxySummary(channel, network.global)}` };
+  }
+  return { tier: "direct", label: "直连", title: "代理模式：直连（三级均未配置代理）" };
+}
+function channelProxyIndicator(channel, global) {
+  const mode = channel.setting.mode === "inherit" ? global?.mode : channel.setting.mode;
+  return mode === "proxy" ? "proxy" : "direct";
+}
+
+// plugin-src/client/opencode-proxy-modal.js
 var LOCAL_PORT_PRESETS = [
   { port: 7897, label: "7897", url: "http://127.0.0.1:7897", hint: "Clash / mihomo 混合端口" },
   { port: 7890, label: "7890", url: "http://127.0.0.1:7890", hint: "Clash 旧版 HTTP 端口" },
   { port: 1080, label: "1080", url: "socks5://127.0.0.1:1080", hint: "SOCKS5" },
   { port: 10808, label: "10808", url: "socks5://127.0.0.1:10808", hint: "SOCKS5（v2rayN 等）" }
 ];
-function guessMode(url) {
-  if (!url) return "local";
-  if (url.startsWith("socks5")) return "socks5";
-  if (url.includes("127.0.0.1") || url.includes("localhost")) return "local";
-  return "http";
-}
 var MODES = [
   { id: "local", label: "本地代理端口", hint: "本机已跑着 Clash / v2rayN 之类，直接填它的端口" },
   { id: "http", label: "HTTP(S)", hint: "形如 http://user:pass@host:port" },
   { id: "socks5", label: "SOCKS5", hint: "形如 socks5://user:pass@host:port" }
 ];
-function OpencodeProxyModal({ ctx, accountId, current, onClose }) {
-  const [mode, setMode] = React.useState(guessMode(current));
-  const [url, setUrl] = React.useState(current || "");
+function guessMode(url) {
+  if (!url || url === "direct") return "local";
+  if (url.includes("127.0.0.1") || url.includes("localhost")) return "local";
+  return url.startsWith("socks5") ? "socks5" : "http";
+}
+function ProxySettingsModal({
+  title,
+  status,
+  hint,
+  fallback,
+  extraHint,
+  radioName,
+  current,
+  savedLabel,
+  isChannel = false,
+  onSave,
+  onTest,
+  formatResult,
+  onClose
+}) {
+  const [mode, setMode] = React.useState(() => guessMode(savedLabel || current));
+  const [url, setUrl] = React.useState(() => {
+    if (isChannel) {
+      if (current === "proxy") return savedLabel || "";
+      if (current === "direct") return "direct";
+      return "";
+    }
+    return current || "";
+  });
+  const [edited, setEdited] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState(null);
+  const pending = React.useRef(false);
   const close = () => {
-    if (onClose) onClose();
+    if (!pending.current) onClose?.();
   };
-  const save = async (value) => {
-    setBusy(true);
-    setError("");
-    try {
-      await ctx.rpc({ method: "opencode.setProxy", payload: { accountId, proxy: value } });
-      close();
-    } catch (err) {
-      setError(err && err.message ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const test = async () => {
-    setTesting(true);
+  const draft = isChannel && !edited ? "" : url.trim();
+  const testValue = draft || (isChannel ? void 0 : current !== "direct" ? current : "");
+  const canTest = Boolean(isChannel || testValue && !testValue.includes(":***@"));
+  const run = async (operation, value, save = false) => {
+    if (pending.current) return;
+    pending.current = true;
+    const setPending = save ? setBusy : setTesting;
+    setPending(true);
     setError("");
     setResult(null);
     try {
-      const r = await ctx.rpc({ method: "opencode.testProxy", payload: { proxy: url } });
-      setResult(r);
+      const response = await operation(value);
+      if (save) onClose?.(true);
+      else setResult(response);
     } catch (err) {
-      setError(err && err.message ? err.message : String(err));
+      setError(redactProxyText(err?.message ?? err) || "代理操作失败");
     } finally {
-      setTesting(false);
+      pending.current = false;
+      setPending(false);
     }
   };
-  const activeHint = (MODES.find((m) => m.id === mode) || {}).hint || "";
+  const updateUrl = (value) => {
+    setUrl(value);
+    setEdited(true);
+    setError("");
+    setResult(null);
+  };
+  const activeHint = MODES.find((m) => m.id === mode)?.hint ?? "";
+  const testResult = result ? formatResult(result) : null;
+  const clearLabel = isChannel ? "清除渠道覆盖" : "清除代理（继承默认）";
   return React.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
       onClick: (e) => {
         if (e.target === e.currentTarget) close();
+      },
+      onKeyDown: (e) => {
+        if (e.key === "Escape") close();
       }
     },
     React.createElement(
       "div",
       {
-        className: "dim-jh-modal",
+        className: "dim-jh-modal dim-jh-proxyModal",
         role: "dialog",
-        "aria-modal": "true",
-        style: { maxWidth: "520px" }
+        "aria-label": title,
+        "aria-modal": "true"
       },
       React.createElement(
         "div",
-        { className: "dim-jh-modalHead" },
-        React.createElement("div", { className: "dim-jh-modalTitle" }, "设置出口代理"),
-        React.createElement(
-          "span",
-          { className: "dim-jh-modalSubtitle" },
-          current ? "当前：已配置" : "当前：直连（本机出口）"
-        )
+        { className: "dim-jh-modalHead dim-jh-proxyHead" },
+        React.createElement("div", { className: "dim-jh-modalTitle" }, title),
+        React.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn dim-jh-proxyCloseBtn",
+          "aria-label": "关闭",
+          disabled: busy || testing,
+          onClick: close
+        }, "×")
       ),
-      // ⚠️ 这段提示是本功能的存在理由，必须说清「多账号 ≠ 多配额」。
-      React.createElement(
-        "p",
-        { className: "dim-jh-modalHint" },
-        "OpenCode 的免费通道按出口 IP 限流。不设代理时，本账号与其它未设代理的账号（以及匿名通道）共用同一个出口，也就是共用同一份额度；设置代理后该账号走独立出口。"
-      ),
-      // ⚠️ 内容必须放进 modalBody（flex:1; min-height:0; overflow-y:auto），
-      // 否则弹窗较高时内容会被裁掉（见 jet-hub.js 既有 modal 的注释）。
       React.createElement(
         "div",
-        { className: "dim-jh-modalBody" },
+        { className: "dim-jh-modalBody dim-jh-proxyBody" },
         React.createElement(
           "div",
-          { className: "dim-jh-fieldRow" },
-          MODES.map((m) => React.createElement(
-            "label",
-            { key: m.id, className: "dim-jh-radio" },
-            React.createElement("input", {
-              type: "radio",
-              name: "opencode-proxy-mode",
-              checked: mode === m.id,
-              onChange: () => {
-                setMode(m.id);
-                setError("");
-                setResult(null);
-              }
-            }),
-            m.label
-          ))
+          { className: "dim-jh-proxyStatusCard" },
+          React.createElement("div", { className: "dim-jh-proxyStatusLine" }, status),
+          React.createElement("p", { className: "dim-jh-proxyFallback" }, fallback),
+          React.createElement("p", { className: "dim-jh-proxyHint" }, hint),
+          extraHint && React.createElement("p", { className: "dim-jh-proxyHint" }, extraHint)
         ),
-        React.createElement("p", { className: "dim-jh-hint" }, activeHint),
-        mode === "local" && React.createElement(
+        React.createElement(
           "div",
-          { className: "dim-jh-presetRow" },
-          LOCAL_PORT_PRESETS.map((p) => React.createElement("button", {
-            key: p.port,
+          { className: "dim-jh-proxyFormBlock" },
+          React.createElement(
+            "div",
+            { className: "dim-jh-proxyModeGroup", role: "radiogroup", "aria-label": "代理协议类型" },
+            MODES.map((m) => React.createElement(
+              "label",
+              {
+                key: m.id,
+                className: "dim-jh-proxyModeTab",
+                "data-active": mode === m.id ? "true" : "false"
+              },
+              React.createElement("input", {
+                type: "radio",
+                name: radioName,
+                checked: mode === m.id,
+                disabled: busy || testing,
+                onChange: () => {
+                  setMode(m.id);
+                  setError("");
+                  setResult(null);
+                }
+              }),
+              React.createElement("span", null, m.label)
+            ))
+          ),
+          mode === "local" && React.createElement(
+            "div",
+            { className: "dim-jh-presetRow" },
+            React.createElement("span", { className: "dim-jh-presetLabel" }, "常用端口"),
+            LOCAL_PORT_PRESETS.map((p) => React.createElement("button", {
+              key: p.port,
+              type: "button",
+              className: "dim-jh-btn dim-jh-presetBtn",
+              "data-active": url.trim() === p.url ? "true" : "false",
+              title: p.hint,
+              disabled: busy || testing,
+              onClick: () => updateUrl(p.url)
+            }, p.label))
+          ),
+          React.createElement(
+            "div",
+            { className: "dim-jh-proxyField" },
+            React.createElement(
+              "div",
+              { className: "dim-jh-proxyFieldHead" },
+              React.createElement("label", { className: "dim-jh-proxyFieldLabel", htmlFor: `${radioName}-url` }, "代理地址"),
+              React.createElement("span", { className: "dim-jh-proxyFieldHint" }, activeHint)
+            ),
+            React.createElement("input", {
+              id: `${radioName}-url`,
+              className: "dim-jh-input dim-jh-proxyInput",
+              "aria-label": "代理地址",
+              placeholder: mode === "socks5" ? "socks5://user:pass@host:port" : "http://user:pass@host:port",
+              value: url,
+              type: "text",
+              autoComplete: "off",
+              autoFocus: true,
+              spellCheck: false,
+              disabled: busy || testing,
+              onChange: (e) => updateUrl(e.target.value)
+            })
+          )
+        ),
+        testResult && React.createElement("p", {
+          className: "dim-jh-proxyResult",
+          "data-tone": testResult.warning ? "warn" : "ok",
+          role: "status"
+        }, redactProxyText(testResult.text)),
+        error && React.createElement("p", { className: "dim-jh-proxyError", role: "alert" }, error)
+      ),
+      React.createElement(
+        "div",
+        { className: "dim-jh-modalActions dim-jh-proxyFooter" },
+        React.createElement(
+          "div",
+          { className: "dim-jh-proxyFooterTools" },
+          React.createElement("button", {
             type: "button",
             className: "dim-jh-btn",
-            title: p.hint,
-            onClick: () => {
-              setUrl(p.url);
-              setError("");
-              setResult(null);
-            }
-          }, p.label))
+            disabled: testing || busy || !canTest,
+            onClick: () => run(onTest, testValue)
+          }, testing ? "测试中…" : isChannel && !draft ? "测试当前连接" : "测试连接"),
+          current ? React.createElement("button", {
+            type: "button",
+            className: "dim-jh-btn",
+            disabled: busy || testing,
+            onClick: () => run(onSave, "", true)
+          }, clearLabel) : null,
+          current !== "direct" ? React.createElement("button", {
+            type: "button",
+            className: "dim-jh-btn",
+            disabled: busy || testing,
+            onClick: () => run(onSave, "direct", true)
+          }, "强制直连") : null
         ),
-        React.createElement("input", {
-          className: "dim-jh-input",
-          placeholder: mode === "socks5" ? "socks5://user:pass@host:port" : "http://user:pass@host:port",
-          value: url,
-          // ⚠️ 含认证信息时用 password 类型：代理口令不该裸显在屏幕上。
-          type: url.includes("@") ? "password" : "text",
-          onChange: (e) => {
-            setUrl(e.target.value);
-            setResult(null);
-          }
-        }),
-        result && React.createElement(
-          "p",
-          { className: "dim-jh-hint" },
-          `出口 IP ${result.exitIp}（${result.country || "未知地区"}）· ${result.latencyMs}ms`
-        ),
-        error && React.createElement("p", { className: "dim-jh-error" }, error)
-      ),
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalActions" },
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: testing || busy || url.trim().length === 0,
-          onClick: test
-        }, testing ? "测试中…" : "测试连接"),
-        // 只有已配置过才显示「清除」：没配过就没有可清除的东西。
-        current ? React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: busy,
-          onClick: () => save("")
-        }, "清除代理") : null,
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn dim-jh-btnPrimary",
-          disabled: busy || url.trim().length === 0,
-          onClick: () => save(url)
-        }, "保存"),
-        React.createElement("button", { type: "button", className: "dim-jh-btn", onClick: close }, "取消")
+        React.createElement(
+          "div",
+          { className: "dim-jh-proxyFooterMain" },
+          React.createElement("button", {
+            type: "button",
+            className: "dim-jh-btn",
+            disabled: busy || testing,
+            onClick: close
+          }, "取消"),
+          React.createElement("button", {
+            type: "button",
+            className: "dim-jh-btn",
+            "data-kind": "primary",
+            disabled: busy || testing || !draft || draft.includes(":***@"),
+            onClick: () => run(onSave, draft, true)
+          }, busy ? "保存中…" : "保存")
+        )
       )
     )
   );
 }
-function GeminiProxyModal({ ctx, accountId, current, onClose }) {
-  const [mode, setMode] = React.useState(guessMode(current));
-  const [url, setUrl] = React.useState(current || "");
-  const [busy, setBusy] = React.useState(false);
-  const [testing, setTesting] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const [result, setResult] = React.useState(null);
-  const close = () => {
-    if (onClose) onClose();
-  };
-  const save = async (value) => {
-    setBusy(true);
-    setError("");
-    try {
-      await ctx.rpc({ method: "gemini.setProxy", payload: { accountId, proxy: value } });
-      close();
-    } catch (err) {
-      setError(err && err.message ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const test = async () => {
-    setTesting(true);
-    setError("");
-    setResult(null);
-    try {
-      const r = await ctx.rpc({ method: "gemini.testProxy", payload: { proxy: url } });
-      setResult(r);
-    } catch (err) {
-      setError(err && err.message ? err.message : String(err));
-    } finally {
-      setTesting(false);
-    }
-  };
-  const activeHint = (MODES.find((m) => m.id === mode) || {}).hint || "";
-  return React.createElement(
-    "div",
-    {
-      className: "dim-jh-modalOverlay",
-      onClick: (e) => {
-        if (e.target === e.currentTarget) close();
-      }
-    },
-    React.createElement(
-      "div",
-      {
-        className: "dim-jh-modal",
-        role: "dialog",
-        "aria-modal": "true",
-        style: { maxWidth: "520px" }
-      },
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalHead" },
-        React.createElement("div", { className: "dim-jh-modalTitle" }, "设置 Gemini 出口代理"),
-        React.createElement(
-          "span",
-          { className: "dim-jh-modalSubtitle" },
-          current ? "当前：已配置" : "当前：直连（本机出口）"
-        )
-      ),
-      // ⚠️ 这段提示是本功能的存在理由，且必须**诚实**：不说清「系统代理不生效」，
-      // 用户会以为自己开着 Clash 系统代理就万事大吉（浏览器能用 ≠ 插件能用）。
-      React.createElement(
-        "p",
-        { className: "dim-jh-modalHint" },
-        "Google 的登录与接口都在墙外。浏览器能打开授权页，是因为浏览器读系统代理；插件进程不读，所以「浏览器授权成功、面板里账号却一直不出现」是同一个原因。设置这里的代理后，该账号的登录、续期、积分与对话都会走它。"
-      ),
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalBody" },
-        React.createElement(
-          "div",
-          { className: "dim-jh-fieldRow" },
-          MODES.map((m) => React.createElement(
-            "label",
-            { key: m.id, className: "dim-jh-radio" },
-            React.createElement("input", {
-              type: "radio",
-              name: "gemini-proxy-mode",
-              checked: mode === m.id,
-              onChange: () => {
-                setMode(m.id);
-                setError("");
-                setResult(null);
-              }
-            }),
-            m.label
-          ))
-        ),
-        React.createElement("p", { className: "dim-jh-hint" }, activeHint),
-        mode === "local" && React.createElement(
-          "div",
-          { className: "dim-jh-presetRow" },
-          LOCAL_PORT_PRESETS.map((p) => React.createElement("button", {
-            key: p.port,
-            type: "button",
-            className: "dim-jh-btn",
-            title: p.hint,
-            onClick: () => {
-              setUrl(p.url);
-              setError("");
-              setResult(null);
-            }
-          }, p.label))
-        ),
-        React.createElement("input", {
-          className: "dim-jh-input",
-          placeholder: mode === "socks5" ? "socks5://user:pass@host:port" : "http://user:pass@host:port",
-          value: url,
-          // ⚠️ 含认证信息时用 password 类型：代理口令不该裸显在屏幕上。
-          type: url.includes("@") ? "password" : "text",
-          onChange: (e) => {
-            setUrl(e.target.value);
-            setResult(null);
-          }
-        }),
-        // ⚠️ **不说「出口 IP」**：这里测的是「能不能连上 Google」，
-        // 回显 HTTP 状态码（400 也是通的，见宿主侧注释）。
-        result && React.createElement(
-          "p",
-          { className: "dim-jh-hint" },
-          `已连通 Google（HTTP ${result.status}）· ${result.latencyMs}ms`
-        ),
-        error && React.createElement("p", { className: "dim-jh-error" }, error)
-      ),
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalActions" },
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: testing || busy || url.trim().length === 0,
-          onClick: test
-        }, testing ? "测试中…" : "测试连接"),
-        // 只有已配置过才显示「清除」：没配过就没有可清除的东西。
-        current ? React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: busy,
-          onClick: () => save("")
-        }, "清除代理") : null,
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn dim-jh-btnPrimary",
-          disabled: busy || url.trim().length === 0,
-          onClick: () => save(url)
-        }, "保存"),
-        React.createElement("button", { type: "button", className: "dim-jh-btn", onClick: close }, "取消")
-      )
-    )
+function AccountProxyModal({ rpcCall, provider, accountId, current, network, hint, ...form }) {
+  const [accountConfig, setAccountConfig] = React.useState(null);
+  React.useEffect(() => {
+    if (!rpcCall) return;
+    let active = true;
+    setAccountConfig(null);
+    rpcCall("network.settings.get", { channel: provider, accountId }).then((snapshot2) => {
+      if (active) setAccountConfig(snapshot2);
+    }).catch(() => {
+    });
+    return () => {
+      active = false;
+    };
+  }, [rpcCall, provider, accountId, network]);
+  const snapshot = accountConfig ?? network;
+  const fallback = accountProxyFallbackSummary(
+    accountConfig?.accountFallback,
+    channelProxyFor(snapshot, provider),
+    snapshot?.global
   );
+  return React.createElement(ProxySettingsModal, {
+    ...form,
+    current,
+    radioName: `${provider}-proxy-mode`,
+    status: !current ? "当前：账号面板未配置代理" : current === "direct" ? "当前：账号强制直连" : `当前：账号代理（${current}）`,
+    hint: `${hint} 填入代理地址可覆盖账号出口；强制直连会忽略渠道与全局配置。`,
+    fallback
+  });
 }
-function QoderProxyModal({ ctx, accountId, current, provider, onClose }) {
+function OpencodeProxyModal({ ctx, accountId, onClose, ...props }) {
+  return React.createElement(AccountProxyModal, {
+    ...props,
+    provider: "opencode",
+    accountId,
+    onClose,
+    title: "设置出口代理",
+    hint: "OpenCode 的免费通道按出口 IP 限流，共用出口的账号共享额度。",
+    onSave: (proxy) => ctx.rpc({ method: "opencode.setProxy", payload: { accountId, proxy } }),
+    onTest: (proxy) => ctx.rpc({ method: "opencode.testProxy", payload: { proxy } }),
+    formatResult: (r) => ({ text: `出口 IP ${r.exitIp}（${r.country || "未知地区"}）· ${r.latencyMs}ms` })
+  });
+}
+function GeminiProxyModal({ ctx, accountId, onClose, ...props }) {
+  return React.createElement(AccountProxyModal, {
+    ...props,
+    provider: "gemini",
+    accountId,
+    onClose,
+    title: "设置 Gemini 出口代理",
+    hint: "Google 的登录与接口都在墙外，插件进程不读系统代理。",
+    onSave: (proxy) => ctx.rpc({ method: "gemini.setProxy", payload: { accountId, proxy } }),
+    onTest: (proxy) => ctx.rpc({ method: "gemini.testProxy", payload: { proxy } }),
+    formatResult: (r) => ({ text: `已连通 Google（HTTP ${r.status}）· ${r.latencyMs}ms` })
+  });
+}
+function QoderProxyModal({ ctx, accountId, onClose, provider = "qoder", ...props }) {
   const isCn = provider === "qodercn";
-  const [mode, setMode] = React.useState(guessMode(current));
-  const [url, setUrl] = React.useState(current || "");
-  const [busy, setBusy] = React.useState(false);
-  const [testing, setTesting] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const [result, setResult] = React.useState(null);
-  const close = () => {
-    if (onClose) onClose();
-  };
-  const save = async (value) => {
-    setBusy(true);
-    setError("");
-    try {
-      await ctx.rpc({ method: "qoder.setProxy", payload: { accountId, proxy: value } });
-      close();
-    } catch (err) {
-      setError(err && err.message ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const test = async () => {
-    setTesting(true);
-    setError("");
-    setResult(null);
-    try {
-      const r = await ctx.rpc({
-        method: "qoder.testProxy",
-        // ⚠️ 必须把 provider 带上去：两站主机不同，探测错站点的结果是假阴性。
-        payload: { proxy: url, provider: isCn ? "qodercn" : "qoder" }
-      });
-      setResult(r);
-    } catch (err) {
-      setError(err && err.message ? err.message : String(err));
-    } finally {
-      setTesting(false);
-    }
-  };
-  const activeHint = (MODES.find((m) => m.id === mode) || {}).hint || "";
-  return React.createElement(
-    "div",
-    {
-      className: "dim-jh-modalOverlay",
-      onClick: (e) => {
-        if (e.target === e.currentTarget) close();
-      }
-    },
-    React.createElement(
-      "div",
-      {
-        className: "dim-jh-modal",
-        role: "dialog",
-        "aria-modal": "true",
-        style: { maxWidth: "520px" }
-      },
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalHead" },
-        React.createElement(
-          "div",
-          { className: "dim-jh-modalTitle" },
-          isCn ? "设置 Qoder（中国版）出口代理" : "设置 Qoder 出口代理"
-        ),
-        React.createElement(
-          "span",
-          { className: "dim-jh-modalSubtitle" },
-          current ? "当前：已配置" : "当前：直连（本机出口）"
-        )
-      ),
-      // ⚠️ 提示必须**分站诚实**：国际版在中国大陆基本连不上，中国版不设代理
-      // 反而更快。写成一句通用话术会让中国版用户白配一条代理（多一跳、更慢），
-      // 也会让国际版用户以为「不设置也能凑合」。
-      React.createElement(
-        "p",
-        { className: "dim-jh-modalHint" },
-        isCn ? "中国版（openapi.qoder.com.cn）通常直连就通，不设代理反而少一跳。只有在直连被限速或需要固定出口时才需要配这里。" : "Qoder 国际版（openapi.qoder.sh）在中国大陆被阻断：TCP 能连、TLS 握手被丢，表现为「转十秒然后 fetch failed」。插件进程不读系统代理，所以浏览器能用 ≠ 这里能用。设置代理后，该账号的登录、续期、积分与对话都会走它；也可以改用中国版账号（直连即可）。"
-      ),
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalBody" },
-        React.createElement(
-          "div",
-          { className: "dim-jh-fieldRow" },
-          MODES.map((m) => React.createElement(
-            "label",
-            { key: m.id, className: "dim-jh-radio" },
-            React.createElement("input", {
-              type: "radio",
-              name: "qoder-proxy-mode",
-              checked: mode === m.id,
-              onChange: () => {
-                setMode(m.id);
-                setError("");
-                setResult(null);
-              }
-            }),
-            m.label
-          ))
-        ),
-        React.createElement("p", { className: "dim-jh-hint" }, activeHint),
-        mode === "local" && React.createElement(
-          "div",
-          { className: "dim-jh-presetRow" },
-          LOCAL_PORT_PRESETS.map((p) => React.createElement("button", {
-            key: p.port,
-            type: "button",
-            className: "dim-jh-btn",
-            title: p.hint,
-            onClick: () => {
-              setUrl(p.url);
-              setError("");
-              setResult(null);
-            }
-          }, p.label))
-        ),
-        React.createElement("input", {
-          className: "dim-jh-input",
-          placeholder: mode === "socks5" ? "socks5://user:pass@host:port" : "http://user:pass@host:port",
-          value: url,
-          // ⚠️ 含认证信息时用 password 类型：代理口令不该裸显在屏幕上。
-          type: url.includes("@") ? "password" : "text",
-          onChange: (e) => {
-            setUrl(e.target.value);
-            setResult(null);
-          }
-        }),
-        // ⚠️ **不说「出口 IP」**：这里测的是「能不能连上该站的余额端点」，
-        // 回显 HTTP 状态码（401 也是通的 —— 没带 Token 而已，见宿主侧注释）。
-        result && React.createElement(
-          "p",
-          { className: "dim-jh-hint" },
-          `已连通 ${result.host || (isCn ? "openapi.qoder.com.cn" : "openapi.qoder.sh")}（HTTP ${result.status}）· ${result.latencyMs}ms`
-        ),
-        error && React.createElement("p", { className: "dim-jh-error" }, error)
-      ),
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalActions" },
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: testing || busy || url.trim().length === 0,
-          onClick: test
-        }, testing ? "测试中…" : "测试连接"),
-        // 只有已配置过才显示「清除」：没配过就没有可清除的东西。
-        current ? React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: busy,
-          onClick: () => save("")
-        }, "清除代理") : null,
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn dim-jh-btnPrimary",
-          disabled: busy || url.trim().length === 0,
-          onClick: () => save(url)
-        }, "保存"),
-        React.createElement("button", { type: "button", className: "dim-jh-btn", onClick: close }, "取消")
-      )
-    )
-  );
+  return React.createElement(AccountProxyModal, {
+    ...props,
+    provider,
+    accountId,
+    onClose,
+    title: isCn ? "设置 Qoder（中国版）出口代理" : "设置 Qoder 出口代理",
+    hint: isCn ? "Qoder 中国版固定直连。" : "Qoder 国际版在中国大陆可能无法直连；插件进程不读系统代理。",
+    onSave: (proxy) => ctx.rpc({ method: "qoder.setProxy", payload: { accountId, proxy } }),
+    onTest: (proxy) => ctx.rpc({ method: "qoder.testProxy", payload: { proxy, provider: isCn ? "qodercn" : "qoder" } }),
+    formatResult: (r) => ({
+      text: `已连通 ${r.host || (isCn ? "openapi.qoder.com.cn" : "openapi.qoder.sh")}（HTTP ${r.status}）· ${r.latencyMs}ms`
+    })
+  });
 }
-function MinimaxIntlProxyModal({ ctx, accountId, current, onClose }) {
-  const [mode, setMode] = React.useState(guessMode(current));
-  const [url, setUrl] = React.useState(current || "");
-  const [busy, setBusy] = React.useState(false);
-  const [testing, setTesting] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const [result, setResult] = React.useState(null);
-  const close = () => {
-    if (onClose) onClose();
-  };
-  const save = async (value) => {
-    setBusy(true);
-    setError("");
-    try {
-      await ctx.rpc({ method: "minimaxintl.setProxy", payload: { accountId, proxy: value } });
-      close();
-    } catch (err) {
-      setError(err && err.message ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const test = async () => {
-    setTesting(true);
-    setError("");
-    setResult(null);
-    try {
-      const r = await ctx.rpc({ method: "minimaxintl.testProxy", payload: { proxy: url } });
-      setResult(r);
-    } catch (err) {
-      setError(err && err.message ? err.message : String(err));
-    } finally {
-      setTesting(false);
-    }
-  };
-  const activeHint = (MODES.find((m) => m.id === mode) || {}).hint || "";
-  return React.createElement(
-    "div",
-    {
-      className: "dim-jh-modalOverlay",
-      onClick: (e) => {
-        if (e.target === e.currentTarget) close();
-      }
+function MinimaxIntlProxyModal({ ctx, accountId, onClose, ...props }) {
+  return React.createElement(AccountProxyModal, {
+    ...props,
+    provider: "minimaxintl",
+    accountId,
+    onClose,
+    title: "设置 MiniMax 国际站出口代理",
+    hint: "国际站按出口 IP 分流：中国大陆来源会被转到中国站，而中国站不认国际站账号。",
+    extraHint: "另有「MiniMax 国际站分流设置」（X-Forwarded-For）：它只声明海外 IP；本设置真正改变出口，两者可叠加。",
+    onSave: (proxy) => ctx.rpc({ method: "minimaxintl.setProxy", payload: { accountId, proxy } }),
+    onTest: (proxy) => ctx.rpc({ method: "minimaxintl.testProxy", payload: { proxy } }),
+    formatResult: (r) => ({
+      warning: r.geoRouted,
+      text: r.geoRouted ? `代理可用，但出口仍被判定为中国大陆（HTTP ${r.status}）· ${r.latencyMs}ms —— 换个海外出口的代理再试` : `出口已在海外，未被分流（HTTP ${r.status}）· ${r.latencyMs}ms`
+    })
+  });
+}
+function ChannelProxyModal({ channel, global, rpcCall, onSaved, onClose }) {
+  const { id, name: name2, setting } = channel;
+  const current = setting.panelMode === "inherit" ? "" : setting.panelMode;
+  const test = (proxy) => rpcCall("network.settings.testChannel", {
+    channel: id,
+    ...proxy === void 0 ? {} : { proxy }
+  });
+  return React.createElement(ProxySettingsModal, {
+    title: `设置 ${name2} 渠道代理`,
+    isChannel: true,
+    current,
+    savedLabel: redactProxyText(setting.label),
+    radioName: "channel-proxy-mode",
+    status: `当前：${channelProxySummary(channel, global)}`,
+    fallback: channelProxyFallbackSummary(channel, global),
+    hint: "渠道代理影响没单独设出口的账号及渠道请求；账号级设置优先。强制直连会忽略全局设置。",
+    onSave: async (proxy) => {
+      onSaved?.(await rpcCall("network.settings.setChannel", { channel: id, proxy }));
     },
-    React.createElement(
-      "div",
-      {
-        className: "dim-jh-modal",
-        role: "dialog",
-        "aria-modal": "true",
-        style: { maxWidth: "520px" }
-      },
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalHead" },
-        React.createElement("div", { className: "dim-jh-modalTitle" }, "设置 MiniMax 国际站出口代理"),
-        React.createElement(
-          "span",
-          { className: "dim-jh-modalSubtitle" },
-          current ? "当前：已配置" : "当前：直连（本机出口）"
-        )
-      ),
-      // ⚠️ 这段提示是本功能的存在理由，且必须**诚实**：本家的失败不是「连不上」
-      // 而是「连上了却被转到中国站」，与另两家的措辞不同，别照抄。
-      React.createElement(
-        "p",
-        { className: "dim-jh-modalHint" },
-        "国际站（agent.minimax.io）按出口 IP 所在国家分流：中国大陆来源会被转到中国站，而中国站不认国际站账号 ⇒ 报出与「凭据失效」一模一样的错误，凭据本身却是好的。设置这里的代理后，该账号的登录、续期、积分与对话都会走它。"
-      ),
-      // ⚠️ 必须说清与 XFF 的关系：两者可叠加，但 XFF 是兜底而非替代。
-      React.createElement(
-        "p",
-        { className: "dim-jh-hint" },
-        "另有「MiniMax 国际站分流设置」（X-Forwarded-For）：它只是**声明**一个海外 IP，上游不认即失效；本设置是**真正**换出口，两者可叠加。"
-      ),
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalBody" },
-        React.createElement(
-          "div",
-          { className: "dim-jh-fieldRow" },
-          MODES.map((m) => React.createElement(
-            "label",
-            { key: m.id, className: "dim-jh-radio" },
-            React.createElement("input", {
-              type: "radio",
-              name: "minimaxintl-proxy-mode",
-              checked: mode === m.id,
-              onChange: () => {
-                setMode(m.id);
-                setError("");
-                setResult(null);
-              }
-            }),
-            m.label
-          ))
-        ),
-        React.createElement("p", { className: "dim-jh-hint" }, activeHint),
-        mode === "local" && React.createElement(
-          "div",
-          { className: "dim-jh-presetRow" },
-          LOCAL_PORT_PRESETS.map((p) => React.createElement("button", {
-            key: p.port,
-            type: "button",
-            className: "dim-jh-btn",
-            title: p.hint,
-            onClick: () => {
-              setUrl(p.url);
-              setError("");
-              setResult(null);
-            }
-          }, p.label))
-        ),
-        React.createElement("input", {
-          className: "dim-jh-input",
-          placeholder: mode === "socks5" ? "socks5://user:pass@host:port" : "http://user:pass@host:port",
-          value: url,
-          // ⚠️ 含认证信息时用 password 类型：代理口令不该裸显在屏幕上。
-          type: url.includes("@") ? "password" : "text",
-          onChange: (e) => {
-            setUrl(e.target.value);
-            setResult(null);
-          }
-        }),
-        result && React.createElement("p", {
-          className: "dim-jh-hint",
-          // ⚠️⚠️ **被分流时不能显示成正常的绿**：那是用户真正想问的答案。
-          style: result.geoRouted ? { color: "var(--dim-warn, #d9a441)" } : void 0
-        }, result.geoRouted ? `代理可用，但出口仍被判定为中国大陆（HTTP ${result.status}）· ${result.latencyMs}ms —— 换个海外出口的代理再试` : `出口已在海外，未被分流（HTTP ${result.status}）· ${result.latencyMs}ms`),
-        error && React.createElement("p", { className: "dim-jh-error" }, error)
-      ),
-      React.createElement(
-        "div",
-        { className: "dim-jh-modalActions" },
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: testing || busy || url.trim().length === 0,
-          onClick: test
-        }, testing ? "测试中…" : "测试连接"),
-        // 只有已配置过才显示「清除」：没配过就没有可清除的东西。
-        current ? React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: busy,
-          onClick: () => save("")
-        }, "清除代理") : null,
-        React.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn dim-jh-btnPrimary",
-          disabled: busy || url.trim().length === 0,
-          onClick: () => save(url)
-        }, "保存"),
-        React.createElement("button", { type: "button", className: "dim-jh-btn", onClick: close }, "取消")
-      )
-    )
-  );
+    onTest: test,
+    onClose,
+    formatResult: (r) => ({
+      text: `${r.effectiveMode === "proxy" ? "经代理" : "直连"} · 出口 IP ${r.exitIp} · ${r.latencyMs}ms`
+    })
+  });
 }
 function OpencodeKeyModal({ error, busy, inputRef, onSubmit, onSubmitAnonymous, onClose }) {
   const [mode, setMode] = React.useState("key");
@@ -5905,14 +5885,457 @@ function OpencodeKeyModal({ error, busy, inputRef, onSubmit, onSubmitAnonymous, 
   );
 }
 
-// plugin-src/client/qoder-web-session-modal.js
+// plugin-src/client/network-settings-section.js
 var React2 = __toESM(require("react"), 1);
+function EffectiveStatus({ settings }) {
+  const { global, channels } = settings;
+  const covered = Array.isArray(channels) ? channels.filter((channel) => channel.inheritsGlobal) : [];
+  const independent = Array.isArray(channels) ? channels.filter((channel) => channel.setting?.mode !== "inherit").length : 0;
+  return React2.createElement(
+    "div",
+    { className: "dim-jh-networkStatus", "aria-live": "polite" },
+    React2.createElement(
+      "p",
+      null,
+      "当前生效：",
+      global.mode === "proxy" ? React2.createElement(
+        React2.Fragment,
+        null,
+        "全局代理 ",
+        React2.createElement("code", null, redactProxyText(global.label))
+      ) : global.mode === "direct" ? "强制直连" : "直连"
+    ),
+    React2.createElement("p", null, "当前生效来源：" + describeProxyOrigin(global.origin)),
+    React2.createElement(
+      "p",
+      null,
+      "覆盖 " + String(covered.length) + " 个渠道" + (covered.length > 0 ? "：" + covered.slice(0, 4).map((channel) => channel.name).join("、") + (covered.length > 4 ? "…" : "") : "")
+    ),
+    covered.length > 0 ? React2.createElement(
+      "details",
+      null,
+      React2.createElement("summary", null, "展开覆盖渠道"),
+      React2.createElement(
+        "ul",
+        { className: "dim-jh-networkList" },
+        covered.map((channel) => React2.createElement("li", { key: channel.id }, channel.name))
+      )
+    ) : null,
+    React2.createElement("p", null, "另有 " + String(independent) + " 个渠道已单独设置，不受影响")
+  );
+}
+function GlobalImpactDialog({ impact, busy, error, onAction, onCancel }) {
+  const affected = Array.isArray(impact?.affected) ? impact.affected : [];
+  const hasAffected = affected.length > 0;
+  const unaffected = Array.isArray(impact?.unaffected) ? impact.unaffected : [];
+  const unaffectedCount = Number(impact?.unaffectedCount ?? unaffected.length);
+  const primaryRef = React2.useRef(null);
+  React2.useEffect(() => {
+    primaryRef.current?.focus?.();
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return void 0;
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      if (!busy) onCancel();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [busy, onCancel]);
+  return React2.createElement(
+    "div",
+    {
+      className: "dim-jh-modalOverlay dim-jh-networkImpactOverlay",
+      onClick: (event) => {
+        event.stopPropagation?.();
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }
+    },
+    React2.createElement(
+      "div",
+      {
+        className: "dim-jh-modal dim-jh-networkImpactDialog",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-labelledby": "dim-jh-global-impact-title",
+        onClick: (event) => event.stopPropagation?.()
+      },
+      React2.createElement("h3", { id: "dim-jh-global-impact-title", className: "dim-jh-modalTitle" }, "确认全局代理影响面"),
+      React2.createElement("p", { className: "dim-jh-networkImpactText" }, "将跟随本次全局设置的未配置渠道：" + String(affected.length) + " 个"),
+      hasAffected ? React2.createElement(
+        React2.Fragment,
+        null,
+        React2.createElement(
+          "ul",
+          { className: "dim-jh-networkList dim-jh-networkImpactList", "aria-label": "受影响渠道" },
+          affected.map((channel) => React2.createElement("li", { key: channel.id }, channel.name))
+        ),
+        React2.createElement(
+          "p",
+          { className: "dim-jh-networkWarning" },
+          "这些海外渠道将经代理出网，代理不可用时登录/推理会失败或变慢"
+        )
+      ) : React2.createElement("p", { className: "dim-jh-networkImpactText" }, "当前没有未单独配置的渠道。"),
+      React2.createElement(
+        "p",
+        { className: "dim-jh-networkImpactText" },
+        "另有 " + String(unaffectedCount) + " 个渠道已单独设置（不会随「仅应用到未配置项」变动）："
+      ),
+      unaffected.length > 0 ? React2.createElement(
+        "ul",
+        { className: "dim-jh-networkList dim-jh-networkImpactList", "aria-label": "未受影响渠道" },
+        unaffected.map((channel) => React2.createElement(
+          "li",
+          { key: channel.id },
+          `${channel.name}（${describeProxyOrigin(channel.origin)}）`
+        ))
+      ) : null,
+      unaffectedCount > 0 ? React2.createElement(
+        "p",
+        { className: "dim-jh-settingsNote" },
+        "选择「仅应用到未配置项」将保留以上独立配置；选择「保存并覆盖全部配置」会清零并覆盖所有渠道与账号级的单独配置（含 network.yaml 与 C2A_* 基线），统一跟随本次全局设置。"
+      ) : null,
+      error ? React2.createElement("p", { className: "dim-jh-networkError", role: "alert" }, error) : null,
+      React2.createElement(
+        "div",
+        { className: "dim-jh-modalActions" },
+        React2.createElement("button", {
+          ref: primaryRef,
+          type: "button",
+          className: "dim-jh-btn",
+          "data-kind": "primary",
+          autoFocus: true,
+          disabled: busy,
+          onClick: () => onAction("save")
+        }, "保存（仅应用到未配置项）"),
+        React2.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          title: "清空所有渠道级与账号级的单独代理覆盖，全部统一跟随本次全局设置",
+          disabled: busy,
+          onClick: () => onAction("override_all")
+        }, "保存并覆盖全部配置"),
+        React2.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: busy,
+          onClick: onCancel
+        }, "取消")
+      )
+    )
+  );
+}
+function NetworkProxyForm({ settings, onUpdated }) {
+  const [proxy, setProxy] = React2.useState(void 0);
+  const [noProxy, setNoProxy] = React2.useState(() => (settings.noProxy || []).join("\n"));
+  const [error, setError] = React2.useState("");
+  const [notice, setNotice] = React2.useState("");
+  const [busy, setBusy] = React2.useState(false);
+  const [testing, setTesting] = React2.useState(false);
+  const [testNotice, setTestNotice] = React2.useState("");
+  const [testError, setTestError] = React2.useState("");
+  const [confirmation, setConfirmation] = React2.useState(null);
+  React2.useEffect(() => {
+    setNoProxy((settings.noProxy || []).join("\n"));
+  }, [settings]);
+  const buildDraft = () => ({
+    ...proxy === void 0 ? {} : { proxy: proxy.trim() },
+    noProxy: noProxy.split(/[\n,，]/).map((rule) => rule.trim()).filter(Boolean)
+  });
+  async function testConnection() {
+    if (busy || testing || confirmation) return;
+    const draft = buildDraft();
+    setTesting(true);
+    setTestError("");
+    setTestNotice("");
+    setError("");
+    try {
+      const r = await onUpdated.test(draft);
+      setTestNotice(`${r.effectiveMode === "proxy" ? "经代理" : "直连"} · 出口 IP ${r.exitIp} · ${r.latencyMs}ms`);
+    } catch (err) {
+      setTestError(redactProxyText(err?.message ?? err) || "代理测试失败");
+    } finally {
+      setTesting(false);
+    }
+  }
+  async function preview() {
+    if (busy || testing || confirmation) return;
+    const draft = buildDraft();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setTestError("");
+    setTestNotice("");
+    try {
+      const impact = await onUpdated.preview(draft);
+      setConfirmation({ draft, impact });
+    } catch {
+      setError("无法预览影响面。请检查代理 URL 和 noProxy 格式，或刷新后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply2(action) {
+    if (busy || !confirmation) return;
+    setBusy(true);
+    setError("");
+    try {
+      const token = confirmation.impact?.confirmations?.[action] ?? (action === (confirmation.impact?.action ?? "save") ? confirmation.impact?.confirmation : "");
+      const next = await onUpdated.save(confirmation.draft, token, action);
+      setProxy(void 0);
+      if (Array.isArray(next?.noProxy)) setNoProxy(next.noProxy.join("\n"));
+      setConfirmation(null);
+      setNotice("已保存，设置即时生效。");
+    } catch (err) {
+      if (typeof err === "object" && err !== null && "code" in err && err.code === "conflict") {
+        setConfirmation(null);
+        setError("渠道设置已变化，请重新预览后确认。");
+        await onUpdated.reloadStatus();
+      } else {
+        setError("保存失败，当前设置未更新。请稍后再试。");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  return React2.createElement(
+    React2.Fragment,
+    null,
+    React2.createElement(
+      "form",
+      {
+        className: "dim-jh-networkForm",
+        onSubmit: (event) => {
+          event?.preventDefault?.();
+          return preview();
+        }
+      },
+      React2.createElement("label", { htmlFor: "dim-jh-global-proxy", className: "dim-jh-networkLabel" }, "全局代理 URL"),
+      React2.createElement(
+        "div",
+        { className: "dim-jh-networkInputRow" },
+        React2.createElement("input", {
+          id: "dim-jh-global-proxy",
+          className: "dim-jh-input",
+          type: "text",
+          autoComplete: "off",
+          spellCheck: false,
+          value: proxy === void 0 ? settings.global?.panelMode === "proxy" && settings.global?.label ? redactProxyText(settings.global.label) : settings.global?.panelMode === "direct" ? "direct" : "" : proxy,
+          placeholder: "代理 URL / direct / 留空",
+          onChange: (event) => {
+            setProxy(event.target.value);
+            setTestNotice("");
+            setTestError("");
+          },
+          "aria-describedby": "dim-jh-global-proxy-hint"
+        }),
+        React2.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: busy || testing,
+          onClick: () => {
+            setProxy("direct");
+            setTestNotice("");
+            setTestError("");
+          }
+        }, "设为直连"),
+        React2.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: busy || testing,
+          onClick: () => {
+            setProxy("");
+            setTestNotice("");
+            setTestError("");
+          }
+        }, "清空")
+      ),
+      React2.createElement(
+        "p",
+        { id: "dim-jh-global-proxy-hint", className: "dim-jh-settingsNote" },
+        "支持 http://、https://、socks5://、socks5h://。填写 direct 可强制直连；清空面板值后，回退到文件或环境变量，均未配置时直连。",
+        proxy === "" ? " 本次保存将清除面板代理地址。" : proxy === "direct" ? " 本次保存将强制直连。" : ""
+      ),
+      React2.createElement("label", { htmlFor: "dim-jh-global-noproxy", className: "dim-jh-networkLabel" }, "noProxy 直连例外"),
+      React2.createElement("textarea", {
+        id: "dim-jh-global-noproxy",
+        className: "dim-jh-input dim-jh-networkTextarea",
+        rows: 3,
+        spellCheck: false,
+        value: noProxy,
+        onChange: (event) => {
+          setNoProxy(event.target.value);
+          setTestNotice("");
+          setTestError("");
+        },
+        placeholder: "*.example.com\n192.168.1.0/24",
+        "aria-describedby": "dim-jh-global-noproxy-hint"
+      }),
+      React2.createElement(
+        "p",
+        { id: "dim-jh-global-noproxy-hint", className: "dim-jh-settingsNote" },
+        "支持域名、通配后缀、IP、CIDR。每行一条，也可用逗号分隔。"
+      ),
+      React2.createElement(
+        "div",
+        { className: "dim-jh-settingsNote" },
+        "内置直连（不可移除）：" + (settings.builtinNoProxy || []).join(" / ")
+      ),
+      Array.isArray(settings.inheritedNoProxy) && settings.inheritedNoProxy.length > 0 ? React2.createElement(
+        "div",
+        { className: "dim-jh-settingsNote" },
+        "来自文件或环境变量：" + settings.inheritedNoProxy.join(" / ")
+      ) : null,
+      testError ? React2.createElement("p", { className: "dim-jh-networkError", role: "alert" }, testError) : null,
+      testNotice ? React2.createElement("p", { className: "dim-jh-networkSaved", role: "status" }, testNotice) : null,
+      error && !confirmation ? React2.createElement("p", { className: "dim-jh-networkError", role: "alert" }, error) : null,
+      notice ? React2.createElement("p", { className: "dim-jh-networkSaved", role: "status" }, notice) : null,
+      React2.createElement(
+        "div",
+        { className: "dim-jh-settingsSectionActions" },
+        React2.createElement("button", {
+          type: "submit",
+          className: "dim-jh-btn",
+          "data-kind": "primary",
+          disabled: busy || testing
+        }, busy && !confirmation ? "正在计算…" : "保存"),
+        React2.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: busy || testing,
+          onClick: () => testConnection()
+        }, testing ? "测试中…" : "测试连接")
+      )
+    ),
+    React2.createElement(EffectiveStatus, { settings }),
+    confirmation ? React2.createElement(GlobalImpactDialog, {
+      impact: confirmation.impact,
+      busy,
+      error,
+      onAction: (action) => apply2(action),
+      onCancel: () => {
+        setConfirmation(null);
+        setError("");
+      }
+    }) : null
+  );
+}
+function NetworkProxySettingsSection({ rpcCall, initialSettings, onSaved }) {
+  const [settings, setSettings] = React2.useState(() => Array.isArray(initialSettings?.channels) && initialSettings?.global ? initialSettings : null);
+  const [failed, setFailed] = React2.useState(false);
+  const [attempt, setAttempt] = React2.useState(0);
+  React2.useEffect(() => {
+    if (Array.isArray(initialSettings?.channels) && initialSettings?.global) {
+      setSettings((prev) => prev ?? initialSettings);
+    }
+  }, [initialSettings]);
+  React2.useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const value = await rpcCall("network.settings.get", {});
+        if (active && Array.isArray(value?.channels) && value?.global) {
+          setSettings(value);
+          setFailed(false);
+        } else if (active && !settings) {
+          setFailed(true);
+        }
+      } catch {
+        if (active) setFailed(true);
+      }
+    };
+    void load();
+    const eventTarget = typeof window !== "undefined" && typeof window.addEventListener === "function" ? window : null;
+    eventTarget?.addEventListener(NETWORK_SETTINGS_CHANGED, load);
+    return () => {
+      active = false;
+      eventTarget?.removeEventListener(NETWORK_SETTINGS_CHANGED, load);
+    };
+  }, [rpcCall, attempt]);
+  const handlers = React2.useMemo(() => ({
+    test(draft) {
+      return rpcCall("network.settings.testGlobal", draft);
+    },
+    preview(draft) {
+      return rpcCall("network.settings.previewGlobal", draft);
+    },
+    async save(draft, confirmation, action) {
+      const next = await rpcCall("network.settings.setGlobal", { ...draft, confirmation, action });
+      if (Array.isArray(next?.channels) && next?.global) setSettings(next);
+      if (typeof onSaved === "function") {
+        onSaved(next, { refreshAccounts: action === "override_all" });
+      } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof Event === "function") {
+        window.dispatchEvent(new Event(NETWORK_SETTINGS_CHANGED));
+      }
+      return next;
+    },
+    async reloadStatus() {
+      try {
+        const latest = await rpcCall("network.settings.get", {});
+        if (Array.isArray(latest?.channels) && latest?.global) setSettings(latest);
+      } catch {
+      }
+    }
+  }), [rpcCall, onSaved]);
+  return React2.createElement(
+    "div",
+    {
+      className: "dim-jh-settingsSection",
+      id: "dim-jh-network-settings",
+      "data-settings-section": "network"
+    },
+    React2.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "网络与代理"),
+    React2.createElement(
+      "div",
+      { className: "dim-jh-networkExplain" },
+      React2.createElement(
+        "p",
+        null,
+        "代理按三级继承：账号 > 渠道 > 全局。某一级留空则向上继承，全部为空时直连。全局默认为空（直连），渠道级与账号级默认留空并跟随上级配置。"
+      ),
+      React2.createElement(
+        "ul",
+        null,
+        React2.createElement("li", null, "账号级：账号卡片上的「代理」按钮"),
+        React2.createElement("li", null, "渠道级：渠道管理页头部的「渠道代理」按钮"),
+        React2.createElement(
+          "li",
+          null,
+          "全局级：此处。设置后，白名单内未单独配置渠道代理的渠道会经此代理出网。国内渠道固定直连，不受全局代理影响。"
+        )
+      ),
+      React2.createElement("p", null, "本地回环地址（127.0.0.1 / localhost / ::1）始终直连，不受代理影响。"),
+      React2.createElement(
+        "p",
+        null,
+        "面板内修改即时生效，无需重启；/data/network.yaml 的改动需重启容器。两者同时存在时以面板设置为准。"
+      )
+    ),
+    React2.createElement("div", { className: "dim-jh-networkSubTitle" }, "全局级代理"),
+    settings ? React2.createElement(NetworkProxyForm, { settings, onUpdated: handlers }) : failed ? React2.createElement(
+      "div",
+      { className: "dim-jh-settingsInlineFail", role: "alert" },
+      React2.createElement("p", { style: { margin: "0 0 6px" } }, "无法读取代理设置，请确认宿主已加载支持此功能的渠道插件。"),
+      React2.createElement("button", {
+        type: "button",
+        className: "dim-jh-btn",
+        onClick: () => {
+          setFailed(false);
+          setAttempt((value) => value + 1);
+        }
+      }, "重试")
+    ) : React2.createElement("p", { className: "dim-jh-settingsNote", role: "status" }, "正在读取代理设置…")
+  );
+}
+
+// plugin-src/client/qoder-web-session-modal.js
+var React3 = __toESM(require("react"), 1);
 function QoderWebSessionModal({ ctx, accountId, provider, hasSession, onClose }) {
   const isCn = provider === "qodercn";
   const site = isCn ? "qoder.com.cn" : "qoder.com";
-  const [cookie, setCookie] = React2.useState("");
-  const [busy, setBusy] = React2.useState(false);
-  const [error, setError] = React2.useState("");
+  const [cookie, setCookie] = React3.useState("");
+  const [busy, setBusy] = React3.useState(false);
+  const [error, setError] = React3.useState("");
   const close = (changed) => {
     if (onClose) onClose(Boolean(changed));
   };
@@ -5928,7 +6351,7 @@ function QoderWebSessionModal({ ctx, accountId, provider, hasSession, onClose })
       setBusy(false);
     }
   };
-  return React2.createElement(
+  return React3.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -5936,7 +6359,7 @@ function QoderWebSessionModal({ ctx, accountId, provider, hasSession, onClose })
         if (e.target === e.currentTarget) close(false);
       }
     },
-    React2.createElement(
+    React3.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -5944,36 +6367,36 @@ function QoderWebSessionModal({ ctx, accountId, provider, hasSession, onClose })
         "aria-modal": "true",
         style: { maxWidth: "560px" }
       },
-      React2.createElement(
+      React3.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React2.createElement(
+        React3.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
           isCn ? "Qoder（中国版）网页会话" : "Qoder 网页会话"
         ),
-        React2.createElement(
+        React3.createElement(
           "span",
           { className: "dim-jh-modalSubtitle" },
           hasSession ? "当前：已保存" : "当前：未设置"
         )
       ),
-      React2.createElement(
+      React3.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "用于读取「资源包」每一笔的到期日（官网「用量明细」页的数据）。登录接口拿到的令牌读不到这份明细，只能用网页登录 Cookie。不设置时按本面板的领取记录推算到期日。"
       ),
-      React2.createElement(
+      React3.createElement(
         "ol",
         { className: "dim-jh-hint", style: { paddingLeft: "1.2em", margin: "0 0 8px" } },
-        React2.createElement("li", null, `用浏览器登录 https://${site}/account/usage（必须是这张卡片对应的账号）`),
-        React2.createElement("li", null, "按 F12 打开开发者工具 →「网络」，刷新页面，点开 big_model_credits 这条请求"),
-        React2.createElement("li", null, "在「请求标头」里复制 Cookie 的值（或右键该请求「复制为 cURL」），粘贴到下面")
+        React3.createElement("li", null, `用浏览器登录 https://${site}/account/usage（必须是这张卡片对应的账号）`),
+        React3.createElement("li", null, "按 F12 打开开发者工具 →「网络」，刷新页面，点开 big_model_credits 这条请求"),
+        React3.createElement("li", null, "在「请求标头」里复制 Cookie 的值（或右键该请求「复制为 cURL」），粘贴到下面")
       ),
-      React2.createElement(
+      React3.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React2.createElement("textarea", {
+        React3.createElement("textarea", {
           className: "dim-jh-input",
           rows: 4,
           placeholder: "粘贴 Cookie，或整段 cURL",
@@ -5986,228 +6409,48 @@ function QoderWebSessionModal({ ctx, accountId, provider, hasSession, onClose })
             setError("");
           }
         }),
-        React2.createElement(
+        React3.createElement(
           "p",
           { className: "dim-jh-hint" },
           "Cookie 只保存在本面板的凭据库里、不会显示出来；它等同于官网登录状态，失效后需要重新粘贴。"
         ),
-        error && React2.createElement("p", { className: "dim-jh-error" }, error)
+        error && React3.createElement("p", { className: "dim-jh-error" }, error)
       ),
-      React2.createElement(
+      React3.createElement(
         "div",
         { className: "dim-jh-modalActions" },
-        hasSession ? React2.createElement("button", {
+        hasSession ? React3.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           disabled: busy,
           onClick: () => save("")
         }, "清除会话") : null,
-        React2.createElement("button", {
+        React3.createElement("button", {
           type: "button",
           className: "dim-jh-btn dim-jh-btnPrimary",
           disabled: busy || cookie.trim().length === 0,
           onClick: () => save(cookie)
         }, busy ? "校验中…" : "校验并保存"),
-        React2.createElement("button", { type: "button", className: "dim-jh-btn", onClick: () => close(false) }, "取消")
+        React3.createElement("button", { type: "button", className: "dim-jh-btn", onClick: () => close(false) }, "取消")
       )
     )
   );
 }
 
 // plugin-src/client/modelscope-key-modal.js
-var React3 = __toESM(require("react"), 1);
-var TOKEN_URL = "https://modelscope.cn/my/myaccesstoken";
-function ModelscopeKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
-  const submit = () => {
-    const value = inputRef && inputRef.current ? inputRef.current.value : "";
-    if (String(value).trim() === "") {
-      if (onClose) onClose();
-      return;
-    }
-    onSubmit(value);
-  };
-  return React3.createElement(
-    "div",
-    {
-      className: "dim-jh-modalOverlay",
-      onClick: (e) => {
-        if (e.target === e.currentTarget && !busy && onClose) onClose();
-      }
-    },
-    React3.createElement(
-      "div",
-      {
-        className: "dim-jh-modal",
-        role: "dialog",
-        "aria-modal": "true",
-        style: { maxWidth: "520px" }
-      },
-      React3.createElement(
-        "div",
-        { className: "dim-jh-modalHead" },
-        React3.createElement("div", { className: "dim-jh-modalTitle" }, "添加 ModelScope 账号")
-      ),
-      // ⚠️ 内容必须放进 modalBody（flex:1; min-height:0; overflow-y:auto），
-      // 否则弹窗较高时内容会被裁掉（见 jet-hub.js 既有 modal 的注释）。
-      React3.createElement(
-        "div",
-        { className: "dim-jh-modalBody" },
-        React3.createElement(
-          "p",
-          { className: "dim-jh-modalHint" },
-          "在 " + TOKEN_URL + " 生成访问令牌（形如 ms-…）后粘贴到下方。"
-        ),
-        // ⚠️ 这一句是**用户会踩的坑**：魔搭控制台的令牌有「有效期」一栏，
-        // 选短期会让账号过一阵就失效，而本插件**无法续期**（没有 refresh 端点）。
-        React3.createElement(
-          "p",
-          { className: "dim-jh-hint" },
-          "建议把令牌有效期设为「永久」—— 本插件无法自动续期，短期令牌过期后需要回到这里重新粘贴。"
-        ),
-        React3.createElement(
-          "div",
-          { className: "dim-jh-formRows" },
-          React3.createElement("input", {
-            ref: inputRef,
-            className: "dim-jh-input",
-            // ⚠️ password 类型：API Key 是凭据，不该在屏幕上裸显。
-            type: "password",
-            placeholder: "ms-…",
-            autoFocus: true,
-            // Enter 直接提交：粘贴 Key 后最自然的动作就是回车。
-            onKeyDown: (e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                submit();
-              }
-            }
-          })
-        ),
-        // ⚠️ 错误留在弹窗内：把整个账号列表切成错误态会让用户刚填的 Key
-        // 与错误信息一起消失，只能刷新重试。
-        error ? React3.createElement("p", { className: "dim-jh-error", role: "alert" }, "添加失败：" + error) : null
-      ),
-      React3.createElement(
-        "div",
-        { className: "dim-jh-modalActions" },
-        React3.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn dim-jh-btnPrimary",
-          disabled: busy,
-          onClick: submit
-        }, busy ? "添加中…" : "添加"),
-        React3.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: busy,
-          onClick: () => {
-            if (onClose) onClose();
-          }
-        }, "取消")
-      )
-    )
-  );
-}
-function ModelscopeKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onClose }) {
-  const submit = () => {
-    const value = inputRef && inputRef.current ? inputRef.current.value : "";
-    if (String(value).trim() === "") {
-      if (onClose) onClose();
-      return;
-    }
-    onSubmit(value);
-  };
-  return React3.createElement(
-    "div",
-    {
-      className: "dim-jh-modalOverlay",
-      onClick: (e) => {
-        if (e.target === e.currentTarget && !busy && onClose) onClose();
-      }
-    },
-    React3.createElement(
-      "div",
-      {
-        className: "dim-jh-modal",
-        role: "dialog",
-        "aria-modal": "true",
-        style: { maxWidth: "520px" }
-      },
-      React3.createElement(
-        "div",
-        { className: "dim-jh-modalHead" },
-        React3.createElement("div", { className: "dim-jh-modalTitle" }, "编辑 API Key")
-      ),
-      React3.createElement(
-        "div",
-        { className: "dim-jh-modalBody" },
-        React3.createElement(
-          "p",
-          { className: "dim-jh-modalHint" },
-          "在 " + TOKEN_URL + " 生成访问令牌（形如 ms-…）后粘贴到下方。" + (currentMasked ? "当前：" + currentMasked : "当前：尚未设置")
-        ),
-        React3.createElement(
-          "div",
-          { className: "dim-jh-formRows" },
-          React3.createElement("input", {
-            ref: inputRef,
-            className: "dim-jh-input",
-            // ⚠️ password 类型：API Key 是凭据，不该在屏幕上裸显。
-            type: "password",
-            placeholder: "ms-…",
-            autoFocus: true,
-            disabled: !!busy,
-            // Enter 直接提交：粘贴 Key 后最自然的动作就是回车。
-            onKeyDown: (e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                submit();
-              }
-            }
-          })
-        ),
-        React3.createElement(
-          "p",
-          { className: "dim-jh-modalHint" },
-          "注意：换一把 Key 会同时更换该账号的标识（它由 Key 尾段派生），昵称与停用状态会保留。同一把 Key 只对应一个账号。"
-        ),
-        // ⚠️ 错误留在弹窗内：把账号列表切成错误态会让用户刚填的 Key
-        // 与错误信息一起消失，只能刷新重试。
-        error ? React3.createElement("p", { className: "dim-jh-error", role: "alert" }, "保存失败：" + error) : null
-      ),
-      React3.createElement(
-        "div",
-        { className: "dim-jh-modalActions" },
-        React3.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn dim-jh-btnPrimary",
-          disabled: !!busy,
-          onClick: submit
-        }, busy ? "保存中…" : "保存"),
-        React3.createElement("button", {
-          type: "button",
-          className: "dim-jh-btn",
-          disabled: !!busy,
-          onClick: () => {
-            if (onClose) onClose();
-          }
-        }, "取消")
-      )
-    )
-  );
-}
-
-// plugin-src/client/qiniu-key-modal.js
 var React4 = __toESM(require("react"), 1);
-var TOKEN_URL2 = "https://portal.qiniu.com/ai-inference/api-key";
-function QiniuKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
+var TOKEN_URL = "https://modelscope.cn/my/myaccesstoken";
+var TOKEN_URL_INTL = "https://modelscope.ai/my/myaccesstoken";
+function ModelscopeKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
+  const regionRef = React4.useRef(null);
   const submit = () => {
     const value = inputRef && inputRef.current ? inputRef.current.value : "";
     if (String(value).trim() === "") {
       if (onClose) onClose();
       return;
     }
-    onSubmit(value);
+    const region = regionRef && regionRef.current && regionRef.current.value === "intl" ? "intl" : "cn";
+    onSubmit(value, region);
   };
   return React4.createElement(
     "div",
@@ -6228,7 +6471,7 @@ function QiniuKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
       React4.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React4.createElement("div", { className: "dim-jh-modalTitle" }, "添加 Qiniu (七牛云) 账号")
+        React4.createElement("div", { className: "dim-jh-modalTitle" }, "添加 ModelScope 账号")
       ),
       // ⚠️ 内容必须放进 modalBody（flex:1; min-height:0; overflow-y:auto），
       // 否则弹窗较高时内容会被裁掉（见 jet-hub.js 既有 modal 的注释）。
@@ -6238,13 +6481,39 @@ function QiniuKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
         React4.createElement(
           "p",
           { className: "dim-jh-modalHint" },
-          "在 " + TOKEN_URL2 + " 生成 API Key 后粘贴到下方。"
+          "在 " + TOKEN_URL + "（国际版：" + TOKEN_URL_INTL + "）生成访问令牌（形如 ms-…）后粘贴到下方。"
         ),
-        // ⚠️ Key 形状宽松：至少 16 位，可含字母、数字与 _ . -（无固定前缀）。
+        // ★ 站点选择（issue #215）
         React4.createElement(
           "p",
           { className: "dim-jh-hint" },
-          "Key 至少 16 位字符，可含字母、数字与 _ . -（无固定前缀）。"
+          "先选站点：国内站与国际站（modelscope.ai）是两套独立额度，Key 不可混用 —— 选错的表现是「添加成功但立刻 401」。"
+        ),
+        React4.createElement(
+          "label",
+          {
+            className: "dim-jh-hint",
+            style: { display: "flex", gap: "8px", alignItems: "center", margin: "6px 0" }
+          },
+          React4.createElement("span", null, "站点"),
+          React4.createElement(
+            "select",
+            {
+              ref: regionRef,
+              className: "dim-jh-input",
+              defaultValue: "cn",
+              "aria-label": "ModelScope 站点"
+            },
+            React4.createElement("option", { value: "cn" }, "国内站（modelscope.cn）"),
+            React4.createElement("option", { value: "intl" }, "国际站（modelscope.ai）")
+          )
+        ),
+        // ⚠️ 这一句是**用户会踩的坑**：魔搭控制台的令牌有「有效期」一栏，
+        // 选短期会让账号过一阵就失效，而本插件**无法续期**（没有 refresh 端点）。
+        React4.createElement(
+          "p",
+          { className: "dim-jh-hint" },
+          "建议把令牌有效期设为「永久」—— 本插件无法自动续期，短期令牌过期后需要回到这里重新粘贴。"
         ),
         React4.createElement(
           "div",
@@ -6254,7 +6523,7 @@ function QiniuKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
             className: "dim-jh-input",
             // ⚠️ password 类型：API Key 是凭据，不该在屏幕上裸显。
             type: "password",
-            placeholder: "API Key（≥16 位）",
+            placeholder: "ms-…",
             autoFocus: true,
             // Enter 直接提交：粘贴 Key 后最自然的动作就是回车。
             onKeyDown: (e) => {
@@ -6290,7 +6559,7 @@ function QiniuKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
     )
   );
 }
-function QiniuKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onClose }) {
+function ModelscopeKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onClose }) {
   const submit = () => {
     const value = inputRef && inputRef.current ? inputRef.current.value : "";
     if (String(value).trim() === "") {
@@ -6326,7 +6595,7 @@ function QiniuKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onC
         React4.createElement(
           "p",
           { className: "dim-jh-modalHint" },
-          "在 " + TOKEN_URL2 + " 生成 API Key 后粘贴到下方。" + (currentMasked ? "当前：" + currentMasked : "当前：尚未设置")
+          "在 " + TOKEN_URL + "（国际版：" + TOKEN_URL_INTL + "）生成访问令牌（形如 ms-…）后粘贴到下方。" + (currentMasked ? "当前：" + currentMasked : "当前：尚未设置")
         ),
         React4.createElement(
           "div",
@@ -6336,7 +6605,7 @@ function QiniuKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onC
             className: "dim-jh-input",
             // ⚠️ password 类型：API Key 是凭据，不该在屏幕上裸显。
             type: "password",
-            placeholder: "API Key（≥16 位）",
+            placeholder: "ms-…",
             autoFocus: true,
             disabled: !!busy,
             // Enter 直接提交：粘贴 Key 后最自然的动作就是回车。
@@ -6351,7 +6620,7 @@ function QiniuKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onC
         React4.createElement(
           "p",
           { className: "dim-jh-modalHint" },
-          "注意：换一把 Key 会同时更换该账号的标识（它由 Key 派生），昵称与停用状态会保留。同一把 Key 只对应一个账号。"
+          "注意：换一把 Key 会同时更换该账号的标识（它由 Key 尾段派生），昵称与停用状态会保留。同一把 Key 只对应一个账号。"
         ),
         // ⚠️ 错误留在弹窗内：把账号列表切成错误态会让用户刚填的 Key
         // 与错误信息一起消失，只能刷新重试。
@@ -6379,20 +6648,10 @@ function QiniuKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onC
   );
 }
 
-// plugin-src/client/baizhi-key-modal.js
+// plugin-src/client/qiniu-key-modal.js
 var React5 = __toESM(require("react"), 1);
-var TOKEN_URL3 = "https://ai-models.app.baizhi.cloud/console/keys";
-function BaizhiKeyModal({
-  error,
-  busy,
-  inputRef,
-  onSubmit,
-  onClose,
-  currentMasked,
-  editing: editingProp,
-  onDismissError
-}) {
-  const editing = typeof editingProp === "boolean" ? editingProp : typeof currentMasked === "string" && currentMasked !== "";
+var TOKEN_URL2 = "https://portal.qiniu.com/ai-inference/api-key";
+function QiniuKeyModal({ error, busy, inputRef, onSubmit, onClose }) {
   const submit = () => {
     const value = inputRef && inputRef.current ? inputRef.current.value : "";
     if (String(value).trim() === "") {
@@ -6415,19 +6674,12 @@ function BaizhiKeyModal({
         className: "dim-jh-modal",
         role: "dialog",
         "aria-modal": "true",
-        // 与 monkeycode 弹窗对齐（三审 E🟢-12）：`role="dialog"` 只有可访问名
-        // 被屏幕阅读器念出来才有意义，缺 aria-label 等于没标。
-        "aria-label": (editing ? "更新 " : "添加 ") + "百智云 账号",
         style: { maxWidth: "520px" }
       },
       React5.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React5.createElement(
-          "div",
-          { className: "dim-jh-modalTitle" },
-          editing ? "更新 百智云 账号的 API Key" : "添加 百智云 账号"
-        )
+        React5.createElement("div", { className: "dim-jh-modalTitle" }, "添加 Qiniu (七牛云) 账号")
       ),
       // ⚠️ 内容必须放进 modalBody（flex:1; min-height:0; overflow-y:auto），
       // 否则弹窗较高时内容会被裁掉（见 jet-hub.js 既有 modal 的注释）。
@@ -6437,17 +6689,216 @@ function BaizhiKeyModal({
         React5.createElement(
           "p",
           { className: "dim-jh-modalHint" },
-          editing ? "当前 Key：" + (currentMasked === "" ? "（未记录打码值）" : currentMasked) + "。粘贴新 Key 后点「更新」——控制台登录态（积分/用量）会保留，不需要重新登录。" : "在 " + TOKEN_URL3 + " 控制台的「API Key」页创建 Key 后粘贴到下方。"
+          "在 " + TOKEN_URL2 + " 生成 API Key 后粘贴到下方。"
         ),
+        // ⚠️ Key 形状宽松：至少 16 位，可含字母、数字与 _ . -（无固定前缀）。
         React5.createElement(
           "p",
           { className: "dim-jh-hint" },
-          "百智云按量计费：积分与用量在控制台可见（用「浏览器登录」接入后本卡片会显示），没有每日签到。调用直接结算到该 Key 所属账户。"
+          "Key 至少 16 位字符，可含字母、数字与 _ . -（无固定前缀）。"
         ),
         React5.createElement(
           "div",
           { className: "dim-jh-formRows" },
           React5.createElement("input", {
+            ref: inputRef,
+            className: "dim-jh-input",
+            // ⚠️ password 类型：API Key 是凭据，不该在屏幕上裸显。
+            type: "password",
+            placeholder: "API Key（≥16 位）",
+            autoFocus: true,
+            // Enter 直接提交：粘贴 Key 后最自然的动作就是回车。
+            onKeyDown: (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submit();
+              }
+            }
+          })
+        ),
+        // ⚠️ 错误留在弹窗内：把整个账号列表切成错误态会让用户刚填的 Key
+        // 与错误信息一起消失，只能刷新重试。
+        error ? React5.createElement("p", { className: "dim-jh-error", role: "alert" }, "添加失败：" + error) : null
+      ),
+      React5.createElement(
+        "div",
+        { className: "dim-jh-modalActions" },
+        React5.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn dim-jh-btnPrimary",
+          disabled: busy,
+          onClick: submit
+        }, busy ? "添加中…" : "添加"),
+        React5.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: busy,
+          onClick: () => {
+            if (onClose) onClose();
+          }
+        }, "取消")
+      )
+    )
+  );
+}
+function QiniuKeyEditModal({ error, busy, currentMasked, inputRef, onSubmit, onClose }) {
+  const submit = () => {
+    const value = inputRef && inputRef.current ? inputRef.current.value : "";
+    if (String(value).trim() === "") {
+      if (onClose) onClose();
+      return;
+    }
+    onSubmit(value);
+  };
+  return React5.createElement(
+    "div",
+    {
+      className: "dim-jh-modalOverlay",
+      onClick: (e) => {
+        if (e.target === e.currentTarget && !busy && onClose) onClose();
+      }
+    },
+    React5.createElement(
+      "div",
+      {
+        className: "dim-jh-modal",
+        role: "dialog",
+        "aria-modal": "true",
+        style: { maxWidth: "520px" }
+      },
+      React5.createElement(
+        "div",
+        { className: "dim-jh-modalHead" },
+        React5.createElement("div", { className: "dim-jh-modalTitle" }, "编辑 API Key")
+      ),
+      React5.createElement(
+        "div",
+        { className: "dim-jh-modalBody" },
+        React5.createElement(
+          "p",
+          { className: "dim-jh-modalHint" },
+          "在 " + TOKEN_URL2 + " 生成 API Key 后粘贴到下方。" + (currentMasked ? "当前：" + currentMasked : "当前：尚未设置")
+        ),
+        React5.createElement(
+          "div",
+          { className: "dim-jh-formRows" },
+          React5.createElement("input", {
+            ref: inputRef,
+            className: "dim-jh-input",
+            // ⚠️ password 类型：API Key 是凭据，不该在屏幕上裸显。
+            type: "password",
+            placeholder: "API Key（≥16 位）",
+            autoFocus: true,
+            disabled: !!busy,
+            // Enter 直接提交：粘贴 Key 后最自然的动作就是回车。
+            onKeyDown: (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submit();
+              }
+            }
+          })
+        ),
+        React5.createElement(
+          "p",
+          { className: "dim-jh-modalHint" },
+          "注意：换一把 Key 会同时更换该账号的标识（它由 Key 派生），昵称与停用状态会保留。同一把 Key 只对应一个账号。"
+        ),
+        // ⚠️ 错误留在弹窗内：把账号列表切成错误态会让用户刚填的 Key
+        // 与错误信息一起消失，只能刷新重试。
+        error ? React5.createElement("p", { className: "dim-jh-error", role: "alert" }, "保存失败：" + error) : null
+      ),
+      React5.createElement(
+        "div",
+        { className: "dim-jh-modalActions" },
+        React5.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn dim-jh-btnPrimary",
+          disabled: !!busy,
+          onClick: submit
+        }, busy ? "保存中…" : "保存"),
+        React5.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: !!busy,
+          onClick: () => {
+            if (onClose) onClose();
+          }
+        }, "取消")
+      )
+    )
+  );
+}
+
+// plugin-src/client/baizhi-key-modal.js
+var React6 = __toESM(require("react"), 1);
+var TOKEN_URL3 = "https://ai-models.app.baizhi.cloud/console/keys";
+function BaizhiKeyModal({
+  error,
+  busy,
+  inputRef,
+  onSubmit,
+  onClose,
+  currentMasked,
+  editing: editingProp,
+  onDismissError
+}) {
+  const editing = typeof editingProp === "boolean" ? editingProp : typeof currentMasked === "string" && currentMasked !== "";
+  const submit = () => {
+    const value = inputRef && inputRef.current ? inputRef.current.value : "";
+    if (String(value).trim() === "") {
+      if (onClose) onClose();
+      return;
+    }
+    onSubmit(value);
+  };
+  return React6.createElement(
+    "div",
+    {
+      className: "dim-jh-modalOverlay",
+      onClick: (e) => {
+        if (e.target === e.currentTarget && !busy && onClose) onClose();
+      }
+    },
+    React6.createElement(
+      "div",
+      {
+        className: "dim-jh-modal",
+        role: "dialog",
+        "aria-modal": "true",
+        // 与 monkeycode 弹窗对齐（三审 E🟢-12）：`role="dialog"` 只有可访问名
+        // 被屏幕阅读器念出来才有意义，缺 aria-label 等于没标。
+        "aria-label": (editing ? "更新 " : "添加 ") + "百智云 账号",
+        style: { maxWidth: "520px" }
+      },
+      React6.createElement(
+        "div",
+        { className: "dim-jh-modalHead" },
+        React6.createElement(
+          "div",
+          { className: "dim-jh-modalTitle" },
+          editing ? "更新 百智云 账号的 API Key" : "添加 百智云 账号"
+        )
+      ),
+      // ⚠️ 内容必须放进 modalBody（flex:1; min-height:0; overflow-y:auto），
+      // 否则弹窗较高时内容会被裁掉（见 jet-hub.js 既有 modal 的注释）。
+      React6.createElement(
+        "div",
+        { className: "dim-jh-modalBody" },
+        React6.createElement(
+          "p",
+          { className: "dim-jh-modalHint" },
+          editing ? "当前 Key：" + (currentMasked === "" ? "（未记录打码值）" : currentMasked) + "。粘贴新 Key 后点「更新」——控制台登录态（积分/用量）会保留，不需要重新登录。" : "在 " + TOKEN_URL3 + " 控制台的「API Key」页创建 Key 后粘贴到下方。"
+        ),
+        React6.createElement(
+          "p",
+          { className: "dim-jh-hint" },
+          "百智云按量计费：积分与用量在控制台可见（用「浏览器登录」接入后本卡片会显示），没有每日签到。调用直接结算到该 Key 所属账户。"
+        ),
+        React6.createElement(
+          "div",
+          { className: "dim-jh-formRows" },
+          React6.createElement("input", {
             ref: inputRef,
             className: "dim-jh-input",
             // ⚠️ password 类型：API Key 是凭据，不该在屏幕上裸显。
@@ -6472,22 +6923,22 @@ function BaizhiKeyModal({
         ),
         // ⚠️ 错误留在弹窗内：把整个账号列表切成错误态会让用户刚填的 Key
         // 与错误信息一起消失，只能刷新重试。
-        error ? React5.createElement(
+        error ? React6.createElement(
           "p",
           { className: "dim-jh-error", role: "alert" },
           (editing ? "更新失败：" : "添加失败：") + error
         ) : null
       ),
-      React5.createElement(
+      React6.createElement(
         "div",
         { className: "dim-jh-modalActions" },
-        React5.createElement("button", {
+        React6.createElement("button", {
           type: "button",
           className: "dim-jh-btn dim-jh-btnPrimary",
           disabled: busy,
           onClick: submit
         }, busy ? editing ? "更新中…" : "添加中…" : editing ? "更新" : "添加"),
-        React5.createElement("button", {
+        React6.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           disabled: busy,
@@ -6501,7 +6952,7 @@ function BaizhiKeyModal({
 }
 
 // plugin-src/client/sync-models-section.js
-var React6 = __toESM(require("react"), 1);
+var React7 = __toESM(require("react"), 1);
 
 // plugin-src/client/sync-models-logic.js
 var TARGET_LABEL = { pi: "pi", zcode: "ZCode" };
@@ -6586,22 +7037,22 @@ function toggleProvider(selected, providerId) {
 
 // plugin-src/client/sync-models-section.js
 function SyncModelsSection({ rpcCall }) {
-  const [phase, setPhase] = React6.useState("loading");
-  const [preview, setPreview] = React6.useState(null);
-  const [selected, setSelected] = React6.useState(null);
-  const [selectedTargets, setSelectedTargets] = React6.useState(null);
-  const [error, setError] = React6.useState(null);
-  const [result, setResult] = React6.useState(null);
-  const mounted = React6.useRef(true);
-  const requestSeq = React6.useRef(0);
-  const fetchPreview = React6.useCallback(
+  const [phase, setPhase] = React7.useState("loading");
+  const [preview, setPreview] = React7.useState(null);
+  const [selected, setSelected] = React7.useState(null);
+  const [selectedTargets, setSelectedTargets] = React7.useState(null);
+  const [error, setError] = React7.useState(null);
+  const [result, setResult] = React7.useState(null);
+  const mounted = React7.useRef(true);
+  const requestSeq = React7.useRef(0);
+  const fetchPreview = React7.useCallback(
     async (providers, force) => rpcCall("sync.preview", {
       ...providers === void 0 ? {} : { providers },
       ...force === true ? { force: true } : {}
     }),
     [rpcCall]
   );
-  const load = React6.useCallback(async (providers, options) => {
+  const load = React7.useCallback(async (providers, options) => {
     const keepResult = options?.keepResult === true;
     const force = options?.force === true;
     const seq = ++requestSeq.current;
@@ -6629,19 +7080,19 @@ function SyncModelsSection({ rpcCall }) {
       setResult(null);
     }
   }, [fetchPreview]);
-  React6.useEffect(() => {
+  React7.useEffect(() => {
     mounted.current = true;
     void load(void 0);
     return () => {
       mounted.current = false;
     };
   }, [load]);
-  const onToggle = React6.useCallback((providerId) => {
+  const onToggle = React7.useCallback((providerId) => {
     const next = toggleProvider(selected ?? [], providerId);
     setSelected(next);
     void load(next);
   }, [selected, load]);
-  const run = React6.useCallback(async () => {
+  const run = React7.useCallback(async () => {
     const targets = selectedTargets ?? defaultSelectedTargets(preview);
     setPhase("applying");
     setError(null);
@@ -6667,42 +7118,42 @@ function SyncModelsSection({ rpcCall }) {
   const onToggleTarget = (target) => {
     setSelectedTargets(toggleProvider(targetList, target));
   };
-  return React6.createElement(
+  return React7.createElement(
     "div",
     { className: "dim-jh-gatewaySection" },
-    React6.createElement("p", { className: "dim-jh-gatewaySectionTitle" }, "自动配置 agent"),
+    React7.createElement("p", { className: "dim-jh-gatewaySectionTitle" }, "自动配置 agent"),
     // ⚠️ 标题与这条 hint 必须紧邻：`.dim-jh-gatewaySectionTitle + .dim-jh-modalHint`
     //    靠相邻选择器给 3px 上边距（见 jet-hub-styles.js）。
-    React6.createElement(
+    React7.createElement(
       "p",
       { className: "dim-jh-modalHint" },
       "把上面这份模型目录写进 pi 与 ZCode 的配置。只刷新模型列表与能力值，不改动两边的 API Key；写入前自动备份。"
     ),
-    React6.createElement(
+    React7.createElement(
       "div",
       { className: "dim-jh-settingsSection" },
-      preview ? React6.createElement(
+      preview ? React7.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "网关目录共 " + String(preview.totalModelCount) + " 个模型 / " + String((preview.providers ?? []).length) + " 个渠道；已勾选 " + String((preview.requestedProviders ?? preview.providers ?? []).length) + " 个渠道，本次参与 " + String(preview.modelCount) + " 个（可写 " + String(preview.usableModelCount ?? 0) + " 个）（" + String(preview.gatewayBaseUrl) + "）"
       ) : null,
       // 渠道勾选：默认**全选**（新增渠道必须默认包含，否则「网关新增渠道」这个
       // 核心场景仍要用户手工）；想收窄就取消勾选。
-      (preview?.providers ?? []).length > 0 ? React6.createElement(
+      (preview?.providers ?? []).length > 0 ? React7.createElement(
         "details",
         { style: { margin: "4px 0" } },
-        React6.createElement(
+        React7.createElement(
           "summary",
           { style: { cursor: "pointer", fontSize: "12px" } },
           "选择要同步的渠道（已选 " + String(selectedList.length) + " / " + String(preview.providers.length) + "）"
         ),
-        preview.providers.map((provider) => React6.createElement(
+        preview.providers.map((provider) => React7.createElement(
           "label",
           {
             key: provider.id,
             style: { display: "block", fontSize: "12px", lineHeight: "20px", cursor: "pointer" }
           },
-          React6.createElement("input", {
+          React7.createElement("input", {
             type: "checkbox",
             checked: selectedList.includes(provider.id),
             disabled: busy,
@@ -6711,12 +7162,12 @@ function SyncModelsSection({ rpcCall }) {
           " " + providerOptionLabel(provider)
         ))
       ) : null,
-      notice ? React6.createElement("p", { className: "dim-jh-modalHint", style: { color: "#d48806" } }, notice) : null,
+      notice ? React7.createElement("p", { className: "dim-jh-modalHint", style: { color: "#d48806" } }, notice) : null,
       rows.map((row) => {
         const checked = targetList.includes(row.target);
         const summary = syncTargetSummary(row, checked);
         const borderColor = summary.tone === "error" ? "#d4380d" : summary.tone === "warn" ? "#d48806" : summary.tone === "muted" ? "#bfbfbf" : "#389e0d";
-        return React6.createElement(
+        return React7.createElement(
           "div",
           {
             key: row.target,
@@ -6730,45 +7181,45 @@ function SyncModelsSection({ rpcCall }) {
             }
           },
           // 目标级开关：只同步勾选的 agent（未勾选的**不会写入**，但仍显示它的 diff）
-          React6.createElement(
+          React7.createElement(
             "label",
             { style: { display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" } },
-            React6.createElement("input", {
+            React7.createElement("input", {
               type: "checkbox",
               checked,
               disabled: busy,
               onChange: () => onToggleTarget(row.target)
             }),
-            React6.createElement("span", null, summary.text)
+            React7.createElement("span", null, summary.text)
           ),
           // 显示**实际使用**的文件路径：路径可能来自 PI_CODING_AGENT_DIR /
           // ZCODE_PERSONAL_PROVIDER_CONFIG_FILE 覆盖，不显示出来用户就没法核对写到了哪里
-          React6.createElement("div", { style: { fontSize: "11px", opacity: 0.65, wordBreak: "break-all", paddingLeft: "20px" } }, row.path),
-          summary.details.length ? React6.createElement(
+          React7.createElement("div", { style: { fontSize: "11px", opacity: 0.65, wordBreak: "break-all", paddingLeft: "20px" } }, row.path),
+          summary.details.length ? React7.createElement(
             "details",
             { style: { marginTop: "2px", paddingLeft: "20px" } },
-            React6.createElement("summary", { style: { cursor: "pointer" } }, "明细"),
-            summary.details.map((line, index) => React6.createElement("div", { key: index, style: { opacity: 0.85 } }, line))
+            React7.createElement("summary", { style: { cursor: "pointer" } }, "明细"),
+            summary.details.map((line, index) => React7.createElement("div", { key: index, style: { opacity: 0.85 } }, line))
           ) : null
         );
       }),
-      error ? React6.createElement("p", { className: "dim-jh-modalHint", style: { color: "#d4380d" } }, error) : null,
-      result ? React6.createElement(
+      error ? React7.createElement("p", { className: "dim-jh-modalHint", style: { color: "#d4380d" } }, error) : null,
+      result ? React7.createElement(
         "div",
         { style: { fontSize: "12px", lineHeight: "18px" } },
-        applyResultSummary(result).map((line, index) => React6.createElement("div", { key: index }, line))
+        applyResultSummary(result).map((line, index) => React7.createElement("div", { key: index }, line))
       ) : null,
-      React6.createElement(
+      React7.createElement(
         "div",
         { className: "dim-jh-settingsSectionActions" },
-        React6.createElement("button", {
+        React7.createElement("button", {
           className: "dim-jh-btn",
           title: "重新读取网关模型目录并计算差异（不会写文件）。",
           disabled: busy,
           // force：跳过服务端 30 秒缓存，否则点刷新会命中缓存、界面看起来「没反应」
           onClick: () => void load(selectedList, { force: true })
         }, "刷新"),
-        React6.createElement("button", {
+        React7.createElement("button", {
           className: "dim-jh-btn",
           title: canApplySync(preview, targetList) ? "把上面列出的变更写入两个目标的配置文件（写入前自动备份）。" : "当前没有可写入的变更。",
           disabled: busy || !canApplySync(preview, targetList),
@@ -6780,7 +7231,7 @@ function SyncModelsSection({ rpcCall }) {
 }
 
 // plugin-src/client/rate-limit-resume.js
-var React7 = __toESM(require("react"), 1);
+var React8 = __toESM(require("react"), 1);
 var ROW_ATTR = "data-phc-rate-limit-resume";
 var SLOT_ATTR = "data-phc-resume-slot";
 var SLOT_CLASS = "dim-jh-resumeSlot";
@@ -6976,20 +7427,20 @@ function installRateLimitResumeUi(options) {
   };
 }
 function RateLimitResumeSection({ rpcCall }) {
-  const [enabled2, setEnabled] = React7.useState(true);
-  const [busy, setBusy] = React7.useState(false);
-  const [failed, setFailed] = React7.useState(false);
-  const [hooks, setHooks] = React7.useState([]);
-  const [notice, setNotice] = React7.useState("");
-  const [available, setAvailable] = React7.useState(true);
-  const mounted = React7.useRef(true);
-  React7.useEffect(() => {
+  const [enabled2, setEnabled] = React8.useState(true);
+  const [busy, setBusy] = React8.useState(false);
+  const [failed, setFailed] = React8.useState(false);
+  const [hooks, setHooks] = React8.useState([]);
+  const [notice, setNotice] = React8.useState("");
+  const [available, setAvailable] = React8.useState(true);
+  const mounted = React8.useRef(true);
+  React8.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  const load = React7.useCallback(async () => {
+  const load = React8.useCallback(async () => {
     try {
       const res = await rpcCall("resume.getState", {});
       if (!mounted.current) return;
@@ -7003,7 +7454,7 @@ function RateLimitResumeSection({ rpcCall }) {
       setFailed(true);
     }
   }, [rpcCall]);
-  React7.useEffect(() => {
+  React8.useEffect(() => {
     void load();
     const timer = setInterval(() => {
       void load();
@@ -7012,7 +7463,7 @@ function RateLimitResumeSection({ rpcCall }) {
       clearInterval(timer);
     };
   }, [load]);
-  const commit = React7.useCallback(async (next) => {
+  const commit = React8.useCallback(async (next) => {
     setBusy(true);
     try {
       const res = await rpcCall("resume.setEnabled", { enabled: next });
@@ -7030,7 +7481,7 @@ function RateLimitResumeSection({ rpcCall }) {
       if (mounted.current) setBusy(false);
     }
   }, [rpcCall, load]);
-  const fireNow = React7.useCallback(async (sessionId) => {
+  const fireNow = React8.useCallback(async (sessionId) => {
     setBusy(true);
     try {
       const res = await rpcCall("resume.fireNow", { sessionId });
@@ -7045,7 +7496,7 @@ function RateLimitResumeSection({ rpcCall }) {
       if (mounted.current) setBusy(false);
     }
   }, [rpcCall, load]);
-  const forget = React7.useCallback(async (sessionId) => {
+  const forget = React8.useCallback(async (sessionId) => {
     setBusy(true);
     try {
       await rpcCall("resume.forget", { sessionId });
@@ -7062,26 +7513,26 @@ function RateLimitResumeSection({ rpcCall }) {
     const shownAt = typeof hook.unlockAtMs === "number" ? hook.unlockAtMs : hook.resetAtMs;
     const at = typeof shownAt === "number" ? new Date(shownAt) : void 0;
     const due = at !== void 0 && at.getTime() <= Date.now();
-    return React7.createElement(
+    return React8.createElement(
       "div",
       {
         key: hook.sessionId,
         className: "dim-jh-resumeRow",
         title: `${hook.sessionId}（${hook.provider || "?"} / ${hook.model || "?"}）`
       },
-      React7.createElement(
+      React8.createElement(
         "span",
         { className: "dim-jh-resumeRowText" },
         `${hook.sessionId.slice(0, 16)}… ${hook.armed ? "自动继续" : "已暂停"} · ` + (at === void 0 ? "解禁时刻未知" : due ? "已到解禁时刻" : `${at.toLocaleString()} 解禁`)
       ),
-      React7.createElement("button", {
+      React8.createElement("button", {
         className: "dim-jh-btn",
         disabled: busy,
         onClick: () => {
           void fireNow(hook.sessionId);
         }
       }, "立即继续"),
-      React7.createElement("button", {
+      React8.createElement("button", {
         className: "dim-jh-btn",
         disabled: busy,
         onClick: () => {
@@ -7090,17 +7541,17 @@ function RateLimitResumeSection({ rpcCall }) {
       }, "移除")
     );
   });
-  return React7.createElement(
+  return React8.createElement(
     "div",
     { className: "dim-jh-settingsSection" },
-    React7.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "限流续跑"),
-    React7.createElement(
+    React8.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "限流续跑"),
+    React8.createElement(
       "label",
       {
         className: failed ? "dim-jh-settingsToggleLine dim-jh-settingsToggleLineFailed" : "dim-jh-settingsToggleLine",
         title: failed ? "⚠️ 开关状态读取失败，当前显示的是默认值（开启）。点击即可重新提交一次。" : "解禁后自动继续：会话因限流（429 / 号池全限流 / 额度耗尽）中断时，等到**解禁时刻**自动把这一轮续上。这里改的是**默认值** —— 只影响新的中断；报错行行尾那个按钮可以逐个覆盖。"
       },
-      React7.createElement("input", {
+      React8.createElement("input", {
         type: "checkbox",
         className: "dim-jh-switch",
         checked: enabled2,
@@ -7109,24 +7560,24 @@ function RateLimitResumeSection({ rpcCall }) {
           void commit(event.target.checked);
         }
       }),
-      React7.createElement(
+      React8.createElement(
         "span",
         { className: "dim-jh-settingsToggleText" },
         "解禁后自动继续（限流 / 额度中断，等到解禁时刻自动续跑）"
       )
     ),
-    available ? null : React7.createElement(
+    available ? null : React8.createElement(
       "p",
       { className: "dim-jh-modalHint" },
       "⚠️ 宿主侧没有装上这个功能（插件版本旧？）。完全退出并重新打开 DSH 后再看。"
     ),
-    notice === "" ? null : React7.createElement("p", { className: "dim-jh-modalHint" }, notice),
-    rows.length === 0 ? React7.createElement("p", { className: "dim-jh-modalHint" }, "当前没有待续跑的限流中断。") : React7.createElement("div", { className: "dim-jh-resumeList" }, rows)
+    notice === "" ? null : React8.createElement("p", { className: "dim-jh-modalHint" }, notice),
+    rows.length === 0 ? React8.createElement("p", { className: "dim-jh-modalHint" }, "当前没有待续跑的限流中断。") : React8.createElement("div", { className: "dim-jh-resumeList" }, rows)
   );
 }
 
 // plugin-src/client/monkeycode-key-modal.js
-var React8 = __toESM(require("react"), 1);
+var React9 = __toESM(require("react"), 1);
 function siteOf(provider) {
   return provider === "monkeycodeintl" ? { name: "MonkeyCode 国际站", base: "https://monkeycode-ai.net" } : { name: "MonkeyCode", base: "https://monkeycode-ai.com" };
 }
@@ -7142,10 +7593,10 @@ function MonkeycodeKeyModal({
   onDismissError
 }) {
   const editing = typeof editingProp === "boolean" ? editingProp : typeof currentMasked === "string" && currentMasked !== "";
-  const secretRef = React8.useRef(null);
-  const cookieRef = React8.useRef(null);
+  const secretRef = React9.useRef(null);
+  const cookieRef = React9.useRef(null);
   const site = siteOf(provider);
-  const [inlineError, setInlineError] = React8.useState("");
+  const [inlineError, setInlineError] = React9.useState("");
   const clearInlineError = () => {
     if (inlineError !== "") setInlineError("");
     if (error && onDismissError) onDismissError();
@@ -7179,7 +7630,7 @@ function MonkeycodeKeyModal({
       submit();
     }
   };
-  return React8.createElement(
+  return React9.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -7187,7 +7638,7 @@ function MonkeycodeKeyModal({
         if (e.target === e.currentTarget && !busy && onClose) onClose();
       }
     },
-    React8.createElement(
+    React9.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -7196,10 +7647,10 @@ function MonkeycodeKeyModal({
         "aria-label": (editing ? "更新 " : "添加 ") + site.name + " 账号",
         style: { maxWidth: "560px" }
       },
-      React8.createElement(
+      React9.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React8.createElement(
+        React9.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
           (editing ? "更新 " : "添加 ") + site.name + " 账号"
@@ -7207,18 +7658,18 @@ function MonkeycodeKeyModal({
       ),
       // ⚠️ 内容必须放进 modalBody（flex:1; min-height:0; overflow-y:auto），
       // 否则弹窗较高时内容会被裁掉。
-      React8.createElement(
+      React9.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React8.createElement(
+        React9.createElement(
           "p",
           { className: "dim-jh-modalHint" },
           editing ? "当前 Key：" + (currentMasked === "" ? "（未记录打码值）" : currentMasked) + "。只需重填要换的字段，留空的字段保持原值（包括 signing_secret 与已攒下的会话 cookie）；只想补网页登录态时，可以把 API Key 留空、只填 session cookie。" : "API Key 与 signing_secret 在 " + site.base + " 站内「OhMyAgent」页面生成（Key 形如 oma_…）。推荐直接用「浏览器登录」自动获取；只有手里已经有 Key 时才需要填这里。"
         ),
-        React8.createElement(
+        React9.createElement(
           "div",
           { className: "dim-jh-formRows" },
-          React8.createElement("input", {
+          React9.createElement("input", {
             ref: inputRef,
             className: "dim-jh-input",
             type: "password",
@@ -7230,12 +7681,12 @@ function MonkeycodeKeyModal({
             disabled: busy || void 0,
             onKeyDown: onInputKeyDown
           }),
-          React8.createElement(
+          React9.createElement(
             "p",
             { className: "dim-jh-hint" },
             "signing_secret 与 API Key 同时生成（48 位随机串）。缺了它，网关会以 403 invalid ohmyagent request 拒绝每一次请求。"
           ),
-          React8.createElement("input", {
+          React9.createElement("input", {
             ref: secretRef,
             className: "dim-jh-input",
             type: "password",
@@ -7248,7 +7699,7 @@ function MonkeycodeKeyModal({
             disabled: busy || void 0,
             onKeyDown: onInputKeyDown
           }),
-          React8.createElement("input", {
+          React9.createElement("input", {
             ref: cookieRef,
             className: "dim-jh-input",
             type: "password",
@@ -7260,22 +7711,22 @@ function MonkeycodeKeyModal({
             onKeyDown: onInputKeyDown
           })
         ),
-        React8.createElement(
+        React9.createElement(
           "p",
           { className: "dim-jh-hint" },
           "session cookie 只影响积分 / 每日额度 / 签到，不影响推理。留空时余额面板显示「未配置会话」——事后可以点账号卡片上的「改 Key」补填这一栏，不必删除重建。"
         ),
         // ⚠️ `role="alert"`：屏幕阅读器要能读到这条（百智那个弹窗一直有，本弹窗漏了）。
-        error || inlineError ? React8.createElement(
+        error || inlineError ? React9.createElement(
           "div",
           { className: "dim-jh-error", role: "alert" },
           error || inlineError
         ) : null
       ),
-      React8.createElement(
+      React9.createElement(
         "div",
         { className: "dim-jh-modalFoot" },
-        React8.createElement("button", {
+        React9.createElement("button", {
           className: "dim-jh-btn",
           type: "button",
           disabled: busy ? "disabled" : void 0,
@@ -7283,7 +7734,7 @@ function MonkeycodeKeyModal({
             if (onClose) onClose();
           }
         }, "取消"),
-        React8.createElement("button", {
+        React9.createElement("button", {
           className: "dim-jh-btn dim-jh-btnPrimary",
           type: "button",
           disabled: busy ? "disabled" : void 0,
@@ -7974,6 +8425,300 @@ function MarvisLoginModal({ error, busy, onQq, onWechat, onImport, onClose }) {
           type: "button",
           className: "dim-jh-btn",
           disabled: !!busy,
+          onClick: () => {
+            if (onClose) onClose();
+          }
+        }, "取消")
+      )
+    )
+  );
+}
+
+// plugin-src/client/doubao-cookie-modal.js
+var import_react2 = __toESM(require("react"), 1);
+function DoubaoCookieModal({ onClose, onImportCookie, importing, importError }) {
+  const [cookieText, setCookieText] = import_react2.default.useState("");
+  const ready = cookieText.trim().length > 0 && !importing;
+  return import_react2.default.createElement(
+    "div",
+    {
+      className: "dim-jh-modalOverlay",
+      onClick: (e) => {
+        if (e.target === e.currentTarget && !importing && onClose) onClose();
+      }
+    },
+    import_react2.default.createElement(
+      "div",
+      {
+        className: "dim-jh-modal",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "粘贴 Cookie 登录豆包",
+        style: { maxWidth: "440px" }
+      },
+      import_react2.default.createElement(
+        "div",
+        { className: "dim-jh-modalHead" },
+        import_react2.default.createElement("div", { className: "dim-jh-modalTitle" }, "粘贴 Cookie 登录豆包")
+      ),
+      import_react2.default.createElement(
+        "div",
+        { className: "dim-jh-modalBody", style: { textAlign: "left" } },
+        import_react2.default.createElement(
+          "p",
+          { className: "dim-jh-modalHint" },
+          "豆包扫码登录已移除（扫码后上游强制要求现场签名，纯 HTTP 无法完成）。请改用 Cookie 导入："
+        ),
+        import_react2.default.createElement(
+          "ol",
+          { className: "dim-jh-modalHint", style: { paddingLeft: "18px", margin: "6px 0 0" } },
+          import_react2.default.createElement("li", null, "在电脑浏览器打开 www.doubao.com 并完成登录（手机 App 扫码也行，只要在电脑上登录成功）。"),
+          import_react2.default.createElement("li", null, "按 F12 打开开发者工具 → 切到「网络 / Network」→ 刷新页面 → 点任意一条 doubao.com 请求，在「请求标头」里找到 Cookie，整段复制。"),
+          import_react2.default.createElement("li", null, "（更省事：右键该请求 → Copy as cURL，把整段 cURL 直接贴进来也可以。）"),
+          import_react2.default.createElement("li", null, "把复制内容粘贴到下面，点「导入账号」。")
+        ),
+        import_react2.default.createElement(
+          "p",
+          { className: "dim-jh-modalHint", style: { marginTop: "8px" } },
+          "⚠️ 注意：在控制台执行 document.cookie 读不到 sessionid（它是 HttpOnly），必须从 Network 的 Cookie 请求头复制。"
+        ),
+        import_react2.default.createElement("textarea", {
+          value: cookieText,
+          onChange: (e) => setCookieText(e.target.value),
+          rows: 6,
+          placeholder: "sessionid=…; ttwid=…  （也可直接粘贴 Cookie: 开头的整段，或整段 cURL）",
+          style: {
+            width: "100%",
+            boxSizing: "border-box",
+            marginTop: "8px",
+            fontFamily: "monospace",
+            fontSize: "12px",
+            resize: "vertical"
+          }
+        }),
+        importError ? import_react2.default.createElement("p", { className: "dim-jh-error", role: "alert" }, importError) : null
+      ),
+      import_react2.default.createElement(
+        "div",
+        { className: "dim-jh-modalActions" },
+        import_react2.default.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn dim-jh-btnPrimary",
+          disabled: !ready,
+          onClick: () => {
+            if (ready && onImportCookie) onImportCookie(cookieText.trim());
+          }
+        }, importing ? "导入中…" : "导入账号"),
+        import_react2.default.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: !!importing,
+          onClick: () => {
+            if (onClose) onClose();
+          }
+        }, "取消")
+      )
+    )
+  );
+}
+
+// plugin-src/client/today-cookie-modal.js
+var React12 = __toESM(require("react"), 1);
+function TodayCookieModal({
+  provider,
+  editing,
+  busy,
+  error,
+  onSubmitCookie,
+  onSendOtp,
+  onVerifyOtp,
+  onClose,
+  onDismissError
+}) {
+  const isIntl = provider === "todayintl";
+  const siteUrl = isIntl ? "https://today.ai" : "https://todayai.cn";
+  const siteLabel = isIntl ? "Today (国际版)" : "Today (国内版)";
+  const [mode, setMode] = React12.useState("cookie");
+  const [cookieText, setCookieText] = React12.useState("");
+  const [email, setEmail] = React12.useState("");
+  const [otp, setOtp] = React12.useState("");
+  const [otpSent, setOtpSent] = React12.useState(false);
+  const [sendingOtp, setSendingOtp] = React12.useState(false);
+  const showOtpTab = isIntl && !editing;
+  const submitCookie = () => {
+    const trimmed = cookieText.trim();
+    if (trimmed.length === 0 || busy) return;
+    if (onSubmitCookie) onSubmitCookie(trimmed);
+  };
+  const handleSendOtp = async () => {
+    if (!onSendOtp || sendingOtp || busy) return;
+    const trimmedEmail = email.trim();
+    if (trimmedEmail.length === 0) return;
+    setSendingOtp(true);
+    try {
+      await onSendOtp(trimmedEmail);
+      setOtpSent(true);
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+  const submitOtp = () => {
+    if (!onVerifyOtp || busy) return;
+    const trimmedEmail = email.trim();
+    const trimmedOtp = otp.trim();
+    if (trimmedEmail.length === 0 || trimmedOtp.length === 0) return;
+    onVerifyOtp(trimmedEmail, trimmedOtp);
+  };
+  return React12.createElement(
+    "div",
+    {
+      className: "dim-jh-modalOverlay",
+      onClick: (e) => {
+        if (e.target === e.currentTarget && !busy && !sendingOtp && onClose) onClose();
+      }
+    },
+    React12.createElement(
+      "div",
+      {
+        className: "dim-jh-modal",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": (editing ? "更新 " : "添加 ") + siteLabel + " 账号",
+        style: { maxWidth: "500px" }
+      },
+      React12.createElement(
+        "div",
+        { className: "dim-jh-modalHead" },
+        React12.createElement(
+          "div",
+          { className: "dim-jh-modalTitle" },
+          (editing ? "更新 Cookie · " : "登录 ") + siteLabel
+        )
+      ),
+      React12.createElement(
+        "div",
+        { className: "dim-jh-modalBody", style: { textAlign: "left" } },
+        showOtpTab ? React12.createElement(
+          "div",
+          { style: { display: "flex", gap: "8px", marginBottom: "10px" } },
+          React12.createElement("button", {
+            type: "button",
+            className: "dim-jh-btn" + (mode === "cookie" ? " dim-jh-btnPrimary" : ""),
+            disabled: busy || sendingOtp,
+            onClick: () => {
+              setMode("cookie");
+              if (error && onDismissError) onDismissError();
+            }
+          }, "粘贴 Cookie（推荐）"),
+          React12.createElement("button", {
+            type: "button",
+            className: "dim-jh-btn" + (mode === "otp" ? " dim-jh-btnPrimary" : ""),
+            disabled: busy || sendingOtp,
+            onClick: () => {
+              setMode("otp");
+              if (error && onDismissError) onDismissError();
+            }
+          }, "邮箱验证码")
+        ) : null,
+        mode === "cookie" || !showOtpTab ? React12.createElement(
+          React12.Fragment,
+          null,
+          React12.createElement(
+            "p",
+            { className: "dim-jh-modalHint" },
+            editing ? "请重新在浏览器登录 " + siteUrl + "，将最新的 __Secure-better-auth.session_token 或 Cookie 头粘贴到下方：" : "请先在浏览器登录 " + siteUrl + "，按 F12 → Application → Cookies，复制 __Secure-better-auth.session_token 的值（也支持整段 Cookie: 头或 Copy as cURL / fetch）："
+          ),
+          !isIntl && !editing ? React12.createElement(
+            "p",
+            { className: "dim-jh-hint", style: { marginTop: "4px" } },
+            "提示：国内版 todayai.cn 已停用邮箱验证码登录，请使用粘贴 Cookie；且国内版与国际版 Cookie 互不通用。"
+          ) : null,
+          React12.createElement("textarea", {
+            value: cookieText,
+            rows: 5,
+            autoFocus: true,
+            placeholder: "__Secure-better-auth.session_token=…（或直接粘贴值 / Cookie: … / Copy as cURL）",
+            onChange: (e) => {
+              setCookieText(e.target.value);
+              if (error && onDismissError) onDismissError();
+            },
+            style: {
+              width: "100%",
+              boxSizing: "border-box",
+              marginTop: "8px",
+              fontFamily: "monospace",
+              fontSize: "12px",
+              resize: "vertical"
+            }
+          })
+        ) : React12.createElement(
+          "div",
+          { className: "dim-jh-formRows" },
+          React12.createElement(
+            "p",
+            { className: "dim-jh-modalHint" },
+            "输入 " + siteUrl + " 注册邮箱，点击发送验证码后填入收到的 OTP 验证码："
+          ),
+          React12.createElement(
+            "div",
+            { style: { display: "flex", gap: "8px", alignItems: "center" } },
+            React12.createElement("input", {
+              type: "email",
+              className: "dim-jh-input",
+              value: email,
+              // ⚠️ 不要写成 `<local>@<domain>` 形态 —— `repo-pii-guard` 会把任何邮箱形态
+              //    判成真实账号（本仓没有「纯示例邮箱」这一说，2026-11-27 实测被拦）。
+              placeholder: "请输入邮箱地址",
+              autoFocus: true,
+              style: { flex: 1 },
+              onChange: (e) => {
+                setEmail(e.target.value);
+                if (error && onDismissError) onDismissError();
+              }
+            }),
+            React12.createElement("button", {
+              type: "button",
+              className: "dim-jh-btn",
+              disabled: sendingOtp || busy || email.trim().length === 0,
+              onClick: () => void handleSendOtp()
+            }, sendingOtp ? "发送中…" : otpSent ? "重新发送" : "发送验证码")
+          ),
+          otpSent ? React12.createElement("p", { className: "dim-jh-hint" }, "验证码已发送，请查收邮件。") : null,
+          React12.createElement("input", {
+            type: "text",
+            className: "dim-jh-input",
+            value: otp,
+            placeholder: "邮箱验证码（OTP）",
+            onChange: (e) => {
+              setOtp(e.target.value);
+              if (error && onDismissError) onDismissError();
+            },
+            onKeyDown: (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submitOtp();
+              }
+            }
+          })
+        ),
+        error ? React12.createElement("p", { className: "dim-jh-error", role: "alert" }, error) : null
+      ),
+      React12.createElement(
+        "div",
+        { className: "dim-jh-modalActions" },
+        React12.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn dim-jh-btnPrimary",
+          disabled: busy || sendingOtp || (mode === "otp" && showOtpTab ? email.trim().length === 0 || otp.trim().length === 0 : cookieText.trim().length === 0),
+          onClick: () => {
+            if (mode === "otp" && showOtpTab) submitOtp();
+            else submitCookie();
+          }
+        }, busy ? editing ? "更新中…" : "验证中…" : editing ? "更新" : "确定"),
+        React12.createElement("button", {
+          type: "button",
+          className: "dim-jh-btn",
+          disabled: !!busy || !!sendingOtp,
           onClick: () => {
             if (onClose) onClose();
           }
@@ -8946,6 +9691,32 @@ function startExpiryReprobe(options) {
     cancel(handle);
   };
 }
+function normalizeAggregateSearchKey(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.trim().toLowerCase().replace(/[\s._/]+/g, "-");
+}
+function filterModelsForPanel(models, query) {
+  if (!Array.isArray(models)) return [];
+  const raw = typeof query === "string" ? query.trim().toLowerCase().replace(/^aggregate\//, "") : "";
+  if (raw.length === 0) return [...models];
+  const normalizedQuery = normalizeAggregateSearchKey(raw);
+  return models.filter((entry2) => {
+    if (typeof entry2 !== "object" || entry2 === null) return false;
+    const record = (
+      /** @type {{ name?: unknown, canonicalId?: unknown }} */
+      entry2
+    );
+    const fields = [record.name, record.canonicalId].filter((value) => typeof value === "string" && value.length > 0);
+    return fields.some((field) => {
+      const text = (
+        /** @type {string} */
+        field
+      );
+      if (text.trim().toLowerCase().includes(raw)) return true;
+      return normalizedQuery.length > 0 && normalizeAggregateSearchKey(text).includes(normalizedQuery);
+    });
+  });
+}
 
 // plugin-src/client/model-bulk.js
 function bulkButtonState(models, busy) {
@@ -9643,6 +10414,8 @@ var CODELY_ICON = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5
 var MAGICREW_ICON = "data:image/png;base64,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";
 var MARVIS_ICON = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiByeD0iNSIgZmlsbD0iIzBCNUZGRiIvPjxwYXRoIGQ9Ik01IDE4VjZoMi42bDQuNCA3LjFMMTYuNCA2SDE5djEyaC0yLjVWOS45bC0zLjkgNi4yaC0xLjJMNy41IDkuOVYxOEg1eiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg==";
 var AGNESCODE_ICON = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiByeD0iNSIgZmlsbD0iIzBGNzY2RSIvPjxwYXRoIGQ9Ik0xMS4xIDVoMS44TDE3IDE5aC0yLjZsLS45LTNIMTAuNWwtLjkgM0g3TDExLjEgNXoiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMTIgOS4ybC0xLjQgNC4zaDIuOEwxMiA5LjJ6IiBmaWxsPSIjMEY3NjZFIi8+PC9zdmc+";
+var TODAY_ICON = "data:image/png;base64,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";
+var QURWORK_ICON = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHZpZXdCb3g9Ii04IDcuNSA2NCAzMy41IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8cGF0aCBpZD0iU3VidHJhY3QiIGQ9Ik0xMi41IDExLjVDMTkuNDAzNiAxMS41IDI1IDE3LjA5NjQgMjUgMjRDMjUgMjUuOTMwNSAyNC41NjE0IDI3Ljc1ODIgMjMuNzc5OSAyOS4zOTA1QzIzLjc0MjkgMjkuNDY3NiAyMy42NDEgMjkuNDg0MyAyMy41ODA2IDI5LjQyMzhMMjEuNDgxMSAyNy4zMjQ0QzIwLjk1ODkgMjYuODAyMiAyMC43ODY1IDI2LjAzNzIgMjAuODk5NiAyNS4zMDc1QzIwLjk2NTYgMjQuODgxMyAyMSAyNC40NDQ3IDIxIDI0QzIxIDE5LjMwNTYgMTcuMTk0NCAxNS41IDEyLjUgMTUuNUM3LjgwNTU4IDE1LjUgNCAxOS4zMDU2IDQgMjRDNCAyOC42OTQ0IDcuODA1NTggMzIuNSAxMi41IDMyLjVDMTIuOTQ0NSAzMi41IDEzLjM4MSAzMi40NjU2IDEzLjgwNzEgMzIuMzk5NkMxNC41MzY4IDMyLjI4NjUgMTUuMzAxNyAzMi40NTg5IDE1LjgyMzggMzIuOTgxTDE3LjkyMzMgMzUuMDgwNkMxNy45ODM4IDM1LjE0MSAxNy45NjcxIDM1LjI0MjkgMTcuODkgMzUuMjc5OEMxNi4yNTc4IDM2LjA2MTIgMTQuNDMwMyAzNi41IDEyLjUgMzYuNUM1LjU5NjQ0IDM2LjUgMCAzMC45MDM2IDAgMjRDMCAxNy4wOTY0IDUuNTk2NDQgMTEuNSAxMi41IDExLjVaIiBmaWxsPSIjMEYxMTE1Ii8+CjxwYXRoIGlkPSJVbmlvbiIgZD0iTTM3LjA2NTkgMzIuMzM1OUw0MC41NzU5IDI0LjgwOTRDNDEuMjMyOCAyMy40MDA2IDQyLjY0NjUgMjIuNSA0NC4yMDEgMjIuNUg0NS44NzAyQzQ1Ljk2MTYgMjIuNSA0Ni4wMjIxIDIyLjU5NSA0NS45ODM1IDIyLjY3NzhMNDAuMDc2NiAzNS4zNDUyQzM5Ljc0ODEgMzYuMDQ5NyAzOS4wNDEyIDM2LjUgMzguMjYzOSAzNi41SDM1LjkzNTZDMzUuMTg4NiAzNi41IDM0LjUwMzkgMzYuMDgzOCAzNC4xNjAxIDM1LjQyMDZMMzAuNzUgMjguODQ0MkwyNy4zMzk5IDM1LjQyMDZDMjYuOTk2MSAzNi4wODM4IDI2LjMxMTQgMzYuNSAyNS41NjQ0IDM2LjVIMjIuOTk5OEMyMi40Njk0IDM2LjUgMjEuOTYwNyAzNi4yODkzIDIxLjU4NTYgMzUuOTE0MkwxMi4zNTk5IDI2LjY4ODVDMTIuMjgxMSAyNi42MDk3IDEyLjMzNjkgMjYuNDc1MSAxMi40NDgzIDI2LjQ3NTFIMTYuMTQ2OUMxNy4yMDc3IDI2LjQ3NTEgMTguMjI1MSAyNi44OTY1IDE4Ljk3NTMgMjcuNjQ2N0wyNC4xNzA5IDMyLjg0MjNMMjguOTc0NSAyMy41NzkzQzI5LjMxODMgMjIuOTE2MiAzMC4wMDMgMjIuNSAzMC43NSAyMi41QzMxLjQ5NjkgMjIuNSAzMi4xODE3IDIyLjkxNjIgMzIuNTI1NSAyMy41Nzk0TDM3LjA2NTkgMzIuMzM1OVoiIGZpbGw9IiMwRjExMTUiLz4KPHBhdGggaWQ9IlN0YXIgMyIgZD0iTTQ0LjI2NTUgMTQuMTMzNkM0NC4zNDYxIDEzLjkxNiA0NC42NTM5IDEzLjkxNiA0NC43MzQ1IDE0LjEzMzZMNDUuNDA1NCAxNS45NDY5QzQ1LjQzMDcgMTYuMDE1MyA0NS40ODQ3IDE2LjA2OTMgNDUuNTUzMSAxNi4wOTQ2TDQ3LjM2NjQgMTYuNzY1NUM0Ny41ODQgMTYuODQ2MSA0Ny41ODQgMTcuMTUzOSA0Ny4zNjY0IDE3LjIzNDVMNDUuNTUzMSAxNy45MDU0QzQ1LjQ4NDcgMTcuOTMwNyA0NS40MzA3IDE3Ljk4NDcgNDUuNDA1NCAxOC4wNTMxTDQ0LjczNDUgMTkuODY2NEM0NC42NTM5IDIwLjA4NCA0NC4zNDYxIDIwLjA4NCA0NC4yNjU1IDE5Ljg2NjRMNDMuNTk0NiAxOC4wNTMxQzQzLjU2OTMgMTcuOTg0NyA0My41MTUzIDE3LjkzMDcgNDMuNDQ2OSAxNy45MDU0TDQxLjYzMzYgMTcuMjM0NUM0MS40MTYgMTcuMTUzOSA0MS40MTYgMTYuODQ2MSA0MS42MzM2IDE2Ljc2NTVMNDMuNDQ2OSAxNi4wOTQ2QzQzLjUxNTMgMTYuMDY5MyA0My41NjkzIDE2LjAxNTMgNDMuNTk0NiAxNS45NDY5TDQ0LjI2NTUgMTQuMTMzNloiIGZpbGw9IiMwNjYxRkYiLz4KPC9zdmc+";
 var PROVIDER_ICONS = {
   codearts: CODEARTS_ICON,
   buddy: CODEBUDDY_ICON,
@@ -9703,6 +10476,12 @@ var PROVIDER_ICONS = {
   agnescode: AGNESCODE_ICON,
   // ⚠️ 国际站与国内站共用同一个占位（同产品、两套部署），与 magicrewintl 同型。
   agnescodeintl: AGNESCODE_ICON,
+  today: TODAY_ICON,
+  todayintl: TODAY_ICON,
+  // QuWork（2026-12-08，本 fork 独有）：官方 mark。漏加这行 ⇒
+  // `provider-registry.spec.ts` / `provider-icon-coverage.spec.ts` 的
+  // 「键集合 == registry id 集合」断言变红。
+  qurwork: QURWORK_ICON,
   aggregate: AGGREGATE_ICON,
   // ⚠️ Codely（Unity，本 fork 独有）：UI 先行阶段（registry 里 channel:false），
   //    但图标键集合守卫按**全量** registry 比对 —— 漏加这行会红（而非渲染空白图标）。
@@ -9810,6 +10589,7 @@ function compensationHint(state) {
 }
 
 // plugin-src/client/credit-window-ui.js
+var MAX_CREDIT_WINDOW_DAYS = 36500;
 function parseWindowInput(raw) {
   if (typeof raw !== "string") return null;
   const text = raw.trim();
@@ -9817,7 +10597,7 @@ function parseWindowInput(raw) {
   if (!/^\d+$/.test(text)) return null;
   const value = Number(text);
   if (!Number.isFinite(value)) return null;
-  if (value > 36500) return null;
+  if (value > MAX_CREDIT_WINDOW_DAYS) return null;
   return value;
 }
 function clampImminent(imminent, windowDays) {
@@ -9827,7 +10607,7 @@ function clampImminent(imminent, windowDays) {
   if (imminent <= windowDays) return { imminent, clamped: false };
   return { imminent: windowDays, clamped: true };
 }
-function computeCoverage(accounts, windowDays, imminentDays, now) {
+function computeCoverage(accounts, windowDays, imminentDays, now, imminentFloor = 0, expiringFloor = 0) {
   const empty = {
     imminentAccounts: 0,
     shortTermAccounts: 0,
@@ -9839,6 +10619,9 @@ function computeCoverage(accounts, windowDays, imminentDays, now) {
     permanentAmount: 0
   };
   if (!Array.isArray(accounts)) return empty;
+  const floorOf2 = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+  const iFloor = floorOf2(imminentFloor);
+  const eFloor = floorOf2(expiringFloor);
   const out = { ...empty, totalAccounts: accounts.length };
   for (const account of accounts) {
     const packages = account?.packages;
@@ -9855,17 +10638,34 @@ function computeCoverage(accounts, windowDays, imminentDays, now) {
     const shortTerm = Number(split.shortTerm) || 0;
     const permanent = (Number(split.permanent) || 0) + (Number(split.longTerm) || 0);
     const expired = Number(split.expired) || 0;
+    const countsImminent = imminent > iFloor;
+    const countsShortTerm = shortTerm > eFloor;
     out.imminentAmount += imminent;
     out.shortTermAmount += shortTerm;
     out.permanentAmount += permanent;
-    if (imminent > 0) out.imminentAccounts += 1;
-    if (shortTerm > 0) out.shortTermAccounts += 1;
+    if (countsImminent) out.imminentAccounts += 1;
+    if (countsShortTerm) out.shortTermAccounts += 1;
     if (permanent > 0) out.permanentAccounts += 1;
     if (imminent <= 0 && shortTerm <= 0 && permanent <= 0 && expired <= 0) {
       out.noCreditAccounts += 1;
     }
   }
   return out;
+}
+function parseFloorInput(text) {
+  if (typeof text !== "string") return void 0;
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return void 0;
+  if (!/^[0-9]+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) return null;
+  if (value > MAX_CREDIT_WINDOW_DAYS) return null;
+  return value;
+}
+function resolveFloor(parsed, saved) {
+  if (typeof parsed === "number") return parsed;
+  if (typeof saved === "number" && Number.isFinite(saved) && saved > 0) return saved;
+  return 0;
 }
 var MIN_VISIBLE_PERCENT = 3;
 function barPercent(amount, total) {
@@ -9957,6 +10757,13 @@ function isWindowDirty(input) {
   const draftImminent = typeof src.draftImminent === "string" ? src.draftImminent.trim() : "";
   if (String(saved.windowDays) !== draftWindow) return true;
   if (String(saved.imminentDays) !== draftImminent) return true;
+  const normFloor = (v) => {
+    if (typeof v === "string") return v.trim();
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return String(v);
+    return "";
+  };
+  if (normFloor(saved.imminentFloor) !== normFloor(src.draftImminentFloor)) return true;
+  if (normFloor(saved.expiringFloor) !== normFloor(src.draftExpiringFloor)) return true;
   const subDraft = src.subDraft;
   if (subDraft === null || typeof subDraft !== "object") return false;
   const savedSub = saved.subagent;
@@ -9981,16 +10788,18 @@ var PROVIDERS = Object.freeze(
 );
 function CreditWindowModal(props) {
   const { provider, providerLabel: providerLabel2, rpcCall, accounts, onClose } = props;
-  const [saved, setSaved] = React10.useState(null);
-  const [loadError, setLoadError] = React10.useState("");
-  const [busy, setBusy] = React10.useState(false);
-  const [saveError, setSaveError] = React10.useState("");
-  const [draftWindow, setDraftWindow] = React10.useState("");
-  const [draftImminent, setDraftImminent] = React10.useState("");
-  const [subDraft, setSubDraft] = React10.useState(null);
-  const [modelList, setModelList] = React10.useState(null);
-  const [rotationAccounts, setRotationAccounts] = React10.useState(null);
-  React10.useEffect(() => {
+  const [saved, setSaved] = React13.useState(null);
+  const [loadError, setLoadError] = React13.useState("");
+  const [busy, setBusy] = React13.useState(false);
+  const [saveError, setSaveError] = React13.useState("");
+  const [draftWindow, setDraftWindow] = React13.useState("");
+  const [draftImminent, setDraftImminent] = React13.useState("");
+  const [draftImminentFloor, setDraftImminentFloor] = React13.useState("");
+  const [draftExpiringFloor, setDraftExpiringFloor] = React13.useState("");
+  const [subDraft, setSubDraft] = React13.useState(null);
+  const [modelList, setModelList] = React13.useState(null);
+  const [rotationAccounts, setRotationAccounts] = React13.useState(null);
+  React13.useEffect(() => {
     let alive = true;
     void (async () => {
       try {
@@ -10003,6 +10812,8 @@ function CreditWindowModal(props) {
         setSaved(res);
         setDraftWindow(String(res.windowDays));
         setDraftImminent(String(res.imminentDays));
+        setDraftImminentFloor(res.imminentFloor ? String(res.imminentFloor) : "");
+        setDraftExpiringFloor(res.expiringFloor ? String(res.expiringFloor) : "");
         if (alive) {
           const sub = res?.subagent;
           setSubDraft({
@@ -10038,15 +10849,37 @@ function CreditWindowModal(props) {
   }, [provider]);
   const parsedWindow = parseWindowInput(draftWindow);
   const parsedImminent = parseWindowInput(draftImminent);
+  const parsedImminentFloor = parseFloorInput(draftImminentFloor);
+  const parsedExpiringFloor = parseFloorInput(draftExpiringFloor);
   const effectiveWindow = typeof parsedWindow === "number" ? parsedWindow : saved?.windowDays ?? 15;
   const rawImminent = typeof parsedImminent === "number" ? parsedImminent : saved?.imminentDays ?? 5;
   const { imminent: effectiveImminent, clamped } = clampImminent(rawImminent, effectiveWindow);
   const windowInvalid = parsedWindow === null;
   const imminentInvalid = parsedImminent === null;
-  const coverage = computeCoverage(accounts(), effectiveWindow, effectiveImminent, Date.now());
+  const effectiveImminentFloor = resolveFloor(parsedImminentFloor, saved?.imminentFloor);
+  const effectiveExpiringFloor = resolveFloor(parsedExpiringFloor, saved?.expiringFloor);
+  const coverage = computeCoverage(
+    accounts(),
+    effectiveWindow,
+    effectiveImminent,
+    Date.now(),
+    effectiveImminentFloor,
+    effectiveExpiringFloor
+  );
   const ranges = windowRangeLabels(effectiveWindow, effectiveImminent);
   const previewTotal = coverageTotal(coverage);
-  const dirty = isWindowDirty({ saved, draftWindow, draftImminent, subDraft });
+  const dirty = isWindowDirty({
+    saved,
+    draftWindow,
+    draftImminent,
+    subDraft,
+    /**
+     * ★ 两个阈值也要参与（2026-11-27）。
+     * ⚠️ 漏了它们的症状：用户只改阈值 ⇒ 保存按钮不亮 ⇒ **阈值静默改不掉**。
+     */
+    draftImminentFloor,
+    draftExpiringFloor
+  });
   const onSave = async () => {
     if (windowInvalid || imminentInvalid) return;
     setBusy(true);
@@ -10057,10 +10890,17 @@ function CreditWindowModal(props) {
       const imminentChanged = typeof parsedImminent === "number" && parsedImminent !== saved?.imminentDays;
       if (windowChanged) payload.windowDays = parsedWindow;
       if (imminentChanged) payload.imminentDays = parsedImminent;
+      const normFloorForCompare = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+      if (parsedImminentFloor !== null && normFloorForCompare(parsedImminentFloor) !== normFloorForCompare(saved?.imminentFloor)) {
+        payload.imminentFloor = normFloorForCompare(parsedImminentFloor);
+      }
+      if (parsedExpiringFloor !== null && normFloorForCompare(parsedExpiringFloor) !== normFloorForCompare(saved?.expiringFloor)) {
+        payload.expiringFloor = normFloorForCompare(parsedExpiringFloor);
+      }
       const subInvalid = validateSubagentDraft(subDraft);
       const subPayload = subInvalid.ok ? subagentPayloadOf(subDraft) : void 0;
       if (subPayload !== void 0) payload.subagent = subPayload;
-      if (payload.windowDays === void 0 && payload.imminentDays === void 0 && payload.subagent === void 0) {
+      if (payload.windowDays === void 0 && payload.imminentDays === void 0 && payload.subagent === void 0 && payload.imminentFloor === void 0 && payload.expiringFloor === void 0) {
         onClose();
         return;
       }
@@ -10071,6 +10911,8 @@ function CreditWindowModal(props) {
       setSaved(res);
       setDraftWindow(String(res.windowDays));
       setDraftImminent(String(res.imminentDays));
+      setDraftImminentFloor(res.imminentFloor ? String(res.imminentFloor) : "");
+      setDraftExpiringFloor(res.expiringFloor ? String(res.expiringFloor) : "");
       onClose();
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);
@@ -10096,24 +10938,26 @@ ${message}`);
       setSaved(res);
       setDraftWindow(String(res.windowDays));
       setDraftImminent(String(res.imminentDays));
+      setDraftImminentFloor(res.imminentFloor ? String(res.imminentFloor) : "");
+      setDraftExpiringFloor(res.expiringFloor ? String(res.expiringFloor) : "");
     } catch (caught) {
       setSaveError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
     }
   };
-  const field = (options) => React10.createElement(
+  const field = (options) => React13.createElement(
     "div",
     { className: "dim-jh-windowField" },
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-windowLabel" },
-      React10.createElement("span", {
+      React13.createElement("span", {
         className: "dim-jh-windowDot",
         "data-tone": options.tone
       }),
-      React10.createElement("span", null, options.label),
-      React10.createElement("input", {
+      React13.createElement("span", null, options.label),
+      React13.createElement("input", {
         type: "number",
         className: "dim-jh-windowInput",
         min: 0,
@@ -10124,8 +10968,44 @@ ${message}`);
         "aria-label": options.ariaLabel,
         "aria-invalid": options.invalid ? "true" : void 0
       }),
-      React10.createElement("span", { className: "dim-jh-windowUnit" }, "天"),
-      React10.createElement(
+      React13.createElement("span", { className: "dim-jh-windowUnit" }, "天"),
+      /**
+       * ★★★ **积分阈值输入**（2026-11-27 用户需求）。
+       *
+       * ## 用户原话
+       *
+       * > 「临期和短期窗口右侧，加上低于指定积分就算另一档位」
+       *
+       * ## 三条定稿排版（用户逐条确认过，别改）
+       *
+       * 1. **与窗口期同一行** —— `.dim-jh-windowLabel` 是 flex，本 span 直接跟在「天」后面；
+       * 2. **两个输入框都 52px** —— 共用 `.dim-jh-windowInput` 类（`text-align: center`）；
+       * 3. **覆盖徽标紧跟阈值** —— 下面的 `.dim-jh-windowCover` 是 `margin-left: 4px`
+       *   （**不是** `auto`，否则会被推到最右）。
+       *
+       * ## ⚠️ 关闭态用 `placeholder="0"` + 虚线框
+       *
+       * 空串 = 关闭（不降级）。虚线边框让用户一眼看出「这个没启用」——
+       * 实线 + 空白会被读成「正在加载」或「读取失败」。
+       *
+       * ⚠️ `maxLength=5`：上限 36500 是 5 位数，多一位必然是手误。
+       */
+      React13.createElement("span", { className: "dim-jh-windowUnit" }, "剩余<"),
+      React13.createElement("input", {
+        type: "number",
+        className: options.floorValue === "" ? "dim-jh-windowInput dim-jh-windowInputOff" : "dim-jh-windowInput",
+        min: 0,
+        step: 1,
+        maxLength: 5,
+        value: options.floorValue,
+        placeholder: "0",
+        onChange: (event) => options.onFloorChange(event.target.value),
+        "aria-label": options.floorAriaLabel,
+        "aria-invalid": options.floorInvalid ? "true" : void 0,
+        title: "低于该积分就不算这一档（提前切换到下一档）。留空 = 不启用"
+      }),
+      React13.createElement("span", { className: "dim-jh-windowUnit" }, "积分"),
+      React13.createElement(
         "span",
         {
           className: "dim-jh-windowCover",
@@ -10133,14 +11013,14 @@ ${message}`);
           title: `当前窗口下，本渠道有 ${options.count} 个账号的「${options.label.replace("窗口", "")}」积分`
         },
         "覆盖 ",
-        React10.createElement("b", null, options.count),
+        React13.createElement("b", null, options.count),
         " 个账号"
       )
     ),
-    React10.createElement("div", { className: "dim-jh-windowHint" }, options.hint),
-    options.warn === void 0 ? null : React10.createElement("div", { className: "dim-jh-windowWarn" }, options.warn)
+    React13.createElement("div", { className: "dim-jh-windowHint" }, options.hint),
+    options.warn === void 0 ? null : React13.createElement("div", { className: "dim-jh-windowWarn" }, options.warn)
   );
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -10148,7 +11028,7 @@ ${message}`);
         if (event.target === event.currentTarget) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal dim-jh-windowModal",
@@ -10156,26 +11036,26 @@ ${message}`);
         "aria-modal": "true",
         "aria-label": `${providerLabel2} 分档窗口`
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, "积分分档窗口"),
-          React10.createElement("span", { className: "dim-jh-modalSubtitle" }, providerLabel2)
+          React13.createElement("strong", null, "积分分档窗口"),
+          React13.createElement("span", { className: "dim-jh-modalSubtitle" }, providerLabel2)
         ),
-        React10.createElement("button", {
+        React13.createElement("button", {
           className: "dim-jh-btn",
           onClick: onClose,
           title: "关闭"
         }, "×")
       ),
-      loadError !== "" ? React10.createElement(
+      loadError !== "" ? React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement("p", { className: "dim-jh-modalHint" }, `读取当前设置失败：${loadError}`)
-      ) : React10.createElement(
+        React13.createElement("p", { className: "dim-jh-modalHint" }, `读取当前设置失败：${loadError}`)
+      ) : React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
         // ★ 临期在上、短期在下（与预览的三档顺序一致）
@@ -10186,8 +11066,17 @@ ${message}`);
           value: draftImminent,
           invalid: imminentInvalid,
           onChange: setDraftImminent,
+          /**
+           * ★ **`floorValue` 必须传**（2026-11-27 上游审计 D2）。
+           * 漏了它 ⇒ `field()` 里 `options.floorValue` 恒 `undefined` ⇒
+           * 输入框**不受控、恒空白、永不进虚线态**（看起来像「没这个功能」）。
+           */
+          floorValue: draftImminentFloor,
+          floorInvalid: parsedImminentFloor === null,
+          onFloorChange: setDraftImminentFloor,
+          floorAriaLabel: "临期积分下限",
           count: coverage.imminentAccounts,
-          hint: `距过期 < ${effectiveImminent} 天 → 算「临期」。来源：${describeWindowSource(saved?.source, saved?.windowDays, saved?.imminentDays)}`
+          hint: `距过期 < ${effectiveImminent} 天` + (effectiveImminentFloor > 0 ? ` 且 剩余 ≥ ${effectiveImminentFloor} 积分` : "") + ` → 算「临期」。来源：${describeWindowSource(saved?.source, saved?.windowDays, saved?.imminentDays)}`
         }),
         field({
           tone: "short",
@@ -10196,28 +11085,34 @@ ${message}`);
           value: draftWindow,
           invalid: windowInvalid,
           onChange: setDraftWindow,
+          /** ★ 短期档的积分下限（2026-11-27）。 */
+          floorValue: draftExpiringFloor,
+          floorInvalid: parsedExpiringFloor === null,
+          onFloorChange: setDraftExpiringFloor,
+          floorAriaLabel: "短期积分下限",
           count: coverage.shortTermAccounts,
-          hint: `距过期 ≤ ${effectiveWindow} 天 → 算「短期」（含上面的临期）。来源：${describeWindowSource(saved?.source, saved?.windowDays, saved?.imminentDays)}`,
+          hint: `距过期 ≤ ${effectiveWindow} 天` + (effectiveExpiringFloor > 0 ? ` 且 剩余 ≥ ${effectiveExpiringFloor} 积分` : "") + ` → 算「短期」（含上面的临期）。来源：${describeWindowSource(saved?.source, saved?.windowDays, saved?.imminentDays)}`,
           warn: clamped ? `⚠️ 临期窗口不能大于短期窗口，已按 ${effectiveWindow} 天计算` : "⚠️ 临期窗口必须 ≤ 短期窗口"
         }),
-        windowInvalid || imminentInvalid ? React10.createElement(
+        windowInvalid || imminentInvalid || parsedImminentFloor === null || parsedExpiringFloor === null ? React13.createElement(
           "p",
           { className: "dim-jh-modalHint dim-jh-windowInvalid" },
           windowInvalid ? "短期窗口" : "",
           windowInvalid && imminentInvalid ? " 与 " : "",
           imminentInvalid ? "临期窗口" : "",
-          " 必须是 0 ~ 36500 之间的整数"
+          windowInvalid || imminentInvalid ? " 必须是 0 ~ 36500 之间的整数" : "",
+          parsedImminentFloor === null || parsedExpiringFloor === null ? `${windowInvalid || imminentInvalid ? "；" : ""}积分下限必须是 0 ~ 36500 之间的整数` : ""
         ) : null,
         // ---- 实时预览 ----
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-windowPreview" },
-          React10.createElement("div", { className: "dim-jh-windowPreviewTitle" }, "改动后预览（本渠道当前余额，按新窗口重新分档）"),
+          React13.createElement("div", { className: "dim-jh-windowPreviewTitle" }, "改动后预览（本渠道当前余额，按新窗口重新分档）"),
           ...[
             ["imminent", ranges.imminent, coverage.imminentAmount],
             ["short", ranges.shortTerm, coverage.shortTermAmount],
             ["permanent", ranges.permanent, coverage.permanentAmount]
-          ].map(([tone, text, amount]) => React10.createElement(
+          ].map(([tone, text, amount]) => React13.createElement(
             "div",
             { key: tone, className: "dim-jh-windowPreviewRow" },
             /**
@@ -10230,21 +11125,21 @@ ${message}`);
              *    肉眼完全看不见（用户会以为「进度条又没渲染」）。
              *    分两行后条宽 ≈ 245px，同一比例下是 **5px**，可见。
              */
-            React10.createElement(
+            React13.createElement(
               "div",
               { className: "dim-jh-windowPreviewHead" },
-              React10.createElement("span", { className: "dim-jh-windowDot", "data-tone": tone }),
-              React10.createElement("span", { className: "dim-jh-windowPreviewRange" }, text),
-              React10.createElement("span", { className: "dim-jh-windowPreviewAmount" }, formatAmount(amount))
+              React13.createElement("span", { className: "dim-jh-windowDot", "data-tone": tone }),
+              React13.createElement("span", { className: "dim-jh-windowPreviewRange" }, text),
+              React13.createElement("span", { className: "dim-jh-windowPreviewAmount" }, formatAmount(amount))
             ),
             /**
              * 进度条（色柱条）：宽度 = 该档金额 / 三档总额。
              * 见 `barPercent` 的注释（含「最小可见宽度 2%」的理由）。
              */
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-windowPreviewBar" },
-              React10.createElement("span", {
+              React13.createElement("span", {
                 className: "dim-jh-windowPreviewFill",
                 "data-tone": tone,
                 style: { width: `${barPercent(amount, previewTotal)}%` }
@@ -10268,20 +11163,20 @@ ${message}`);
          *
          * ⚠️ 只在「选了固定帐号」时多一行账号下拉 —— 其余模式不需要额外输入。
          */
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-subagentSection" },
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-subagentTitle" },
-            React10.createElement("span", null, "子代理设置"),
-            React10.createElement("span", { className: "dim-jh-subagentNew" }, "新")
+            React13.createElement("span", null, "子代理设置"),
+            React13.createElement("span", { className: "dim-jh-subagentNew" }, "新")
           ),
-          React10.createElement("div", { className: "dim-jh-subagentLabel" }, "轮换起点"),
-          React10.createElement(
+          React13.createElement("div", { className: "dim-jh-subagentLabel" }, "轮换起点"),
+          React13.createElement(
             "div",
             { className: "dim-jh-subagentSeg" },
-            SUBAGENT_MODE_LABELS.map(([id, label]) => React10.createElement("button", {
+            SUBAGENT_MODE_LABELS.map(([id, label]) => React13.createElement("button", {
               key: id,
               type: "button",
               className: "dim-jh-subagentSegBtn",
@@ -10296,7 +11191,7 @@ ${message}`);
               }))
             }, label))
           ),
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-subagentHint" },
             subagentHintOf(subDraft?.startMode ?? "follow")
@@ -10307,11 +11202,11 @@ ${message}`);
            * ⚠️ 选项来自 `account.getRotation` 的 `accounts`（位次 + 昵称），
            *   与「主代理起点」那个下拉**同一个数据源**（用户看到的位次一致）。
            */
-          (subDraft?.startMode ?? "follow") === "fixed" ? React10.createElement(
+          (subDraft?.startMode ?? "follow") === "fixed" ? React13.createElement(
             "div",
             { className: "dim-jh-subagentFixed" },
-            React10.createElement("span", { className: "dim-jh-subagentFixedLabel" }, "固定使用"),
-            React10.createElement("select", {
+            React13.createElement("span", { className: "dim-jh-subagentFixedLabel" }, "固定使用"),
+            React13.createElement("select", {
               className: "dim-jh-subagentSelect",
               disabled: busy,
               value: String(subDraft?.fixedPosition ?? 1),
@@ -10319,17 +11214,17 @@ ${message}`);
                 const pos = Number(event.target.value);
                 setSubDraft((prev) => ({ ...prev, fixedPosition: Number.isInteger(pos) ? pos : 1 }));
               }
-            }, (Array.isArray(rotationAccounts) ? rotationAccounts : []).map((acct) => React10.createElement("option", {
+            }, (Array.isArray(rotationAccounts) ? rotationAccounts : []).map((acct) => React13.createElement("option", {
               key: acct.position,
               value: String(acct.position)
             }, `位次 ${acct.position} · ${acct.nickname ?? "（无名）"}`)))
           ) : null,
           /* ---- 模型 + 思考强度 ---- */
-          React10.createElement("div", { className: "dim-jh-subagentLabel" }, "模型"),
-          React10.createElement(
+          React13.createElement("div", { className: "dim-jh-subagentLabel" }, "模型"),
+          React13.createElement(
             "div",
             { className: "dim-jh-subagentModelRow" },
-            React10.createElement(
+            React13.createElement(
               "select",
               {
                 className: "dim-jh-subagentSelect dim-jh-subagentSelectWide",
@@ -10345,8 +11240,8 @@ ${message}`);
                   }));
                 }
               },
-              React10.createElement("option", { value: "" }, "跟随主代理"),
-              (Array.isArray(modelList) ? modelList : []).map((m) => React10.createElement("option", {
+              React13.createElement("option", { value: "" }, "跟随主代理"),
+              (Array.isArray(modelList) ? modelList : []).map((m) => React13.createElement("option", {
                 key: m.id,
                 value: m.id
               }, m.name))
@@ -10357,12 +11252,12 @@ ${message}`);
               const efforts = Array.isArray(entry2?.efforts) ? entry2.efforts : [];
               if (efforts.length === 0) {
                 if (subDraft?.model === void 0 || subDraft.model.length === 0) return null;
-                return React10.createElement("span", {
+                return React13.createElement("span", {
                   className: "dim-jh-subagentNoEffort",
                   title: "该模型未提供思考档位（上游目录没有下发），选它时无法指定强度"
                 }, "该模型无思考档位");
               }
-              return React10.createElement("select", {
+              return React13.createElement("select", {
                 className: "dim-jh-subagentSelect dim-jh-subagentEffort",
                 disabled: busy,
                 title: "思考强度（默认取最强档）",
@@ -10371,24 +11266,24 @@ ${message}`);
                   ...prev,
                   reasoningEffort: event.target.value.length === 0 ? void 0 : event.target.value
                 }))
-              }, efforts.map((e) => React10.createElement("option", { key: e.id, value: e.id }, e.name)));
+              }, efforts.map((e) => React13.createElement("option", { key: e.id, value: e.id }, e.name)));
             })()
           )
         ),
-        saveError === "" ? null : React10.createElement("p", { className: "dim-jh-modalHint dim-jh-windowInvalid" }, saveError)
+        saveError === "" ? null : React13.createElement("p", { className: "dim-jh-modalHint dim-jh-windowInvalid" }, saveError)
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalActions" },
-        React10.createElement("button", {
+        React13.createElement("button", {
           className: "dim-jh-btn",
           disabled: busy,
           title: "清除本渠道设置，回落环境变量或内置默认",
           onClick: () => void onReset()
         }, "恢复默认"),
-        React10.createElement("span", { className: "dim-jh-windowSpacer" }),
-        React10.createElement("button", { className: "dim-jh-btn", disabled: busy, onClick: onClose }, "取消"),
-        React10.createElement("button", {
+        React13.createElement("span", { className: "dim-jh-windowSpacer" }),
+        React13.createElement("button", { className: "dim-jh-btn", disabled: busy, onClick: onClose }, "取消"),
+        React13.createElement("button", {
           className: "dim-jh-btn",
           "data-kind": "primary",
           /**
@@ -10396,7 +11291,12 @@ ${message}`);
            * `dirty` 这个变量原先**全文件只有定义、没有消费方**（死变量），
            * 于是「没改动也能点保存」⇒ 见 `onSave` 里那段缺陷说明。
            */
-          disabled: busy || windowInvalid || imminentInvalid || !dirty,
+          /**
+           * ★ **两个阈值非法也要禁用保存**（2026-11-27 上游审计 D2）。
+           * 漏了它们 ⇒ 用户输 `abc` 仍能点保存 ⇒ 后端拒绝（bad-request）⇒
+           * 用户看到一条「保存失败」却不知道是哪个框的问题。
+           */
+          disabled: busy || windowInvalid || imminentInvalid || parsedImminentFloor === null || parsedExpiringFloor === null || !dirty,
           onClick: () => void onSave()
         }, busy ? "保存中…" : "保存")
       )
@@ -10422,14 +11322,39 @@ var PROVIDERS_WITH_LOOPBACK_CALLBACK = /* @__PURE__ */ new Set([
 ]);
 var ACCIO_DAILY_BUCKET = "每日积分";
 var CHECKIN_SAVE_TIMEOUT_MS = 15e3;
+var CHECKIN_BALANCE_REFRESH_TIMEOUT_MS = 15e3;
+var CHECKIN_FORCE_MIN_INTERVAL_MS = 6e4;
+async function rpcCallWithTimeout(rpcCall, method, payload, timeoutMs) {
+  const controller = typeof AbortController === "function" ? new AbortController() : void 0;
+  let timer;
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(`补读超时（${Math.round(timeoutMs / 1e3)} 秒未响应）`);
+      error.name = "TimeoutError";
+      try {
+        controller?.abort(error);
+      } catch {
+      }
+      reject(error);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      rpcCall(method, payload, controller?.signal),
+      timeout
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 var ACCIO_DAILY_REWARD_NOTE = "Accio 的每日积分由服务端在登录时发放，有效期 24 小时，次日刷新、不累积。它没有可调用的领取接口 —— 要重新拿到这份每日额度，请删除该账号后重新登录一次。";
 function ProviderLogo({ provider }) {
   const p = PROVIDERS.find((p2) => p2.id === provider);
   if (!p) return null;
-  return React10.createElement(
+  return React13.createElement(
     "span",
     { className: `dim-jh-providerIcon ${p.logoClass}` },
-    React10.createElement("img", { src: p.icon, alt: "", width: 20, height: 20 })
+    React13.createElement("img", { src: p.icon, alt: "", width: 20, height: 20 })
   );
 }
 function formatTime(ts) {
@@ -10496,21 +11421,21 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
   const unit = all.find((p) => p && p.unit)?.unit;
   const label = provider === "modelscope" ? "魔粒" : unitLabel(unit);
   if (loading) {
-    return React10.createElement(
+    return React13.createElement(
       "div",
       rowProps,
-      React10.createElement("dt", null, label),
-      React10.createElement("dd", { "data-tone": "muted" }, "读取中…"),
+      React13.createElement("dt", null, label),
+      React13.createElement("dd", { "data-tone": "muted" }, "读取中…"),
       // 读取中也要挂按钮：否则按钮会在读数到达的那一瞬从右侧跳出来。
       actions === void 0 ? null : actions
     );
   }
   if (error || !balance) {
-    return React10.createElement(
+    return React13.createElement(
       "div",
       rowProps,
-      React10.createElement("dt", null, label),
-      React10.createElement(
+      React13.createElement("dt", null, label),
+      React13.createElement(
         "dd",
         { "data-tone": "warn", title: error || "查询失败" },
         error || "查询失败"
@@ -10597,12 +11522,12 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
     accioResetNote ? ACCIO_DAILY_REWARD_NOTE : null
   ].filter(Boolean).join("\n");
   const hoverTitle = [lineText, hoverGlossary, quotaDetail ?? detail].filter(Boolean).join("\n\n") || void 0;
-  return React10.createElement(
+  return React13.createElement(
     "div",
     rowProps,
     // ⚠ 标签按单位走：ZCode 是 token，显示「Token」而不是「积分」。
-    React10.createElement("dt", null, label),
-    React10.createElement(
+    React13.createElement("dt", null, label),
+    React13.createElement(
       "dd",
       {
         className: "dim-jh-creditValue",
@@ -10612,23 +11537,23 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
       },
       // ⚠️ 配额窗口显示**逐窗口百分比**而不是均值：均值（94.5）既不是上游给的数，
       // 在「额度」这个标签下更会被读成 94.5 个积分。见 quotaText 的注释。
-      React10.createElement("strong", { className: "dim-jh-creditTotal" }, mainText),
-      dailyGrantExpiry ? React10.createElement("span", { className: "dim-jh-creditPools" }, dailyGrantExpiry) : null,
+      React13.createElement("strong", { className: "dim-jh-creditTotal" }, mainText),
+      dailyGrantExpiry ? React13.createElement("span", { className: "dim-jh-creditPools" }, dailyGrantExpiry) : null,
       // 跨量纲附注（MonkeyCode 的每日额度）：与 loomy 的 `每日 5000` 同位置、同样式，
       // 只是**不参与**上面的合计 —— 单位不同，不能相加（用户 2026-11-02 定调）。
-      crossUnitText === null ? null : React10.createElement("span", { className: "dim-jh-creditPools" }, crossUnitText),
+      crossUnitText === null ? null : React13.createElement("span", { className: "dim-jh-creditPools" }, crossUnitText),
       // 当日池分桶（loomy / raccoon）：`formatPoolSplitLine` 已覆盖原先硬编码的
       // loomy 两池判据，且对 Raccoon 的「每日积分」同样成立（用户 2026-09-29 要求）。
       // ⚠ 数字按**包自身的单位**格式化（remote 的单位支持）：池可能来自
       // 不同 provider，不能假定都是积分。
-      poolSplitText ? React10.createElement("span", { className: "dim-jh-creditPools" }, poolSplitText) : null,
+      poolSplitText ? React13.createElement("span", { className: "dim-jh-creditPools" }, poolSplitText) : null,
       // 两个 buddy + TRAE + LobsterAI + OfficeAce：按「会不会近期作废」分**三档**，
       // 与选号判据同一套规则（后端只分两档，前端把「真永久」与「到期还远」拆开着色）。
       // 这条也解释了「锁定永久积分后为什么没有可用账号」——临期桶是 0。
       // ⚠️ 用词「长期」不是「永久」：有到期日的积分即使很远也不叫永久（用户定）；
       //    只有**服务端没给到期时间**的才是真·永久（绿）。
       // ⚠️ Accio 的逐池列（与 loomy 的 `poolSplitText` 同位置、同样式，故视觉统一）。
-      namedPoolText ? React10.createElement("span", { className: "dim-jh-creditPools" }, namedPoolText) : null,
+      namedPoolText ? React13.createElement("span", { className: "dim-jh-creditPools" }, namedPoolText) : null,
       /**
        * ⚠️ Accio 的每日额度重置倒计时（**唯一**与 loomy 不同的附注）。
        *
@@ -10636,7 +11561,7 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
        * 「还有多久刷新」是用户唯一能据此决定「现在要不要用掉」的信息。
        * ⚠️ 它放在**积分行内**（而不是另起区块）—— 这正是 2026-10-13 的统一要求。
        */
-      accioResetNote ? React10.createElement("span", {
+      accioResetNote ? React13.createElement("span", {
         className: "dim-jh-creditPools"
         // ⚠️ **不能**在这里再挂 title（见 hoverTitle 上方「子元素 title 会抢走
         //    父级 title」的注释）。说明文字已并入 hoverTitle。
@@ -10646,16 +11571,16 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
       // ⚠️ 用词「长期」不是「永久」：这些积分都有到期日，只是较远（用户定）。
       // ⚠️ 与上面的池分桶互斥：有当日池的（loomy / raccoon）走池名分桶，
       // 没有的走到期时间分桶。
-      !poolSplitText && expiryParts.length > 0 ? React10.createElement("span", {
+      !poolSplitText && expiryParts.length > 0 ? React13.createElement("span", {
         className: "dim-jh-creditPools"
         // ⚠️ 同上：名词解释已并入 hoverTitle，这里不再挂 title。
       }, expiryParts.flatMap((part, index) => {
-        const node = React10.createElement("span", {
+        const node = React13.createElement("span", {
           key: part.key,
           className: "dim-jh-creditPoolPart",
           "data-tone": part.tone
         }, part.countdown === void 0 ? part.text : `${part.text}（${part.countdown}）`);
-        return index === 0 ? [node] : [React10.createElement("span", { key: `sep-${part.key}`, className: "dim-jh-creditPoolSep" }, " · "), node];
+        return index === 0 ? [node] : [React13.createElement("span", { key: `sep-${part.key}`, className: "dim-jh-creditPoolSep" }, " · "), node];
       })) : null,
       /**
        * **独立池**提示（2026-10-21 用户报障「没标注星火专属」）。
@@ -10667,7 +11592,7 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
        * ⚠️ `exclusiveRemaining === 0` 时不渲染 ⇒ 没有独立池的 provider
        *    （现有全部）行为**逐字不变**。
        */
-      exclusiveRemaining > 0 ? React10.createElement("span", {
+      exclusiveRemaining > 0 ? React13.createElement("span", {
         className: "dim-jh-creditExclusive"
         // ⚠️ 独立池的说明已并入 hoverTitle，这里不再挂 title。
       }, `另有 ${formatUnits(exclusiveRemaining, unit) ?? exclusiveRemaining} 专属（不计入）`) : null,
@@ -10676,7 +11601,7 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
       // （用户报障原文：「不要渲染 / 2/2 个资源包有效」）。窗口自身的读数
       // 已由上面的 `quotaText` 逐条列出，这里再补一句纯属噪音。
       // ⚠️ 非配额单位（真正由多个资源包构成余额的 provider）行为**逐字不变**。
-      quotaText === null && !poolSplitText && expiryParts.length === 0 && all.length > 1 ? React10.createElement(
+      quotaText === null && !poolSplitText && expiryParts.length === 0 && all.length > 1 ? React13.createElement(
         "span",
         { className: "dim-jh-creditPackages" },
         `${activeCount}/${all.length} 个资源包有效`
@@ -10688,13 +11613,13 @@ function CreditBalanceRow({ balance, error, loading, windowDays, imminentDays, p
        * ⚠️ 配额单位下恒不渲染（`expiredTotal` 就是 0），留着分支只为不改变
        * 其它 provider 的行为。
        */
-      balance.expiredTotal > 0 ? React10.createElement(
+      balance.expiredTotal > 0 ? React13.createElement(
         "span",
         { className: "dim-jh-creditExpired" },
         `另有 ${formatUnits(balance.expiredTotal, unit)} 已失效`
       ) : null,
       // 用量（2026-11-02 三审 F🟡-8，见上方 hover 那段注释）。未下发用量时不渲染。
-      balance.usage ? React10.createElement(
+      balance.usage ? React13.createElement(
         "span",
         { className: "dim-jh-creditUsage" },
         `${balance.usage.label} ${formatUnits(balance.usage.amount, balance.usage.unit) ?? balance.usage.amount}`
@@ -10713,7 +11638,6 @@ function proxyModalComponent(provider) {
   if (provider === "gemini") return GeminiProxyModal;
   if (provider === "minimaxintl") return MinimaxIntlProxyModal;
   if (provider === "qoder") return QoderProxyModal;
-  if (provider === "qodercn") return QoderProxyModal;
   return provider === "opencode" ? OpencodeProxyModal : null;
 }
 function AccountCard({
@@ -10751,7 +11675,9 @@ function AccountCard({
   // 同为 props 存在性开关（而非 provider 硬判断），见各自按钮处注释。
   onEditMonkeycodeKey,
   onEditBaizhiKey,
-  onReadSession
+  onReadSession,
+  onEditTodayCookie,
+  networkState
 }) {
   const limitState = accountLimitActionState(account);
   const rateLimits = limitState.activeRateLimits.map(({ modelId, resetAt }) => [modelId, resetAt]);
@@ -10767,7 +11693,8 @@ function AccountCard({
     now: Date.now()
   }) : null;
   const accountTitle = packageTooltip ?? (showPackageList && creditsLoading ? "资源包加载中…" : void 0);
-  const actionsNode = React10.createElement(
+  const accountProxyMark = accountProxyBadge(account, provider, networkState);
+  const actionsNode = React13.createElement(
     "div",
     { className: "dim-jh-accountActions" },
     // 新手任务：全仓库**所有** `credits.onboardingTasks: true` 的渠道共用这一个按钮
@@ -10787,14 +11714,14 @@ function AccountCard({
     // 于是国际站用户 hover 看到「合计 10000 积分」、点下去显示「无任务可领」，
     // 与 `src/magicrew-checkin.ts` 那条「0 项不得报已全部完成」的纪律正相反。
     // ⇒ 改成不带金额的通用文案。
-    onClaimOnboarding ? React10.createElement("button", {
+    onClaimOnboarding ? React13.createElement("button", {
       className: "dim-jh-btn dim-jh-iconBtn",
       // tooltip 说明「是什么 + 一次性」，金额由点开后的结果面板给（那里是实测值）
       title: "领取新手任务（一次性奖励，每个账号仅能领取一次；具体金额以领取结果为准）",
       "aria-label": "领取新手任务",
       disabled: busy || onboardingBusy,
       onClick: () => onClaimOnboarding(account.id)
-    }, onboardingBusy ? "领取中…" : React10.createElement(
+    }, onboardingBusy ? "领取中…" : React13.createElement(
       "svg",
       {
         width: 14,
@@ -10809,10 +11736,10 @@ function AccountCard({
         focusable: "false"
       },
       // 礼物盒：盒身 + 盖子 + 竖带 + 蝴蝶结
-      React10.createElement("rect", { x: 3, y: 8, width: 18, height: 4, rx: 1 }),
-      React10.createElement("path", { d: "M12 8v13" }),
-      React10.createElement("path", { d: "M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" }),
-      React10.createElement("path", { d: "M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" })
+      React13.createElement("rect", { x: 3, y: 8, width: 18, height: 4, rx: 1 }),
+      React13.createElement("path", { d: "M12 8v13" }),
+      React13.createElement("path", { d: "M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" }),
+      React13.createElement("path", { d: "M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" })
     )) : null,
     // 卡片级「重测 / 重置」同样只对会限流的 provider 有意义
     // （Loomy 不返回限流错误，故这两个按钮对它永远禁用 —— 直接不渲染）。
@@ -10826,14 +11753,14 @@ function AccountCard({
     // ⚠️ 该行是 `flex-wrap: nowrap`，多一个按钮就可能溢出（见上方礼物图标
     // 按钮的注释）。故「测试」放在最前，且**只有**在 provider 同时登记了
     // 测试与重测时才会出现 6 个按钮 —— 当前没有任何 provider 两者皆登记。
-    onTest ? React10.createElement("button", {
+    onTest ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: TEST_HELP,
       // 不依赖 hasAnyLimit：测试的意义正是「没有标记时也能探活」。
       disabled: busy,
       onClick: () => onTest(account.id)
     }, "测试") : null,
-    showRateLimitActions ? React10.createElement("button", {
+    showRateLimitActions ? React13.createElement("button", {
       className: "dim-jh-btn",
       // ⚠️ 「重测」只测**已有模型标记**的模型（`retestAccount` 在零标记时
       //    一次请求都不发）。封禁标记不算模型标记 ⇒ 纯封禁账号上它按了也没反应，
@@ -10842,7 +11769,7 @@ function AccountCard({
       disabled: busy || !hasAnyModelLimit,
       onClick: () => onRetest(account.id)
     }, "重测") : null,
-    showRateLimitActions ? React10.createElement("button", {
+    showRateLimitActions ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: RESET_HELP,
       disabled: busy || !hasAnyLimit,
@@ -10857,7 +11784,7 @@ function AccountCard({
     // provider 列表，也避免以后新增同类 provider 时漏改。
     // 位置在「停用」之后、「删除」之前：删除按钮带 data-kind='danger'，
     // 是这一行的视觉终点，不能被挤到中间。
-    onOpenProxy ? React10.createElement("button", {
+    onOpenProxy ? React13.createElement("button", {
       className: "dim-jh-btn",
       // ⚠️ tooltip 必须解释「不设置会怎样」。四家语义不同，故按各自的
       // 池字段分流文案：
@@ -10868,18 +11795,18 @@ function AccountCard({
       // ⚠️ 顺序有语义：`opencodeProxy` 用真值判（它一配就非空），其余三家
       // 必须用 `!== undefined`（「未设置 = undefined、已清除 = 空串」两种
       // 状态在 UI 上必须区分，见 `src/types.ts` 各字段的注释）。
-      title: account.opencodeProxy ? "出口代理：" + account.opencodeProxy + "（点击修改）" : account.minimaxIntlProxy !== void 0 ? "出口代理：" + (account.minimaxIntlProxy || "直连") + "（点击修改）" : account.geminiProxy !== void 0 ? "出口代理：" + (account.geminiProxy || "直连") + "（点击修改）" : account.qoderProxy !== void 0 ? "出口代理：" + (account.qoderProxy || "直连") + "（点击修改）" : "设置该账号的出口代理；不设置则直连本机（等于与其它未设代理的账号共享本机出口 IP）",
+      title: account.opencodeProxy ? "出口代理：" + (account.opencodeProxy === "direct" ? "强制直连（忽略渠道代理）" : redactProxyText(account.opencodeProxy)) + "（点击修改）" : account.minimaxIntlProxy !== void 0 ? "出口代理：" + (account.minimaxIntlProxy === "direct" ? "强制直连（忽略渠道代理）" : redactProxyText(account.minimaxIntlProxy) || "留空（点击查看继承来源）") : account.geminiProxy !== void 0 ? "出口代理：" + (account.geminiProxy === "direct" ? "强制直连（忽略渠道代理）" : redactProxyText(account.geminiProxy) || "留空（点击查看继承来源）") : account.qoderProxy !== void 0 ? "出口代理：" + (account.qoderProxy === "direct" ? "强制直连（忽略渠道代理）" : redactProxyText(account.qoderProxy) || "留空（点击查看继承来源）") : "设置该账号的出口代理（留空会按配置继承；都未配置则共享本机出口 IP）",
       onClick: () => onOpenProxy(
         account.id,
         account.opencodeProxy || account.minimaxIntlProxy || account.geminiProxy || account.qoderProxy || ""
       )
     }, "代理") : null,
-    onOpenWebSession ? React10.createElement("button", {
+    onOpenWebSession ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: account.qoderWebSession ? "网页会话：已保存（资源包按官网明细显示逐笔到期，点击修改）" : "粘贴官网登录 Cookie，显示资源包每一笔的到期日；不设置则按领取记录推算",
       onClick: () => onOpenWebSession(account.id, Boolean(account.qoderWebSession))
     }, account.qoderWebSession ? "会话✓" : "会话") : null,
-    onRotateFingerprint ? React10.createElement("button", {
+    onRotateFingerprint ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: "轮换该账号的指纹（生成新的 project id；用于怀疑多个账号被关联时）",
       disabled: busy,
@@ -10892,7 +11819,7 @@ function AccountCard({
     //    而非 `provider === 'modelscope'` 硬判断。
     //    ⚠️ tooltip 里给的是**宿主算好的打码串**（`modelscopeKeyMask`）——
     //    客户端不自己打码，避免与 `maskModelscopeKey` 两份实现漂移。
-    onEditModelscopeKey ? React10.createElement("button", {
+    onEditModelscopeKey ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: account.modelscopeKeyMask ? "访问令牌：" + account.modelscopeKeyMask + "（点击修改）" : "设置该账号的访问令牌（ms-…）",
       disabled: busy,
@@ -10902,7 +11829,7 @@ function AccountCard({
     //    props 存在性开关（而非 provider 硬判断）；tooltip 给宿主算好的打码串
     //    （`qiniuKeyMask`），客户端不自己打码，避免与宿主 `maskQiniuKey` 漂移。
     //    Key 形状无固定前缀（≥16 位），故占位文案不写 `ms-…` 这类前缀。
-    onEditQiniuKey ? React10.createElement("button", {
+    onEditQiniuKey ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: account.qiniuKeyMask ? "API Key：" + account.qiniuKeyMask + "（点击修改）" : "设置该账号的 API Key",
       disabled: busy,
@@ -10912,7 +11839,7 @@ function AccountCard({
     //    tooltip 给的是宿主算好的打码串（`monkeycodeKeyMask`），客户端不自己打码；
     //    `hasSession === false` 时提一句——那意味着积分 / 每日额度 / 签到都不可用
     //    （它们全靠浏览器登录攒下的 HttpOnly `session_cookie`）。
-    onEditMonkeycodeKey ? React10.createElement("button", {
+    onEditMonkeycodeKey ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: (account.monkeycodeKeyMask ? "API Key：" + account.monkeycodeKeyMask + "（点击修改）" : "设置该账号的 API Key 与签名密钥（oma_…）") + (account.monkeycodeHasSession === false ? "｜未读取网页登录态：积分/额度/签到不可用（点「改 Key」补填 session cookie，或删掉用浏览器登录重新添加）" : ""),
       disabled: busy,
@@ -10920,7 +11847,7 @@ function AccountCard({
     }, "改 Key") : null,
     // ⚠️ **本 fork 独有**（百智云）：改 `sk-` API Key。走 `baizhi.setApiKey`（读旧凭据再合并），
     //    不会冲掉控制台登录态 `session_cookie`。
-    onEditBaizhiKey ? React10.createElement("button", {
+    onEditBaizhiKey ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: account.baizhiKeyMask ? "API Key：" + account.baizhiKeyMask + "（点击修改）" : "设置该账号的 API Key（sk-…，在大模型商店 console/keys 生成）",
       disabled: busy,
@@ -10937,12 +11864,18 @@ function AccountCard({
     //   ⇒ 两套凭据**没有**任何一条能互相顶替的路径，必须各拿各的。
     //
     // 文案用「登录」而不是「读积分」：用户动作确实是去控制台登一次。
-    onReadSession ? React10.createElement("button", {
+    onReadSession ? React13.createElement("button", {
       className: "dim-jh-btn",
       title: account.baizhiHasSession ? "已读到网页登录态（积分可读）。点击可重新登录一次控制台" : "登录百智云控制台（打开浏览器窗口）以读取积分；不会动你已填的 API Key",
       disabled: busy,
       onClick: () => onReadSession(account.id)
     }, account.baizhiHasSession ? "重新登录" : "登录") : null,
+    onEditTodayCookie ? React13.createElement("button", {
+      className: "dim-jh-btn",
+      title: "更新该 Today 账号的浏览器 Cookie",
+      disabled: busy,
+      onClick: () => onEditTodayCookie(account.id)
+    }, "更新 Cookie") : null,
     // ⚠️ **只显示垃圾桶图标**（用户 2026-10-26 要求「删除按钮改为图标」）。
     //    ⚠️ 换成图标后有两处**必须**补上，否则是净损失：
     //    ① `title` —— 原按钮文案「删除」自带动作语义，图标不自解释；
@@ -10952,7 +11885,7 @@ function AccountCard({
     //       ⇒ 不给 `aria-label` 时读屏只会念出「按钮」，用户无从知道它删号。
     //       这是「文字改图标」最容易漏、也最难被自测发现的一处。
     //    ⚠️ 行为一行未动（`data-kind='danger'` 也保留，危险色靠它）。
-    React10.createElement(
+    React13.createElement(
       "button",
       {
         className: "dim-jh-btn dim-jh-iconBtn",
@@ -10961,7 +11894,7 @@ function AccountCard({
         "aria-label": "删除该账号",
         onClick: () => onDelete(account.id)
       },
-      React10.createElement(
+      React13.createElement(
         "svg",
         {
           width: 14,
@@ -10976,15 +11909,15 @@ function AccountCard({
           focusable: "false"
         },
         // 垃圾桶：盖沿 + 桶身 + 盖上的提手 + 两道竖纹
-        React10.createElement("path", { d: "M3 6h18" }),
-        React10.createElement("path", { d: "M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" }),
-        React10.createElement("path", { d: "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" }),
-        React10.createElement("path", { d: "M10 11v6" }),
-        React10.createElement("path", { d: "M14 11v6" })
+        React13.createElement("path", { d: "M3 6h18" }),
+        React13.createElement("path", { d: "M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" }),
+        React13.createElement("path", { d: "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" }),
+        React13.createElement("path", { d: "M10 11v6" }),
+        React13.createElement("path", { d: "M14 11v6" })
       )
     )
   );
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-accountCard",
@@ -11002,27 +11935,27 @@ function AccountCard({
       onDragOver: dragProps.onDragOver,
       onDrop: dragProps.onDrop
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-accountTop" },
       // 抓取柄 + 序号：序号即自动选号的优先级，让"拖到第一位"的含义明确。
-      dragProps.enabled ? React10.createElement("span", {
+      dragProps.enabled ? React13.createElement("span", {
         className: "dim-jh-dragHandle",
         title: "拖动以调整顺序（顺序即自动选号优先级）",
         "aria-hidden": "true"
       }, "⠿") : null,
-      dragProps.enabled ? React10.createElement(
+      dragProps.enabled ? React13.createElement(
         "span",
         { className: "dim-jh-accountOrder", title: "自动选号优先级" },
         String((order ?? index ?? 0) + 1)
       ) : null,
-      React10.createElement("span", {
+      React13.createElement("span", {
         className: "dim-jh-accountStatus",
         "data-on": account.enabled ? "true" : "false",
         title: account.enabled ? "已启用" : "已停用",
         "aria-hidden": "true"
       }),
-      React10.createElement(
+      React13.createElement(
         "span",
         {
           className: "dim-jh-accountName",
@@ -11031,6 +11964,11 @@ function AccountCard({
         },
         account.nickname || account.id
       ),
+      accountProxyMark ? React13.createElement("span", {
+        className: "dim-jh-accountTag dim-jh-accountProxyTag",
+        "data-proxy-tier": accountProxyMark.tier,
+        title: accountProxyMark.title
+      }, accountProxyMark.label) : null,
       /**
              * 状态徽章 = **唯一的启停入口**（用户 2026-10-26：「将停用按钮功能
              * 合并到右上角的已启用，点击后账号已启用/停用切换」）。
@@ -11041,7 +11979,7 @@ function AccountCard({
              * ⚠️ 键盘可达性靠 `tabIndex` + `onKeyDown`，否则它就成了只能用
              * 鼠标点的控件（原来那个真 `<button>` 是可达的，不能倒退）。
              */
-      React10.createElement("span", {
+      React13.createElement("span", {
         className: "dim-jh-accountTag",
         "data-tone": account.enabled ? "on" : "off",
         "data-clickable": "true",
@@ -11065,7 +12003,7 @@ function AccountCard({
       }, account.enabled ? "已启用" : "已停用"),
       // 受限标记：这张卡片被自动沉到了列表末尾，标出来才说得清「为什么它在下面」。
       // 判据与下方「限额重置」行同源（都是未到期的 modelRateLimits）。
-      rateLimits.length > 0 ? React10.createElement("span", {
+      rateLimits.length > 0 ? React13.createElement("span", {
         className: "dim-jh-accountTag",
         "data-tone": "warn",
         title: "当前处于模型限额中。该账号不会参与自动选号，并已被沉到列表末尾；限额解除后仍留在末尾，避免它再次霸占首位而让其它账号的额度白白过期。"
@@ -11073,26 +12011,26 @@ function AccountCard({
       // ⚠️ 匿名通道标记：它不需要 key、只用于免费模型，额度按**出口 IP** 计。
       // 标注出来是为了让用户知道「这几条不是登录账号」，
       // 以及为什么给它们配不同代理才会各自获得独立额度。
-      provider === "opencode" && isAnonymousAccountId(account.id) ? React10.createElement("span", {
+      provider === "opencode" && isAnonymousAccountId(account.id) ? React13.createElement("span", {
         className: "dim-jh-accountTag",
         "data-tone": "on",
         title: "匿名通道：无需 API key，仅用于免费模型。额度按出口 IP 计算 —— 给它单独配置代理，才会获得独立额度。"
       }, "匿名") : null
     ),
-    React10.createElement(
+    React13.createElement(
       "dl",
       { className: provider === "modelscope" ? "dim-jh-accountMeta dim-jh-accountMeta--modelscope" : "dim-jh-accountMeta" },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-metaRow" },
-        React10.createElement("dt", null, "凭据"),
-        React10.createElement("dd", null, React10.createElement("code", null, account.credentialRef))
+        React13.createElement("dt", null, "凭据"),
+        React13.createElement("dd", null, React13.createElement("code", null, account.credentialRef))
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-metaRow" },
-        React10.createElement("dt", null, provider === "modelscope" ? "令牌有效期" : "有效期"),
-        React10.createElement(
+        React13.createElement("dt", null, provider === "modelscope" ? "令牌有效期" : "有效期"),
+        React13.createElement(
           "dd",
           { "data-tone": expired ? "warn" : void 0 },
           account.expiresAt ? `${formatTime(account.expiresAt) || "未知"}${account.refreshable ? " · 自动续期" : ""}` : "未知"
@@ -11104,11 +12042,11 @@ function AccountCard({
       // 网络失败、非 Gemini 的 provider）时**整行不出现**，不显示「未知」也不
       // 报错：它只是一栏附注信息，不该制造一条无法修复的提示。
       // `title` 放上游原文（`Google AI Pro（g1-pro-tier）`），面板只放得下一个词。
-      credits?.extra?.accountTier ? React10.createElement(
+      credits?.extra?.accountTier ? React13.createElement(
         "div",
         { className: "dim-jh-metaRow" },
-        React10.createElement("dt", null, "账号规格"),
-        React10.createElement(
+        React13.createElement("dt", null, "账号规格"),
+        React13.createElement(
           "dd",
           { title: credits.extra.accountTier.title },
           credits.extra.accountTier.label
@@ -11117,7 +12055,7 @@ function AccountCard({
       // 不支持积分余额的 provider 不渲染该行：留着它只能显示「查询失败」，
       // 而失败原因是「这个 provider 根本没有此接口」——与其展示一条无法修复
       // 的错误，不如不展示。
-      showCredits ? React10.createElement(CreditBalanceRow, {
+      showCredits ? React13.createElement(CreditBalanceRow, {
         balance: credits?.balance ?? null,
         error: credits?.error,
         loading: creditsLoading,
@@ -11133,11 +12071,11 @@ function AccountCard({
       }) : null
     ),
     // ★ 封禁（账号级）必须排在限流（模型级）**前面**、且用红色：它才是「这个号废了」。
-    policyBlocked ? React10.createElement(
+    policyBlocked ? React13.createElement(
       "div",
       { className: "dim-jh-policyBlocked", role: "alert" },
-      React10.createElement("span", { className: "dim-jh-policyBlockedLabel" }, "已限制 · 需重新登录"),
-      policyBlockedMessage === "" ? null : React10.createElement("span", {
+      React13.createElement("span", { className: "dim-jh-policyBlockedLabel" }, "已限制 · 需重新登录"),
+      policyBlockedMessage === "" ? null : React13.createElement("span", {
         className: "dim-jh-policyBlockedMsg",
         title: policyBlockedMessage
       }, policyBlockedMessage),
@@ -11146,20 +12084,20 @@ function AccountCard({
       //   而本 issue 的 buddy / workbuddy **没有这个按钮** —— 让用户「点测试」
       //   等于指一个不存在的入口，比不写更糟。
       //   `onTest` 就是那个能力位在客户端的落点（`undefined` = 没登记）。
-      React10.createElement(
+      React13.createElement(
         "span",
         { className: "dim-jh-policyBlockedHint" },
         policyBlockedHint(onTest !== void 0)
       )
     ) : null,
-    rateLimits.length > 0 ? React10.createElement(
+    rateLimits.length > 0 ? React13.createElement(
       "div",
       { className: "dim-jh-rateLimits" },
       // ⚠️ 文案要说清「**只影响这个模型**」（issue IKS2MV 问题 2）：上游报文自己
       //    就写着「您也可以切换其他模型继续使用」。笼统写「限流」会让用户以为
       //    整个账号废了 —— 实测同一账号同一秒：flash 连续 6 次 429，pro 立刻 200。
-      React10.createElement("span", { className: "dim-jh-rateLimitsLabel" }, "限流（仅该模型）"),
-      rateLimits.map(([modelId, resetAt]) => React10.createElement("span", {
+      React13.createElement("span", { className: "dim-jh-rateLimitsLabel" }, "限流（仅该模型）"),
+      rateLimits.map(([modelId, resetAt]) => React13.createElement("span", {
         key: modelId,
         className: "dim-jh-ttlBadge",
         title: `模型 ${modelId} 限流中（仅此模型；换其它模型仍可用）`
@@ -11174,7 +12112,7 @@ function ModelToggle({ provider, model, busy, onToggle, onRestore }) {
   const dead = model.dead === true;
   const benefitOnly = model.benefitOnly === true;
   const description = typeof model.description === "string" && model.description.replace(/[\p{Cf}\p{Cc}\p{Cs}\p{Mn}\p{Me}\u115F\u1160\u2800\u3164\uFFA0\uFFFC]/gu, "").trim().length > 0 ? model.description : void 0;
-  return React10.createElement(
+  return React13.createElement(
     "label",
     {
       className: "dim-jh-modelRow",
@@ -11190,8 +12128,8 @@ function ModelToggle({ provider, model, busy, onToggle, onRestore }) {
     //    `deepseek-v4.1-flash` 这类 id 在多家目录里都出现过。
     // ⚠️ 它在 `<label>` 内、但**不是可标记控件**，故不影响「点整行切开关」
     //    那条既有交互。真正的坑是插入第二个 checkbox，见上面的类注释。
-    React10.createElement(ProviderLogo, { provider }),
-    React10.createElement(
+    React13.createElement(ProviderLogo, { provider }),
+    React13.createElement(
       "span",
       {
         className: "dim-jh-modelInfo",
@@ -11205,17 +12143,17 @@ function ModelToggle({ provider, model, busy, onToggle, onRestore }) {
          */
         "data-desc": description !== void 0 ? "true" : "false"
       },
-      React10.createElement("strong", { className: "dim-jh-modelName" }, model.name || model.id),
-      dead ? React10.createElement("span", { className: "dim-jh-modelDead" }, "已下架") : null,
+      React13.createElement("strong", { className: "dim-jh-modelName" }, model.name || model.id),
+      dead ? React13.createElement("span", { className: "dim-jh-modelDead" }, "已下架") : null,
       // ⚠️ 角标放在 id **之前**：`dim-jh-modelId` 有 `max-width: 46%` 与 ellipsis，
       //    挂在它后面会被挤到行尾、窄面板下先被裁掉 —— 而这枚标记的全部价值
       //    就是「一眼看见」。title 承担完整解释（与「已下架」同一条取舍：
       //    行内只放 ≤ 5 个字的帽子）。
-      benefitOnly ? React10.createElement("span", {
+      benefitOnly ? React13.createElement("span", {
         className: "dim-jh-modelBenefitOnly",
         title: "该模型只由 benefit（免费额度）通道提供：请求必须带 maas_type: benefit。账号需要能领到福利包 —— 插件会在首次请求时自动替你领一次（幂等），领不到就没法用这个模型，最终会如实报「002002009.404 模型未注册」。纯积分制账号通常属于这种情况；换一个有福利包的账号即可。"
       }, "需福利包") : null,
-      React10.createElement("code", { className: "dim-jh-modelId" }, model.id),
+      React13.createElement("code", { className: "dim-jh-modelId" }, model.id),
       /**
        * 模型介绍（**第二行**，2026-11-17）。
        *
@@ -11238,14 +12176,14 @@ function ModelToggle({ provider, model, busy, onToggle, onRestore }) {
        * ⚠️ 缺失即**不渲染**（不画空的第二行）：`description` 为 `undefined`
        * 表示该家没下发介绍（多数供应商如此），行高必须与旧版完全一致。
        */
-      description !== void 0 ? React10.createElement("span", {
+      description !== void 0 ? React13.createElement("span", {
         className: "dim-jh-modelDesc",
         // 完整描述进 title：行内 still 会 ellipsis（半角 60 字在窄面板放不下），
         // 悬停是唯一能看到全文的地方。
         title: description
       }, description) : null
     ),
-    dead ? React10.createElement("button", {
+    dead ? React13.createElement("button", {
       type: "button",
       className: "dim-jh-modelRestore",
       disabled: busy,
@@ -11254,7 +12192,7 @@ function ModelToggle({ provider, model, busy, onToggle, onRestore }) {
         event.stopPropagation();
         onRestore(model.id);
       }
-    }, "重新显示") : React10.createElement("input", {
+    }, "重新显示") : React13.createElement("input", {
       type: "checkbox",
       className: "dim-jh-switch",
       role: "switch",
@@ -11266,20 +12204,20 @@ function ModelToggle({ provider, model, busy, onToggle, onRestore }) {
   );
 }
 function ModelListPanel({ provider, rpcCall, onClose }) {
-  const [models, setModels] = React10.useState(null);
-  const [phase, setPhase] = React10.useState("loading");
-  const [error, setError] = React10.useState(null);
-  const [toggleError, setToggleError] = React10.useState(null);
-  const [toggleWarnings, setToggleWarnings] = React10.useState([]);
-  const [busyIds, setBusyIds] = React10.useState(() => /* @__PURE__ */ new Set());
-  const [deadRestoreBusy, setDeadRestoreBusy] = React10.useState(false);
-  const [bulkBusy, setBulkBusy] = React10.useState(false);
-  const [query, setQuery] = React10.useState("");
-  const [statusFilter, setStatusFilter] = React10.useState("all");
-  const [groupToggles, setGroupToggles] = React10.useState({});
-  const [groupBusy, setGroupBusy] = React10.useState(null);
-  const mounted = React10.useRef(true);
-  const load = React10.useCallback(async () => {
+  const [models, setModels] = React13.useState(null);
+  const [phase, setPhase] = React13.useState("loading");
+  const [error, setError] = React13.useState(null);
+  const [toggleError, setToggleError] = React13.useState(null);
+  const [toggleWarnings, setToggleWarnings] = React13.useState([]);
+  const [busyIds, setBusyIds] = React13.useState(() => /* @__PURE__ */ new Set());
+  const [deadRestoreBusy, setDeadRestoreBusy] = React13.useState(false);
+  const [bulkBusy, setBulkBusy] = React13.useState(false);
+  const [query, setQuery] = React13.useState("");
+  const [statusFilter, setStatusFilter] = React13.useState("all");
+  const [groupToggles, setGroupToggles] = React13.useState({});
+  const [groupBusy, setGroupBusy] = React13.useState(null);
+  const mounted = React13.useRef(true);
+  const load = React13.useCallback(async () => {
     setPhase("loading");
     setError(null);
     try {
@@ -11293,14 +12231,14 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
       setPhase("error");
     }
   }, [provider, rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     mounted.current = true;
     void load();
     return () => {
       mounted.current = false;
     };
   }, [load]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key === "Escape") onClose();
     };
@@ -11409,7 +12347,7 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
     setQuery("");
     setStatusFilter("all");
   };
-  const dialog = React10.createElement(
+  const dialog = React13.createElement(
     "div",
     {
       // `--top`：顶部锚定。列表长度随搜索变化，若垂直居中会让弹窗整体上下跳动
@@ -11420,7 +12358,7 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
         if (event.target === event.currentTarget) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -11428,51 +12366,51 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
         "aria-modal": "true",
         "aria-label": `${providerLabel2} 模型列表`
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, "模型列表"),
-          React10.createElement("span", { className: "dim-jh-modalSubtitle" }, providerLabel2),
-          phase === "ready" ? React10.createElement(
+          React13.createElement("strong", null, "模型列表"),
+          React13.createElement("span", { className: "dim-jh-modalSubtitle" }, providerLabel2),
+          phase === "ready" ? React13.createElement(
             "span",
             { className: "dim-jh-modelPanelCount" },
             filtering ? `${filtered.length} / ${all.length} 个模型${hiddenCount > 0 ? `，已隐藏 ${hiddenCount} 个` : ""}` : `${all.length} 个模型${hiddenCount > 0 ? `，已隐藏 ${hiddenCount} 个` : ""}`
           ) : null
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelPanelActions" },
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             disabled: phase === "loading",
             onClick: () => void load()
           }, phase === "loading" ? "读取中…" : "刷新"),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             "data-kind": "primary",
             onClick: onClose
           }, "完成")
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "关闭开关后该模型不再出现在对话框的模型选择里；其余模型（含服务端新增的）默认显示。"
       ),
       // ⚠️ 失效模型提示条：它们已被上游下架并从目录剔除，故单独说明「为什么看不见」
       // 并给出**批量**恢复入口（逐个点很麻烦，而误判往往不止一个）。
-      phase === "ready" && deadCount > 0 ? React10.createElement(
+      phase === "ready" && deadCount > 0 ? React13.createElement(
         "div",
         { className: "dim-jh-modelDeadBar" },
-        React10.createElement(
+        React13.createElement(
           "span",
           null,
           `有 ${deadCount} 个模型被上游下架，已自动从列表隐藏。`
         ),
-        React10.createElement("button", {
+        React13.createElement("button", {
           className: "dim-jh-btn",
           disabled: deadRestoreBusy,
           title: "清空该供应商的失效模型记录，让它们重新出现在列表里。",
@@ -11481,10 +12419,10 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
       ) : null,
       // 搜索 + 状态筛选：Cline 的目录实测近 500 条，没有它就只能一页页翻。
       // 只在列表可用时渲染（载入中/出错时没有可筛的内容）。
-      phase === "ready" && all.length > 0 ? React10.createElement(
+      phase === "ready" && all.length > 0 ? React13.createElement(
         "div",
         { className: "dim-jh-modelFilterBar" },
-        React10.createElement("input", {
+        React13.createElement("input", {
           type: "search",
           className: "dim-jh-input dim-jh-modelSearch",
           placeholder: "搜索模型名或 id…",
@@ -11492,10 +12430,10 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
           "aria-label": "搜索模型",
           onChange: (event) => setQuery(event.target.value)
         }),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelStatusFilter", role: "group", "aria-label": "按状态筛选" },
-          [["all", "全部"], ["enabled", "已打开"], ["disabled", "已关闭"]].map(([value, label]) => React10.createElement("button", {
+          [["all", "全部"], ["enabled", "已打开"], ["disabled", "已关闭"]].map(([value, label]) => React13.createElement("button", {
             key: value,
             className: "dim-jh-btn",
             "data-active": statusFilter === value ? "true" : "false",
@@ -11503,62 +12441,62 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
             onClick: () => setStatusFilter(value)
           }, label))
         ),
-        filtering ? React10.createElement("button", {
+        filtering ? React13.createElement("button", {
           className: "dim-jh-btn",
           title: "清空搜索词与状态筛选，恢复完整列表。",
           onClick: resetFilters
         }, "清空筛选") : null
       ) : null,
-      toggleError ? React10.createElement("div", {
+      toggleError ? React13.createElement("div", {
         className: "dim-jh-probeNotice",
         "data-tone": "error",
         role: "alert"
-      }, React10.createElement("div", null, toggleError)) : null,
+      }, React13.createElement("div", null, toggleError)) : null,
       // ⚠️ 与 `toggleError` 分开渲染（Issue IKJW33）：本条是「操作成功，但没有
       // 实际效果」的说明（下架模型的空操作），用中性 tone + `role=status`；
       // 混进错误通道会让「模型已下架」看起来像插件故障。
-      toggleWarnings.length > 0 ? React10.createElement("div", {
+      toggleWarnings.length > 0 ? React13.createElement("div", {
         className: "dim-jh-probeNotice",
         // ⚠️ tone 取值必须是 `warn`：样式表里定义的是 `[data-tone="warn"]`
         //（全仓既有约定），写成 `warning` 会静默落到默认中性色 —— 不报错，
         // 但提示看起来和普通文字一样，等于没做。
         "data-tone": "warn",
         role: "status"
-      }, toggleWarnings.map((text, index) => React10.createElement("div", { key: index }, text))) : null,
-      phase === "error" ? React10.createElement(
+      }, toggleWarnings.map((text, index) => React13.createElement("div", { key: index }, text))) : null,
+      phase === "error" ? React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-empty" },
-          React10.createElement("p", null, error),
-          React10.createElement("button", { className: "dim-jh-btn", onClick: () => void load() }, "重新读取")
+          React13.createElement("p", null, error),
+          React13.createElement("button", { className: "dim-jh-btn", onClick: () => void load() }, "重新读取")
         )
-      ) : phase === "loading" ? React10.createElement(
+      ) : phase === "loading" ? React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement("div", { className: "dim-jh-empty" }, "正在读取模型列表…")
-      ) : all.length === 0 ? React10.createElement(
+        React13.createElement("div", { className: "dim-jh-empty" }, "正在读取模型列表…")
+      ) : all.length === 0 ? React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-empty" },
-          React10.createElement("p", null, "该 Provider 当前没有可用的模型。")
+          React13.createElement("p", null, "该 Provider 当前没有可用的模型。")
         )
-      ) : filtered.length === 0 ? React10.createElement(
+      ) : filtered.length === 0 ? React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-empty" },
-          React10.createElement("p", null, "没有符合当前搜索与筛选条件的模型。"),
-          React10.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选")
+          React13.createElement("p", null, "没有符合当前搜索与筛选条件的模型。"),
+          React13.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选")
         )
-      ) : React10.createElement(
+      ) : React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelList" },
           // **按计费/来源分组**渲染（订阅 / 免费 / Cline Cloud / 按量计费）。
@@ -11567,22 +12505,22 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
           groups.map((group) => {
             const expanded = isGroupExpanded(group);
             const groupBulk = groupBulkStateFor(group, bulkBusy || groupBusy !== null);
-            return React10.createElement(
+            return React13.createElement(
               "div",
               {
                 key: group.key,
                 className: "dim-jh-modelGroup"
               },
-              React10.createElement(
+              React13.createElement(
                 "div",
                 { className: "dim-jh-modelGroupHead" },
-                React10.createElement("button", {
+                React13.createElement("button", {
                   className: "dim-jh-modelGroupToggle",
                   "aria-expanded": expanded ? "true" : "false",
                   title: group.hint,
                   onClick: () => toggleGroup(group)
                 }, `${expanded ? "▾" : "▸"} ${group.label}`),
-                React10.createElement(
+                React13.createElement(
                   "span",
                   { className: "dim-jh-modelGroupCount" },
                   group.counts.disabled > 0 ? `${group.counts.shown} 个 · 已关闭 ${group.counts.disabled}` : `${group.counts.shown} 个`
@@ -11591,23 +12529,23 @@ function ModelListPanel({ provider, rpcCall, onClose }) {
                 //    「打开全部 / 关闭全部」工具条已按用户要求删除
                 //    （2026-10-26），两排并列的歧义不复存在，不必再加「本组」前缀。
                 //    title 里仍写明「只影响这一组」—— 分组头本身要能自解释。
-                React10.createElement("button", {
+                React13.createElement("button", {
                   className: "dim-jh-btn dim-jh-modelGroupBtn",
                   title: `打开「${group.label}」的全部模型（只影响这一组）`,
                   disabled: groupBulk.openAllDisabled,
                   onClick: () => void setGroupDisabled(group, false)
                 }, "全开"),
-                React10.createElement("button", {
+                React13.createElement("button", {
                   className: "dim-jh-btn dim-jh-modelGroupBtn",
                   title: `关闭「${group.label}」的全部模型（只影响这一组）`,
                   disabled: groupBulk.closeAllDisabled,
                   onClick: () => void setGroupDisabled(group, true)
                 }, "全关")
               ),
-              expanded ? React10.createElement(
+              expanded ? React13.createElement(
                 "div",
                 { className: "dim-jh-modelGroupBody" },
-                group.models.map((model) => React10.createElement(ModelToggle, {
+                group.models.map((model) => React13.createElement(ModelToggle, {
                   key: model.id,
                   // 本弹窗是**单家供应商**的详情（`provider` 来自
                   // 组件 props，与 `model.list` 用的是同一个值），
@@ -11692,7 +12630,7 @@ function latencyParts(row) {
   return { first, total, rate, rateTitle };
 }
 function StatusDot({ ok, title }) {
-  return React10.createElement("span", {
+  return React13.createElement("span", {
     className: "dim-jh-quotaDot",
     "data-tone": ok ? "ok" : "error",
     title,
@@ -11700,13 +12638,13 @@ function StatusDot({ ok, title }) {
   });
 }
 function MinimaxXffPanel({ rpcCall, value, onSaved, onClose }) {
-  const mounted = React10.useRef(true);
-  React10.useEffect(() => () => {
+  const mounted = React13.useRef(true);
+  React13.useEffect(() => () => {
     mounted.current = false;
   }, []);
-  const [draft, setDraft] = React10.useState(value ?? "");
-  const [busy, setBusy] = React10.useState(false);
-  const [notice, setNotice] = React10.useState(null);
+  const [draft, setDraft] = React13.useState(value ?? "");
+  const [busy, setBusy] = React13.useState(false);
+  const [notice, setNotice] = React13.useState(null);
   const save = async (override) => {
     const payloadValue = typeof override === "string" ? override : draft;
     setBusy(true);
@@ -11729,7 +12667,7 @@ function MinimaxXffPanel({ rpcCall, value, onSaved, onClose }) {
       if (mounted.current) setBusy(false);
     }
   };
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -11737,7 +12675,7 @@ function MinimaxXffPanel({ rpcCall, value, onSaved, onClose }) {
         if (event.target === event.currentTarget) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -11745,48 +12683,48 @@ function MinimaxXffPanel({ rpcCall, value, onSaved, onClose }) {
         "aria-modal": "true",
         "aria-label": "MiniMax 国际站分流设置"
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, "MiniMax 国际站分流设置")
+          React13.createElement("strong", null, "MiniMax 国际站分流设置")
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelPanelActions" },
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             onClick: onClose
           }, "关闭")
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
         // ── 原因说明 ──
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-hint" },
           "MiniMax 国际站的服务器按**出口 IP 所在国家**分流：中国大陆 IP 会被重定向到中国站，从而出现「余额查询失败」「模型不可用」，而凭据本身是好的。"
         ),
         // ── 两条出路（先给更正当的那条）──
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-hint" },
           "① 推荐：用代理把出口 IP 改到海外（此时无需本设置）；② 应急：在下面填一个海外 IP，让请求被判为海外来源。"
         ),
         // ── 输入 ──
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-field" },
-          React10.createElement(
+          React13.createElement(
             "label",
             { className: "dim-jh-fieldLabel", htmlFor: "dim-jh-minimax-xff" },
             "X-Forwarded-For（留空 = 不伪造来源）"
           ),
-          React10.createElement("input", {
+          React13.createElement("input", {
             id: "dim-jh-minimax-xff",
             className: "dim-jh-input",
             type: "text",
@@ -11802,21 +12740,21 @@ function MinimaxXffPanel({ rpcCall, value, onSaved, onClose }) {
           })
         ),
         // ── 结果 / 错误 ──
-        notice !== null ? React10.createElement("div", {
+        notice !== null ? React13.createElement("div", {
           className: "dim-jh-hint",
           style: notice.kind === "bad" ? { color: "var(--dim-danger, #e5534b)" } : void 0
         }, notice.text) : null,
         // ── 风险说明（必须显式写出来）──
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-hint" },
           "⚠️ 该值是**声明一个并非本机的来源 IP**，仅在应急时使用；上游若改为不信任该头，本设置会失效（届时仍会如实报错，不会假装成功）。"
         ),
         // ── 操作 ──
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalActions" },
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             "data-kind": "primary",
             disabled: busy,
@@ -11830,7 +12768,7 @@ function MinimaxXffPanel({ rpcCall, value, onSaved, onClose }) {
            * 而实际请求**仍在带 XFF**（症状：他以为改回了正常行为，其实没有）。
            * ⇒ 这里直接调后端清空并回读，语义与「保存空值」完全一致。
            */
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             disabled: busy || draft === "" && value === "",
             /**
@@ -11849,19 +12787,19 @@ function MinimaxXffPanel({ rpcCall, value, onSaved, onClose }) {
   );
 }
 function ClineQuotaPanel({ rpcCall, onClose }) {
-  const mounted = React10.useRef(true);
-  React10.useEffect(() => () => {
+  const mounted = React13.useRef(true);
+  React13.useEffect(() => () => {
     mounted.current = false;
   }, []);
-  const [quota, setQuota] = React10.useState([]);
-  const [quotaPhase, setQuotaPhase] = React10.useState("loading");
-  const [quotaError, setQuotaError] = React10.useState("");
-  const [viewIndex, setViewIndex] = React10.useState(0);
-  const [logNonce, setLogNonce] = React10.useState(0);
-  const [rows, setRows] = React10.useState([]);
-  const [logPhase, setLogPhase] = React10.useState("idle");
-  const [logError, setLogError] = React10.useState("");
-  const loadQuota = React10.useCallback(async () => {
+  const [quota, setQuota] = React13.useState([]);
+  const [quotaPhase, setQuotaPhase] = React13.useState("loading");
+  const [quotaError, setQuotaError] = React13.useState("");
+  const [viewIndex, setViewIndex] = React13.useState(0);
+  const [logNonce, setLogNonce] = React13.useState(0);
+  const [rows, setRows] = React13.useState([]);
+  const [logPhase, setLogPhase] = React13.useState("idle");
+  const [logError, setLogError] = React13.useState("");
+  const loadQuota = React13.useCallback(async () => {
     setQuotaPhase("loading");
     setQuotaError("");
     try {
@@ -11877,10 +12815,10 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
       setQuotaPhase("error");
     }
   }, [rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void loadQuota();
   }, [loadQuota]);
-  const loadLog = React10.useCallback(async (accountId) => {
+  const loadLog = React13.useCallback(async (accountId) => {
     setLogPhase("loading");
     setLogError("");
     try {
@@ -11901,50 +12839,50 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
     if (quota.length === 0) return;
     setViewIndex((prev) => ((prev + delta) % quota.length + quota.length) % quota.length);
   };
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     if (viewAccountId === "") return;
     void loadLog(viewAccountId);
   }, [viewAccountId, logNonce, loadLog]);
   const renderQuota = () => {
     if (quotaPhase === "loading" && quota.length === 0) {
-      return React10.createElement("div", { className: "dim-jh-empty" }, "正在读取订阅额度…");
+      return React13.createElement("div", { className: "dim-jh-empty" }, "正在读取订阅额度…");
     }
     if (quotaPhase === "error") {
-      return React10.createElement(
+      return React13.createElement(
         "div",
         { className: "dim-jh-empty", role: "alert" },
-        React10.createElement("p", null, quotaError),
-        React10.createElement("button", { className: "dim-jh-btn", onClick: () => void loadQuota() }, "重试")
+        React13.createElement("p", null, quotaError),
+        React13.createElement("button", { className: "dim-jh-btn", onClick: () => void loadQuota() }, "重试")
       );
     }
     if (quota.length === 0) {
-      return React10.createElement("div", { className: "dim-jh-empty" }, "尚未配置账号");
+      return React13.createElement("div", { className: "dim-jh-empty" }, "尚未配置账号");
     }
     const entry2 = viewAccount;
     if (entry2 === void 0) return null;
-    const pager = quota.length > 1 ? React10.createElement(
+    const pager = quota.length > 1 ? React13.createElement(
       "div",
       { className: "dim-jh-quotaPager" },
-      React10.createElement("button", {
+      React13.createElement("button", {
         className: "dim-jh-quotaArrow",
         title: "上一个账号",
         "aria-label": "上一个账号",
         onClick: () => stepView(-1)
       }, "‹"),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-quotaAccountName" },
-        React10.createElement("span", {
+        React13.createElement("span", {
           className: "dim-jh-quotaAccountLabel",
           title: entry2.nickname || entry2.accountId
         }, entry2.nickname || entry2.accountId),
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-quotaIndex" },
           `第 ${viewIndex + 1} / ${quota.length} 个`
         )
       ),
-      React10.createElement("button", {
+      React13.createElement("button", {
         className: "dim-jh-quotaArrow",
         title: "下一个账号",
         "aria-label": "下一个账号",
@@ -11952,31 +12890,31 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
       }, "›")
     ) : null;
     const windows = quotaWindowsOf(entry2.windows);
-    const body = entry2.ok ? windows.length === 0 ? React10.createElement("div", { className: "dim-jh-quotaMuted" }, "官方未返回额度窗口。") : React10.createElement(
+    const body = entry2.ok ? windows.length === 0 ? React13.createElement("div", { className: "dim-jh-quotaMuted" }, "官方未返回额度窗口。") : React13.createElement(
       "div",
       { className: "dim-jh-quotaWindows" },
       windows.map(([type, label, win]) => {
         const percent = quotaPercentValue(win.percentUsed);
         const tone = quotaTone(percent);
         const resetsIn = quotaResetsIn(win.resetsAt);
-        return React10.createElement(
+        return React13.createElement(
           "div",
           {
             key: `${type}`,
             className: "dim-jh-quotaWindow"
           },
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-quotaWindowHead" },
-            React10.createElement("span", { className: "dim-jh-quotaWindowName" }, label),
+            React13.createElement("span", { className: "dim-jh-quotaWindowName" }, label),
             // ⚠️ 18px 大字 + 夹取后取整(参考实现同款):百分比是这张卡
             // 唯一要读的数,值得占最大的字级。
-            React10.createElement("span", {
+            React13.createElement("span", {
               className: "dim-jh-quotaWindowPercent",
               "data-tone": tone
             }, formatQuotaPercent(percent))
           ),
-          React10.createElement(
+          React13.createElement(
             "div",
             {
               className: "dim-jh-quotaBar",
@@ -11986,21 +12924,21 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
               "aria-valuemin": 0,
               "aria-valuemax": 100
             },
-            React10.createElement("div", {
+            React13.createElement("div", {
               className: "dim-jh-quotaBarFill",
               "data-tone": tone,
               style: { width: `${percent}%` }
             })
           ),
-          resetsIn === "" ? null : React10.createElement("div", { className: "dim-jh-quotaReset" }, resetsIn)
+          resetsIn === "" ? null : React13.createElement("div", { className: "dim-jh-quotaReset" }, resetsIn)
         );
       })
-    ) : React10.createElement(
+    ) : React13.createElement(
       "div",
       { className: "dim-jh-quotaMuted" },
       `暂时读不到官方额度。${entry2.error ? ` ${entry2.error}` : ""}`
     );
-    return React10.createElement("div", {
+    return React13.createElement("div", {
       // ⚠️ 按账号 id 作 key → 切账号时**重新挂载**该块(参考实现同款):
       // 否则进度条的 width 过渡会在两个账号的读数之间播放,
       // 看起来像"这个账号的额度在涨",而那只是动画。
@@ -12010,39 +12948,39 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
   };
   const renderLog = () => {
     if (viewAccountId === "") return null;
-    const head = React10.createElement(
+    const head = React13.createElement(
       "h3",
       { className: "dim-jh-quotaSectionTitle" },
       "请求记录"
     );
-    const hint = React10.createElement(
+    const hint = React13.createElement(
       "p",
       { className: "dim-jh-quotaLogHint" },
       "是本插件发出的请求流水（进程内存，重启后清空），不是官方账单 —— 官方渠道的消费在 Cline 自己的用量页里。"
     );
-    const tableHead = React10.createElement(
+    const tableHead = React13.createElement(
       "thead",
       null,
-      React10.createElement(
+      React13.createElement(
         "tr",
         null,
-        React10.createElement("th", { className: "dim-jh-quotaDotCol" }, ""),
-        React10.createElement("th", { className: "dim-jh-quotaWhenCol" }, "时间"),
-        React10.createElement("th", null, "模型 / 上游"),
-        React10.createElement("th", null, "TOKEN"),
-        React10.createElement("th", null, "延迟")
+        React13.createElement("th", { className: "dim-jh-quotaDotCol" }, ""),
+        React13.createElement("th", { className: "dim-jh-quotaWhenCol" }, "时间"),
+        React13.createElement("th", null, "模型 / 上游"),
+        React13.createElement("th", null, "TOKEN"),
+        React13.createElement("th", null, "延迟")
       )
     );
-    const colGroup = React10.createElement(
+    const colGroup = React13.createElement(
       "colgroup",
       null,
-      React10.createElement("col", { className: "dim-jh-quotaDotCol" }),
-      React10.createElement("col", { className: "dim-jh-quotaWhenCol" }),
-      React10.createElement("col", null),
-      React10.createElement("col", { className: "dim-jh-quotaTokensCol" }),
-      React10.createElement("col", { className: "dim-jh-quotaLoadCol" })
+      React13.createElement("col", { className: "dim-jh-quotaDotCol" }),
+      React13.createElement("col", { className: "dim-jh-quotaWhenCol" }),
+      React13.createElement("col", null),
+      React13.createElement("col", { className: "dim-jh-quotaTokensCol" }),
+      React13.createElement("col", { className: "dim-jh-quotaLoadCol" })
     );
-    const tableBody = React10.createElement(
+    const tableBody = React13.createElement(
       "tbody",
       null,
       rows.flatMap((row, index) => {
@@ -12051,61 +12989,61 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
         const figures = latencyParts(row);
         const label = String(row.model ?? "").replace(/^cline-pass\//, "");
         const cells = [
-          React10.createElement("td", null, React10.createElement(StatusDot, {
+          React13.createElement("td", null, React13.createElement(StatusDot, {
             ok: !failed,
             title: failed ? String(row.error) : "成功"
           })),
-          React10.createElement("td", { className: "dim-jh-quotaWhen" }, formatStamp(row.ts)),
-          React10.createElement(
+          React13.createElement("td", { className: "dim-jh-quotaWhen" }, formatStamp(row.ts)),
+          React13.createElement(
             "td",
             null,
-            React10.createElement("span", {
+            React13.createElement("span", {
               className: "dim-jh-quotaModel",
               title: String(row.model ?? "")
             }, label || "—"),
             // 上游与模型是两个维度:同模型可能由不同通道服务,拼一列会让
             // 「同名不同上游」的行无法区分。
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-quotaMeta" },
-              React10.createElement(
+              React13.createElement(
                 "span",
                 { className: "dim-jh-quotaTag" },
                 row.upstream || "—"
               )
             )
           ),
-          React10.createElement("td", {
+          React13.createElement("td", {
             className: "dim-jh-quotaTokens",
             // ⚠️ tooltip = **精确**数字 + 图例:单元格里超过 10 万会缩写成 k/M,
             // tooltip 是唯一保留个位的地方;`—` 的含义也只在图例里解释
             // (参考实现同款)。
             title: tokenTooltip(row)
           }, tokenSummary(row)),
-          React10.createElement(
+          React13.createElement(
             "td",
             { className: "dim-jh-quotaLoad" },
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-quotaLoadRow" },
-              React10.createElement("span", { className: "dim-jh-quotaLoadKey" }, "首字"),
-              React10.createElement("span", null, formatMs(figures.first))
+              React13.createElement("span", { className: "dim-jh-quotaLoadKey" }, "首字"),
+              React13.createElement("span", null, formatMs(figures.first))
             ),
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-quotaLoadRow" },
-              React10.createElement("span", { className: "dim-jh-quotaLoadKey" }, "总耗时"),
-              React10.createElement("span", null, formatMs(figures.total))
+              React13.createElement("span", { className: "dim-jh-quotaLoadKey" }, "总耗时"),
+              React13.createElement("span", null, formatMs(figures.total))
             ),
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-quotaLoadRow", title: figures.rateTitle },
-              React10.createElement("span", { className: "dim-jh-quotaLoadKey" }, "输出速度"),
-              React10.createElement("span", null, figures.rate)
+              React13.createElement("span", { className: "dim-jh-quotaLoadKey" }, "输出速度"),
+              React13.createElement("span", null, figures.rate)
             )
           )
         ];
-        const rowEl = React10.createElement("tr", {
+        const rowEl = React13.createElement("tr", {
           key,
           "data-error": failed ? "error" : void 0,
           // 整行 restate 一遍事实(含 token 与速率):截图或复制时信息不丢
@@ -12123,12 +13061,12 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
         if (failed) {
           return [
             rowEl,
-            React10.createElement(
+            React13.createElement(
               "tr",
               { key: `${key}-err`, "data-error": "error" },
-              React10.createElement("td", null, ""),
-              React10.createElement("td", null, ""),
-              React10.createElement("td", {
+              React13.createElement("td", null, ""),
+              React13.createElement("td", null, ""),
+              React13.createElement("td", {
                 className: "dim-jh-quotaError",
                 colSpan: 3,
                 title: String(row.error)
@@ -12139,25 +13077,25 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
         return [rowEl];
       })
     );
-    const table = React10.createElement(
+    const table = React13.createElement(
       "table",
       { className: "dim-jh-quotaTable" },
       colGroup,
       tableHead,
       tableBody
     );
-    const wrap = React10.createElement(
+    const wrap = React13.createElement(
       "div",
       { className: "dim-jh-quotaTableWrap" },
       table
     );
-    const empty = React10.createElement(
+    const empty = React13.createElement(
       "div",
       { className: "dim-jh-empty" },
       logError === "" ? "暂无记录。（面板打开后新发起的请求才会出现在这里）" : logError
     );
-    const body = logPhase === "loading" ? React10.createElement("div", { className: "dim-jh-empty" }, "正在读取请求记录…") : rows.length === 0 ? empty : wrap;
-    return React10.createElement(
+    const body = logPhase === "loading" ? React13.createElement("div", { className: "dim-jh-empty" }, "正在读取请求记录…") : rows.length === 0 ? empty : wrap;
+    return React13.createElement(
       "div",
       { className: "dim-jh-quotaLog" },
       head,
@@ -12171,7 +13109,7 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
     if (only === void 0) return "Cline";
     return `Cline · 账号 ${only.nickname || only.accountId}`;
   };
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -12179,7 +13117,7 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
         if (event.target === event.currentTarget) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -12187,19 +13125,19 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
         "aria-modal": "true",
         "aria-label": "Cline 订阅额度"
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, "订阅额度"),
-          React10.createElement("span", { className: "dim-jh-modalSubtitle" }, quotaSubtitle())
+          React13.createElement("strong", null, "订阅额度"),
+          React13.createElement("span", { className: "dim-jh-modalSubtitle" }, quotaSubtitle())
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelPanelActions" },
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             disabled: quotaPhase === "loading",
             title: "重新查询全部账号的订阅额度窗口，并重读当前账号的请求记录。",
@@ -12208,14 +13146,14 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
               setLogNonce((n) => n + 1);
             }
           }, quotaPhase === "loading" ? "读取中…" : "刷新"),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             "data-kind": "primary",
             onClick: onClose
           }, "完成")
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "额度窗口来自 Cline 官方网关；请求记录是本插件自己发出的请求流水（重启后清空）。两者与账号卡片上的「积分」是三份不同的读数：积分答「还剩多少」，额度答「各时间窗用掉百分之几」，记录答「每一笔发了多久、花了多少 token」。"
@@ -12225,7 +13163,7 @@ function ClineQuotaPanel({ rpcCall, onClose }) {
       // 内容直接铺在里面就会**画出弹窗边界之外** —— 首版正是漏了这一层：
       // 额度卡 + 请求表把弹窗撑破，看起来像「弹窗位置不对、内容显示不对」。
       // 模型列表弹窗的内容同样在 modalBody 里（见其 error/loading/empty 分支）。
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
         renderQuota(),
@@ -12356,29 +13294,29 @@ var LEDGER_ENTRY_CSV_COLUMNS = Object.freeze([
   "错误"
 ]);
 function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
-  const mounted = React10.useRef(true);
-  React10.useEffect(() => () => {
+  const mounted = React13.useRef(true);
+  React13.useEffect(() => () => {
     mounted.current = false;
   }, []);
-  const [snapshot, setSnapshot] = React10.useState(null);
-  const [phase, setPhase] = React10.useState("loading");
-  const [error, setError] = React10.useState("");
-  const [selected, setSelected] = React10.useState(null);
-  const [historyRange, setHistoryRange] = React10.useState("30d");
-  const [historyFromDay, setHistoryFromDay] = React10.useState("");
-  const [historyToDay, setHistoryToDay] = React10.useState("");
-  const [history, setHistory] = React10.useState(null);
-  const [historyPhase, setHistoryPhase] = React10.useState("idle");
-  const [deletingHistoryDay, setDeletingHistoryDay] = React10.useState(null);
-  const [historyDeleteError, setHistoryDeleteError] = React10.useState("");
-  const [expandedDay, setExpandedDay] = React10.useState(null);
-  const [hoveredDay, setHoveredDay] = React10.useState(null);
-  const [entryQuery, setEntryQuery] = React10.useState("");
-  const [entryChannel, setEntryChannel] = React10.useState("all");
-  const [entryStatus, setEntryStatus] = React10.useState("all");
-  const [entrySort, setEntrySort] = React10.useState("newest");
-  const [entryPage, setEntryPage] = React10.useState(1);
-  const load = React10.useCallback(async () => {
+  const [snapshot, setSnapshot] = React13.useState(null);
+  const [phase, setPhase] = React13.useState("loading");
+  const [error, setError] = React13.useState("");
+  const [selected, setSelected] = React13.useState(null);
+  const [historyRange, setHistoryRange] = React13.useState("30d");
+  const [historyFromDay, setHistoryFromDay] = React13.useState("");
+  const [historyToDay, setHistoryToDay] = React13.useState("");
+  const [history, setHistory] = React13.useState(null);
+  const [historyPhase, setHistoryPhase] = React13.useState("idle");
+  const [deletingHistoryDay, setDeletingHistoryDay] = React13.useState(null);
+  const [historyDeleteError, setHistoryDeleteError] = React13.useState("");
+  const [expandedDay, setExpandedDay] = React13.useState(null);
+  const [hoveredDay, setHoveredDay] = React13.useState(null);
+  const [entryQuery, setEntryQuery] = React13.useState("");
+  const [entryChannel, setEntryChannel] = React13.useState("all");
+  const [entryStatus, setEntryStatus] = React13.useState("all");
+  const [entrySort, setEntrySort] = React13.useState("newest");
+  const [entryPage, setEntryPage] = React13.useState(1);
+  const load = React13.useCallback(async () => {
     setPhase("loading");
     setError("");
     try {
@@ -12393,10 +13331,10 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
       setPhase("error");
     }
   }, [rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void load();
   }, [load]);
-  const loadHistory = React10.useCallback(async (rangeKey, fromDay = historyFromDay, toDay = historyToDay) => {
+  const loadHistory = React13.useCallback(async (rangeKey, fromDay = historyFromDay, toDay = historyToDay) => {
     if (rangeKey === "custom" && fromDay && toDay && fromDay > toDay) {
       setHistory(null);
       setHistoryPhase("ready");
@@ -12417,7 +13355,7 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
       setHistoryPhase("error");
     }
   }, [historyFromDay, historyToDay, rpcCall]);
-  const deleteHistoryDay = React10.useCallback(async (day) => {
+  const deleteHistoryDay = React13.useCallback(async (day) => {
     if (typeof day !== "string" || !confirm(
       `确认删除 ${day} 的历史用量？只清除这一天的日累计，不会清除实时明细、其他日期或账号设置。`
     )) return;
@@ -12436,12 +13374,12 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
       if (mounted.current) setDeletingHistoryDay(null);
     }
   }, [historyRange, loadHistory, rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void loadHistory(historyRange);
   }, [historyRange, historyFromDay, historyToDay, loadHistory]);
-  const [accountNames, setAccountNames] = React10.useState(() => /* @__PURE__ */ new Map());
-  const namedProviders = React10.useRef(/* @__PURE__ */ new Set());
-  const ledgerProviderKey = React10.useMemo(() => {
+  const [accountNames, setAccountNames] = React13.useState(() => /* @__PURE__ */ new Map());
+  const namedProviders = React13.useRef(/* @__PURE__ */ new Set());
+  const ledgerProviderKey = React13.useMemo(() => {
     const ids = /* @__PURE__ */ new Set();
     const collect = (rows) => {
       for (const row of Array.isArray(rows) ? rows : []) {
@@ -12460,7 +13398,7 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
     }
     return [...ids].sort().join(",");
   }, [snapshot, history]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     const wanted = ledgerProviderKey.length === 0 ? [] : ledgerProviderKey.split(",");
     const pending = wanted.filter((id) => !namedProviders.current.has(id));
     if (pending.length === 0) return;
@@ -12494,33 +13432,33 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
       );
     }
   }, [ledgerProviderKey, rpcCall]);
-  const channels = React10.useMemo(() => {
+  const channels = React13.useMemo(() => {
     const list = Array.isArray(snapshot?.channels) ? [...snapshot.channels] : [];
     list.sort((a, b) => channelOrder(a?.channel, b?.channel));
     return selected === null ? list : list.filter((c) => c?.channel === selected);
   }, [snapshot, selected]);
-  const perfCell = (row) => React10.createElement("span", {
+  const perfCell = (row) => React13.createElement("span", {
     className: "dim-jh-ledgerPerf",
     title: avgPerfDetailTooltip(row)
   }, avgPerfText(row));
-  const renderModelRow = (modelRow, key) => React10.createElement(
+  const renderModelRow = (modelRow, key) => React13.createElement(
     "div",
     {
       key,
       className: "dim-jh-ledgerModel"
     },
-    React10.createElement("span", { className: "dim-jh-ledgerModelName", title: modelRow.model }, modelRow.model),
-    React10.createElement(
+    React13.createElement("span", { className: "dim-jh-ledgerModelName", title: modelRow.model }, modelRow.model),
+    React13.createElement(
       "span",
       { className: "dim-jh-ledgerStatGroup" },
-      React10.createElement(
+      React13.createElement(
         "span",
         { className: "dim-jh-ledgerModelReq", title: "请求数（含失败）" },
         modelRow.requests + " 次"
       ),
       perfCell(modelRow),
       // ⚠️ 模型行的「总处理」**加粗**：用户要「一眼看到每个帐号下每个模型的请求总量」。
-      React10.createElement(
+      React13.createElement(
         "span",
         { className: "dim-jh-ledgerModelTokens", title: tokenSummaryTooltip(modelRow) },
         tokenSummaryText(modelRow)
@@ -12532,23 +13470,23 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
     const single = models.length === 1 ? models[0] : null;
     const statRow = single ?? accountRow.totals;
     const reqRow = single ?? accountRow.totals;
-    return React10.createElement(
+    return React13.createElement(
       "div",
       {
         key: keyPrefix + accountRow.accountId,
         className: "dim-jh-ledgerAccount"
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-ledgerAccountHead" },
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-ledgerAccountName", title: accountRow.accountId },
           accountLabel(accountRow.accountId, accountNames)
         ),
         ...single === null ? [] : [
-          React10.createElement("span", { key: "arrow", className: "dim-jh-ledgerAccountArrow" }, "→"),
-          React10.createElement("span", {
+          React13.createElement("span", { key: "arrow", className: "dim-jh-ledgerAccountArrow" }, "→"),
+          React13.createElement("span", {
             key: "model",
             className: "dim-jh-ledgerAccountModel",
             title: single.model
@@ -12572,10 +13510,10 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
          *   ↳ [模型]                 | 75 次   首字 …  总处理 …
          * ```
          */
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-ledgerStatGroup" },
-          React10.createElement("span", {
+          React13.createElement("span", {
             key: "req",
             className: "dim-jh-ledgerAccountReq",
             title: "请求数（含失败）"
@@ -12597,7 +13535,7 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
            * ⚠️ 别为了「账号行也统一」把它改成无条件 ModelTokens —— 那会让账号合计看起来
            *    像一个模型的用量，正是用户这次要修掉的。
            */
-          React10.createElement("span", {
+          React13.createElement("span", {
             className: single === null ? "dim-jh-ledgerAccountSum" : "dim-jh-ledgerModelTokens",
             title: tokenSummaryTooltip(statRow)
           }, tokenSummaryText(statRow))
@@ -12608,22 +13546,22 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
   };
   const renderSummary = () => {
     if (phase === "loading" && snapshot === null) {
-      return React10.createElement("div", { className: "dim-jh-empty" }, "正在读取 Token 用量…");
+      return React13.createElement("div", { className: "dim-jh-empty" }, "正在读取 Token 用量…");
     }
     if (phase === "error") {
-      return React10.createElement(
+      return React13.createElement(
         "div",
         { className: "dim-jh-empty", role: "alert" },
-        React10.createElement("p", null, error),
-        React10.createElement("button", { className: "dim-jh-btn", onClick: () => void load() }, "重试")
+        React13.createElement("p", null, error),
+        React13.createElement("button", { className: "dim-jh-btn", onClick: () => void load() }, "重试")
       );
     }
     if (!hasAnyData(snapshot)) {
-      return React10.createElement(
+      return React13.createElement(
         "div",
         { className: "dim-jh-empty" },
-        React10.createElement("p", null, "还没有任何请求记录。"),
-        React10.createElement(
+        React13.createElement("p", null, "还没有任何请求记录。"),
+        React13.createElement(
           "p",
           null,
           "本插件在每次模型请求结束时记录 token 用量（含直连与网关两条通道），重启 DSH 后清空。"
@@ -12631,10 +13569,10 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
       );
     }
     const present = Array.from(new Set((snapshot?.channels ?? []).map((c) => c?.channel)));
-    const filterRow = present.length > 1 ? React10.createElement(
+    const filterRow = present.length > 1 ? React13.createElement(
       "div",
       { className: "dim-jh-ledgerFilters", key: "filters" },
-      [null, ...present].map((key) => React10.createElement("button", {
+      [null, ...present].map((key) => React13.createElement("button", {
         key: key === null ? "all" : key,
         className: "dim-jh-btn dim-jh-ledgerFilterBtn",
         "data-active": selected === key ? "true" : "false",
@@ -12646,41 +13584,41 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
       if (accounts.length === 0) return [];
       return accounts.map((accountRow) => renderAccountRow(accountRow, accountRow.accountId + "#"));
     };
-    return React10.createElement(
-      React10.Fragment,
+    return React13.createElement(
+      React13.Fragment,
       null,
       filterRow,
       // 汇总卡：渠道 → provider → 账号 → 模型（第 2 期加了账号层）。
       // provider / 账号行带自身小计（与模型行同列对齐）。
-      channels.map((channelRow) => React10.createElement(
+      channels.map((channelRow) => React13.createElement(
         "div",
         {
           key: channelRow.channel,
           className: "dim-jh-ledgerCard"
         },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-ledgerCardHead" },
-          React10.createElement("strong", null, channelCardTitle(channelRow)),
+          React13.createElement("strong", null, channelCardTitle(channelRow)),
           perfCell(channelRow.totals),
-          React10.createElement(
+          React13.createElement(
             "span",
             { className: "dim-jh-ledgerCardSum", title: tokenSummaryTooltip(channelRow.totals) },
             tokenSummaryText(channelRow.totals)
           )
         ),
-        channelRow.providers.map((providerRow) => React10.createElement(
+        channelRow.providers.map((providerRow) => React13.createElement(
           "div",
           {
             key: providerRow.provider,
             className: "dim-jh-ledgerProvider"
           },
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-ledgerProviderHead" },
-            React10.createElement("span", { className: "dim-jh-ledgerProviderName" }, providerRow.provider),
+            React13.createElement("span", { className: "dim-jh-ledgerProviderName" }, providerRow.provider),
             perfCell(providerRow.totals),
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-ledgerProviderSum", title: tokenSummaryTooltip(providerRow.totals) },
               tokenSummaryText(providerRow.totals)
@@ -12692,7 +13630,7 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
     );
   };
   const entries = Array.isArray(snapshot?.entries) ? snapshot.entries : [];
-  const visibleEntries = React10.useMemo(() => {
+  const visibleEntries = React13.useMemo(() => {
     const query = entryQuery.trim().toLowerCase();
     const filtered = entries.filter((entry2) => {
       if (entryChannel !== "all" && entry2.channel !== entryChannel) return false;
@@ -12715,7 +13653,7 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
     });
     return filtered;
   }, [entries, entryChannel, entryQuery, entrySort, entryStatus, accountNames]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     setEntryPage(1);
   }, [entryChannel, entryQuery, entrySort, entryStatus]);
   const entryPageCount = Math.max(1, Math.ceil(visibleEntries.length / 50));
@@ -12747,12 +13685,12 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
   );
   const renderEntries = () => {
     if (entries.length === 0) return null;
-    const toolbar = React10.createElement(
+    const toolbar = React13.createElement(
       "div",
       { className: "dim-jh-ledgerEntryTools" },
-      React10.createElement("strong", null, "最近请求"),
-      React10.createElement("span", { className: "dim-jh-ledgerEntryCount" }, `${visibleEntries.length} / ${entries.length}`),
-      React10.createElement("input", {
+      React13.createElement("strong", null, "最近请求"),
+      React13.createElement("span", { className: "dim-jh-ledgerEntryCount" }, `${visibleEntries.length} / ${entries.length}`),
+      React13.createElement("input", {
         className: "dim-jh-input dim-jh-ledgerSearch",
         type: "search",
         value: entryQuery,
@@ -12763,66 +13701,66 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
         title: "匹配模型名（含 provider 前缀）、账号显示名与账号 id；不区分大小写",
         onChange: (event) => setEntryQuery(event.target.value)
       }),
-      React10.createElement("select", {
+      React13.createElement("select", {
         className: "dim-jh-ledgerSelect",
         value: entryChannel,
         "aria-label": "按渠道筛选请求",
         onChange: (event) => setEntryChannel(event.target.value)
       }, [
-        React10.createElement("option", { key: "all", value: "all" }, "全部渠道"),
-        React10.createElement("option", { key: "direct", value: "direct" }, "直连"),
-        React10.createElement("option", { key: "gateway", value: "gateway" }, "网关")
+        React13.createElement("option", { key: "all", value: "all" }, "全部渠道"),
+        React13.createElement("option", { key: "direct", value: "direct" }, "直连"),
+        React13.createElement("option", { key: "gateway", value: "gateway" }, "网关")
       ]),
-      React10.createElement("select", {
+      React13.createElement("select", {
         className: "dim-jh-ledgerSelect",
         value: entryStatus,
         "aria-label": "按请求状态筛选",
         onChange: (event) => setEntryStatus(event.target.value)
       }, [
-        React10.createElement("option", { key: "all", value: "all" }, "全部状态"),
-        React10.createElement("option", { key: "success", value: "success" }, "成功"),
-        React10.createElement("option", { key: "error", value: "error" }, "失败")
+        React13.createElement("option", { key: "all", value: "all" }, "全部状态"),
+        React13.createElement("option", { key: "success", value: "success" }, "成功"),
+        React13.createElement("option", { key: "error", value: "error" }, "失败")
       ]),
-      React10.createElement("select", {
+      React13.createElement("select", {
         className: "dim-jh-ledgerSelect",
         value: entrySort,
         "aria-label": "请求排序方式",
         onChange: (event) => setEntrySort(event.target.value)
       }, [
-        React10.createElement("option", { key: "newest", value: "newest" }, "最新优先"),
-        React10.createElement("option", { key: "tokens", value: "tokens" }, "Token 量最多"),
-        React10.createElement("option", { key: "duration", value: "duration" }, "耗时最长"),
-        React10.createElement("option", { key: "speed", value: "speed" }, "速率最高")
+        React13.createElement("option", { key: "newest", value: "newest" }, "最新优先"),
+        React13.createElement("option", { key: "tokens", value: "tokens" }, "Token 量最多"),
+        React13.createElement("option", { key: "duration", value: "duration" }, "耗时最长"),
+        React13.createElement("option", { key: "speed", value: "speed" }, "速率最高")
       ]),
-      React10.createElement("button", {
+      React13.createElement("button", {
         className: "dim-jh-btn dim-jh-ledgerExport",
         onClick: exportEntries,
         disabled: visibleEntries.length === 0,
         title: "导出当前筛选后的请求明细 CSV"
       }, "导出明细")
     );
-    if (visibleEntries.length === 0) return React10.createElement(
+    if (visibleEntries.length === 0) return React13.createElement(
       "div",
       { key: "entries" },
       toolbar,
-      React10.createElement("div", { className: "dim-jh-empty" }, "没有符合当前筛选条件的请求。")
+      React13.createElement("div", { className: "dim-jh-empty" }, "没有符合当前筛选条件的请求。")
     );
-    return React10.createElement(
+    return React13.createElement(
       "div",
       { key: "entries" },
       toolbar,
       // ⚠️ 明细表包在**滚动容器**里：9 列是固定像素宽（合计约 912px），
       //    窄屏放不下时横向滚动而不是压缩各列 —— 压缩会把 9 列一起挤变形
       //    （数字列对不齐、模型名断成三行），比横向滚动更糟。
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-ledgerTableScroll" },
-        React10.createElement(
+        React13.createElement(
           "table",
           { className: "dim-jh-ledgerTable" },
           // ⚠️ `table-layout: fixed` 下必须有列宽，否则 9 列等分把模型名压成三行
           //（8 列时勉强够，加一列就崩）。列宽与表头同源（`LEDGER_ENTRY_COLUMNS`）。
-          React10.createElement(
+          React13.createElement(
             "colgroup",
             null,
             LEDGER_ENTRY_COLUMNS.map((column) => (
@@ -12833,7 +13771,7 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
                * `@container` 块按容器宽度给它锁上下限（88px / 172px）。
                * ⚠️ 只给账号列加；模型列**刻意不加**（它必须吃掉全部剩余宽度）。
                */
-              React10.createElement("col", {
+              React13.createElement("col", {
                 key: column.key,
                 className: column.key === "account" ? "dim-jh-ledgerColAccount" : void 0,
                 /**
@@ -12848,44 +13786,44 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
               })
             ))
           ),
-          React10.createElement(
+          React13.createElement(
             "thead",
             null,
-            React10.createElement(
+            React13.createElement(
               "tr",
               null,
               // ⚠️ 列头与下面的 `<td>` 由同一个列定义表驱动（`LEDGER_ENTRY_COLUMNS`）：
               //    两处各写一份必然错位，而错位是「所有列都不对」——比不加列更糟。
-              LEDGER_ENTRY_COLUMNS.map((column) => React10.createElement("th", { key: column.key, title: column.title }, column.label))
+              LEDGER_ENTRY_COLUMNS.map((column) => React13.createElement("th", { key: column.key, title: column.title }, column.label))
             )
           ),
-          React10.createElement("tbody", null, pageEntries.map((entry2, index) => React10.createElement(
+          React13.createElement("tbody", null, pageEntries.map((entry2, index) => React13.createElement(
             "tr",
             {
               key: entry2.ts + "-" + index,
               "data-error": entry2.error !== void 0 ? "true" : "false"
             },
-            React10.createElement("td", { title: new Date(entry2.ts).toLocaleString() }, formatEntryTime(entry2.ts)),
-            React10.createElement("td", null, channelLabel(entry2.channel)),
+            React13.createElement("td", { title: new Date(entry2.ts).toLocaleString() }, formatEntryTime(entry2.ts)),
+            React13.createElement("td", null, channelLabel(entry2.channel)),
             // ⚠️ 账号格：只显示名字，**完整 id 靠悬停**（用户 2026-11-10 决策 Q2-A）。
             //    `entry.accountId` 是可选的（取不到时为空串）⇒ `accountLabel('')` 给「未归属」。
             //    ⚠️ `title` 为空串时不挂这个属性（空 title 在浏览器里表现为**没有** tooltip，
             //    留着它只会让人以为「悬停没反应是坏的」）。
-            React10.createElement("td", {
+            React13.createElement("td", {
               className: "dim-jh-ledgerEntryAccount",
               title: typeof entry2.accountId === "string" && entry2.accountId.length > 0 ? entry2.accountId : "未归属账号"
             }, accountLabel(entry2.accountId, accountNames)),
             // ⚠️ 模型格显示 `provider/model`（用户 2026-11-11 要求，见 ledgerEntryModelText）。
             //    `title` 挂完整串：窄屏下模型列可能被省略号截断，悬停要能看全。
-            React10.createElement("td", {
+            React13.createElement("td", {
               className: "dim-jh-ledgerEntryModel",
               title: ledgerEntryModelText(entry2)
             }, ledgerEntryModelText(entry2)),
-            React10.createElement("td", { title: tokenSummaryTooltip(entry2) }, entryTokenText(entry2)),
-            React10.createElement("td", null, formatTtft(entry2)),
-            React10.createElement("td", null, formatTps(entry2)),
-            React10.createElement("td", null, formatDuration(entry2.durationMs)),
-            React10.createElement("td", {
+            React13.createElement("td", { title: tokenSummaryTooltip(entry2) }, entryTokenText(entry2)),
+            React13.createElement("td", null, formatTtft(entry2)),
+            React13.createElement("td", null, formatTps(entry2)),
+            React13.createElement("td", null, formatDuration(entry2.durationMs)),
+            React13.createElement("td", {
               className: entry2.error !== void 0 ? "dim-jh-ledgerError" : "dim-jh-ledgerSuccess",
               title: entry2.error !== void 0 ? entry2.error : "请求成功",
               "aria-label": entry2.error !== void 0 ? "失败详情：" + entry2.error : "请求成功"
@@ -12893,16 +13831,16 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
           )))
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-ledgerPagination" },
-        React10.createElement("span", null, `第 ${safeEntryPage} / ${entryPageCount} 页，每页 50 条`),
-        React10.createElement("button", {
+        React13.createElement("span", null, `第 ${safeEntryPage} / ${entryPageCount} 页，每页 50 条`),
+        React13.createElement("button", {
           className: "dim-jh-btn",
           disabled: safeEntryPage <= 1,
           onClick: () => setEntryPage((page) => Math.max(1, page - 1))
         }, "上一页"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           className: "dim-jh-btn",
           disabled: safeEntryPage >= entryPageCount,
           onClick: () => setEntryPage((page) => Math.min(entryPageCount, page + 1))
@@ -12931,10 +13869,10 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
     ])
   );
   const renderHistory = () => {
-    const rangeRow = React10.createElement(
+    const rangeRow = React13.createElement(
       "div",
       { className: "dim-jh-ledgerFilters", key: "historyRanges" },
-      HISTORY_RANGES.map((r) => React10.createElement("button", {
+      HISTORY_RANGES.map((r) => React13.createElement("button", {
         key: r.key,
         className: "dim-jh-btn dim-jh-ledgerFilterBtn",
         "data-active": historyRange === r.key ? "true" : "false",
@@ -12943,7 +13881,7 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
           setExpandedDay(null);
         }
       }, r.label)),
-      React10.createElement("button", {
+      React13.createElement("button", {
         key: "custom",
         className: "dim-jh-btn dim-jh-ledgerFilterBtn",
         "data-active": historyRange === "custom" ? "true" : "false",
@@ -12957,29 +13895,29 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
           setExpandedDay(null);
         }
       }, "自选"),
-      historyRange === "custom" ? React10.createElement(
+      historyRange === "custom" ? React13.createElement(
         "div",
         { className: "dim-jh-ledgerDateRange", key: "dateRange" },
-        React10.createElement("label", null, "从", React10.createElement("input", {
+        React13.createElement("label", null, "从", React13.createElement("input", {
           type: "date",
           className: "dim-jh-input",
           value: historyFromDay,
           onChange: (event) => setHistoryFromDay(event.target.value)
         })),
-        React10.createElement("label", null, "到", React10.createElement("input", {
+        React13.createElement("label", null, "到", React13.createElement("input", {
           type: "date",
           className: "dim-jh-input",
           value: historyToDay,
           onChange: (event) => setHistoryToDay(event.target.value)
         }))
       ) : null,
-      React10.createElement("button", {
+      React13.createElement("button", {
         className: "dim-jh-btn dim-jh-ledgerExport",
         disabled: historyPhase !== "ready" || historyDays.length === 0,
         title: "导出当前日期范围的每日汇总 CSV",
         onClick: exportHistory
       }, "导出历史"),
-      React10.createElement(
+      React13.createElement(
         "span",
         {
           className: "dim-jh-ledgerPerf",
@@ -12989,21 +13927,21 @@ function TokenLedgerPanel({ rpcCall, onClose, chrome = "modal" }) {
         history !== null && history.totals !== void 0 ? "总处理 " + formatTokenCount2(history.totals.totalTokens) + " · " + (history.totals.requests ?? 0) + " 次" : ""
       )
     );
-    const body = invalidHistoryRange ? React10.createElement("div", { className: "dim-jh-empty", key: "histRangeError", role: "alert" }, "起始日期不能晚于结束日期。") : historyPhase === "loading" ? React10.createElement("div", { className: "dim-jh-empty", key: "histLoading" }, "正在读取历史用量…") : historyPhase === "error" ? React10.createElement("div", { className: "dim-jh-empty", key: "histError" }, "历史用量读取失败（不影响明细）。") : historyDays.length === 0 ? React10.createElement(
+    const body = invalidHistoryRange ? React13.createElement("div", { className: "dim-jh-empty", key: "histRangeError", role: "alert" }, "起始日期不能晚于结束日期。") : historyPhase === "loading" ? React13.createElement("div", { className: "dim-jh-empty", key: "histLoading" }, "正在读取历史用量…") : historyPhase === "error" ? React13.createElement("div", { className: "dim-jh-empty", key: "histError" }, "历史用量读取失败（不影响明细）。") : historyDays.length === 0 ? React13.createElement(
       "div",
       { className: "dim-jh-empty", key: "histEmpty" },
       "还没有历史用量。请求完成后会立即按 UTC+8 日期累计，历史最多保留 90 天。"
-    ) : React10.createElement(
-      React10.Fragment,
+    ) : React13.createElement(
+      React13.Fragment,
       { key: "histBody" },
       // GitHub 风格用量格：固定四行，按日期顺序排列，点击可展开当日详情。
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-ledgerHeatmapWrap" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-ledgerHeatmap", role: "group", "aria-label": "每日 Token 用量热力图" },
-          heatmapCells.map((cell) => React10.createElement("button", {
+          heatmapCells.map((cell) => React13.createElement("button", {
             key: cell.day,
             className: "dim-jh-ledgerHeatmapCell",
             type: "button",
@@ -13024,29 +13962,29 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
           }))
         )
       ),
-      selectedHistoryDay ? React10.createElement(
+      selectedHistoryDay ? React13.createElement(
         "div",
         { className: "dim-jh-ledgerDayPeek" },
-        React10.createElement("strong", null, selectedHistoryDay.day),
-        React10.createElement("span", null, "总处理 " + formatTokenCount2(selectedHistoryDay.totals?.totalTokens)),
-        React10.createElement("span", null, (selectedHistoryDay.totals?.requests ?? 0) + " 次请求"),
-        React10.createElement("span", { title: tokenSummaryTooltip(selectedHistoryDay.totals) }, "悬停查看 Token 拆分"),
-        React10.createElement("button", {
+        React13.createElement("strong", null, selectedHistoryDay.day),
+        React13.createElement("span", null, "总处理 " + formatTokenCount2(selectedHistoryDay.totals?.totalTokens)),
+        React13.createElement("span", null, (selectedHistoryDay.totals?.requests ?? 0) + " 次请求"),
+        React13.createElement("span", { title: tokenSummaryTooltip(selectedHistoryDay.totals) }, "悬停查看 Token 拆分"),
+        React13.createElement("button", {
           className: "dim-jh-btn dim-jh-ledgerDeleteQuick",
           onClick: () => setExpandedDay(selectedHistoryDay.day),
           title: "展开当日详情与删除入口"
         }, "查看 / 删除")
-      ) : React10.createElement(
+      ) : React13.createElement(
         "div",
         { className: "dim-jh-ledgerChartHint" },
         "悬停查看当日用量，点击日期展开详情"
       ),
       ...expandedDay !== null ? historyDays.filter((d) => d?.day === expandedDay).map((dayRow) => renderDayTree(dayRow)) : []
     );
-    return React10.createElement(
+    return React13.createElement(
       "div",
       { className: "dim-jh-ledgerSection", key: "history" },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-ledgerSectionTitle" },
         historyTitle(historyRange)
@@ -13055,20 +13993,20 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
       body
     );
   };
-  const renderDayTree = (dayRow) => React10.createElement(
+  const renderDayTree = (dayRow) => React13.createElement(
     "div",
     { key: "day-" + dayRow.day, className: "dim-jh-ledgerCard" },
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-ledgerCardHead" },
-      React10.createElement("strong", null, dayRow.day + " · " + (dayRow.totals?.requests ?? 0) + " 次请求"),
+      React13.createElement("strong", null, dayRow.day + " · " + (dayRow.totals?.requests ?? 0) + " 次请求"),
       perfCell(dayRow.totals),
-      React10.createElement(
+      React13.createElement(
         "span",
         { className: "dim-jh-ledgerCardSum", title: tokenSummaryTooltip(dayRow.totals) },
         tokenSummaryText(dayRow.totals)
       ),
-      React10.createElement("button", {
+      React13.createElement("button", {
         className: "dim-jh-btn",
         "data-kind": "danger",
         disabled: deletingHistoryDay === dayRow.day,
@@ -13078,16 +14016,16 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
         }
       }, deletingHistoryDay === dayRow.day ? "删除中…" : "删除此日")
     ),
-    historyDeleteError ? React10.createElement("div", { className: "dim-jh-empty", role: "alert" }, historyDeleteError) : null,
-    dayRow.channels.map((channelRow) => React10.createElement(
+    historyDeleteError ? React13.createElement("div", { className: "dim-jh-empty", role: "alert" }, historyDeleteError) : null,
+    dayRow.channels.map((channelRow) => React13.createElement(
       "div",
       { key: channelRow.channel, className: "dim-jh-ledgerProvider" },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-ledgerProviderHead" },
-        React10.createElement("span", { className: "dim-jh-ledgerProviderName" }, channelLabel(channelRow.channel)),
+        React13.createElement("span", { className: "dim-jh-ledgerProviderName" }, channelLabel(channelRow.channel)),
         perfCell(channelRow.totals),
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-ledgerProviderSum", title: tokenSummaryTooltip(channelRow.totals) },
           tokenSummaryText(channelRow.totals)
@@ -13098,18 +14036,18 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
       //    账号行的色块样式，界面上看起来「provider 变成了账号」（用户 2026-11-11 报障）。
       //    实时汇总卡那边一直是对的，只有历史日树写错了 —— 两处各写一份类名正是
       //    这次分叉的来源，改样式时**两边一起核对**。
-      channelRow.providers.map((providerRow) => React10.createElement(
+      channelRow.providers.map((providerRow) => React13.createElement(
         "div",
         {
           key: providerRow.provider,
           className: "dim-jh-ledgerProvider"
         },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-ledgerProviderHead" },
-          React10.createElement("span", { className: "dim-jh-ledgerProviderName" }, providerRow.provider),
+          React13.createElement("span", { className: "dim-jh-ledgerProviderName" }, providerRow.provider),
           perfCell(providerRow.totals),
-          React10.createElement(
+          React13.createElement(
             "span",
             { className: "dim-jh-ledgerProviderSum", title: tokenSummaryTooltip(providerRow.totals) },
             tokenSummaryText(providerRow.totals)
@@ -13129,22 +14067,22 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
     ))
   );
   if (chrome === "pane") {
-    return React10.createElement(
+    return React13.createElement(
       "div",
       { className: "dim-jh-ledgerPane", "data-chrome": "pane" },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, "Token 用量"),
-          React10.createElement("span", { className: "dim-jh-modalSubtitle" }, ledgerSubtitle())
+          React13.createElement("strong", null, "Token 用量"),
+          React13.createElement("span", { className: "dim-jh-modalSubtitle" }, ledgerSubtitle())
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelPanelActions" },
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             disabled: phase === "loading",
             title: "重新读取本机 Token 账本。",
@@ -13152,7 +14090,7 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
           }, phase === "loading" ? "读取中…" : "刷新")
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
         {
           className: "dim-jh-modalHint",
@@ -13160,7 +14098,7 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
         },
         "按渠道、供应商、账号和模型统计用量。悬停数字查看 Token 拆分与性能口径；逐笔明细重启后清空，按日历史会保留。"
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-ledgerPaneBody" },
         renderHistory(),
@@ -13169,7 +14107,7 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
       )
     );
   }
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -13177,7 +14115,7 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
         if (event.target === event.currentTarget) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         role: "dialog",
@@ -13185,32 +14123,32 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
         "aria-label": "Token 用量",
         className: "dim-jh-modal dim-jh-modal--ledger"
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, "Token 用量"),
-          React10.createElement("span", { className: "dim-jh-modalSubtitle" }, ledgerSubtitle())
+          React13.createElement("strong", null, "Token 用量"),
+          React13.createElement("span", { className: "dim-jh-modalSubtitle" }, ledgerSubtitle())
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelPanelActions" },
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             disabled: phase === "loading",
             title: "重新读取本机 Token 账本。",
             onClick: () => void load()
           }, phase === "loading" ? "读取中…" : "刷新"),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             "data-kind": "primary",
             onClick: onClose
           }, "完成")
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
         {
           className: "dim-jh-modalHint",
@@ -13218,7 +14156,7 @@ ${tokenSummaryTooltip(historyDays.find((day) => day.day === cell.day)?.totals)}
         },
         "按渠道、供应商、账号和模型统计用量。悬停数字查看 Token 拆分与性能口径；逐笔明细重启后清空，按日历史会保留。"
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
         renderHistory(),
@@ -13247,12 +14185,12 @@ function accioResetSeconds(packages, now) {
   return Math.max(0, Math.round((end - at) / 1e3));
 }
 function QoderTrafficGuardToggle({ provider, rpcCall }) {
-  const [enabled2, setEnabled] = React10.useState(null);
-  const [busy, setBusy] = React10.useState(false);
-  const [error, setError] = React10.useState("");
-  const [loadAttempt, setLoadAttempt] = React10.useState(0);
-  const saving = React10.useRef(false);
-  React10.useEffect(() => {
+  const [enabled2, setEnabled] = React13.useState(null);
+  const [busy, setBusy] = React13.useState(false);
+  const [error, setError] = React13.useState("");
+  const [loadAttempt, setLoadAttempt] = React13.useState(0);
+  const saving = React13.useRef(false);
+  React13.useEffect(() => {
     let cancelled = false;
     setError("");
     (async () => {
@@ -13284,16 +14222,16 @@ function QoderTrafficGuardToggle({ provider, rpcCall }) {
       setBusy(false);
     }
   };
-  return React10.createElement(
-    React10.Fragment,
+  return React13.createElement(
+    React13.Fragment,
     null,
-    React10.createElement(
+    React13.createElement(
       "label",
       {
         className: "dim-jh-nativeSearch",
         title: "每个账号同时处理 1 条聊天请求，发出请求的间隔至少 400 毫秒。"
       },
-      React10.createElement("input", {
+      React13.createElement("input", {
         className: "dim-jh-switch",
         type: "checkbox",
         role: "switch",
@@ -13301,10 +14239,10 @@ function QoderTrafficGuardToggle({ provider, rpcCall }) {
         disabled: busy || enabled2 === null,
         onChange: (event) => void update(event.target.checked)
       }),
-      React10.createElement("span", null, "单账号限流")
+      React13.createElement("span", null, "单账号限流")
     ),
-    error ? React10.createElement("span", { className: "dim-jh-settingsInlineFail", role: "alert" }, error) : null,
-    enabled2 === null && error ? React10.createElement("button", {
+    error ? React13.createElement("span", { className: "dim-jh-settingsInlineFail", role: "alert" }, error) : null,
+    enabled2 === null && error ? React13.createElement("button", {
       type: "button",
       className: "dim-jh-btn",
       onClick: () => setLoadAttempt((attempt) => attempt + 1)
@@ -13312,11 +14250,11 @@ function QoderTrafficGuardToggle({ provider, rpcCall }) {
   );
 }
 function ModelscopeAutoCheckinToggle({ rpcCall }) {
-  const [enabled2, setEnabled] = React10.useState(null);
-  const [busy, setBusy] = React10.useState(false);
-  const [error, setError] = React10.useState("");
-  const saveInFlight = React10.useRef(false);
-  React10.useEffect(() => {
+  const [enabled2, setEnabled] = React13.useState(null);
+  const [busy, setBusy] = React13.useState(false);
+  const [error, setError] = React13.useState("");
+  const saveInFlight = React13.useRef(false);
+  React13.useEffect(() => {
     let active = true;
     rpcCall("modelscope.autoCheckin", {}).then((value) => {
       if (typeof value?.enabled !== "boolean") throw new Error("服务端未返回开关状态");
@@ -13344,16 +14282,16 @@ function ModelscopeAutoCheckinToggle({ rpcCall }) {
       setBusy(false);
     }
   };
-  return React10.createElement(
-    React10.Fragment,
+  return React13.createElement(
+    React13.Fragment,
     null,
-    React10.createElement(
+    React13.createElement(
       "label",
       {
         className: "dim-jh-nativeSearch",
         title: "跟随全局签到时间。⚠️ 开启后本插件会代替你登录魔搭网页来触发每日发放（账号风险由平台判定）。关闭后仍可手动领取魔粒。"
       },
-      React10.createElement("input", {
+      React13.createElement("input", {
         type: "checkbox",
         role: "switch",
         checked: enabled2 === true,
@@ -13362,15 +14300,15 @@ function ModelscopeAutoCheckinToggle({ rpcCall }) {
       }),
       "魔搭自动签到"
     ),
-    error ? React10.createElement("span", { role: "alert" }, error) : null
+    error ? React13.createElement("span", { role: "alert" }, error) : null
   );
 }
 function ZcodeAutoCheckinToggle({ rpcCall }) {
-  const [enabled2, setEnabled] = React10.useState(null);
-  const [busy, setBusy] = React10.useState(false);
-  const [error, setError] = React10.useState("");
-  const saveInFlight = React10.useRef(false);
-  React10.useEffect(() => {
+  const [enabled2, setEnabled] = React13.useState(null);
+  const [busy, setBusy] = React13.useState(false);
+  const [error, setError] = React13.useState("");
+  const saveInFlight = React13.useRef(false);
+  React13.useEffect(() => {
     let active = true;
     rpcCall("zcode.autoCheckin", {}).then((value) => {
       if (typeof value?.enabled !== "boolean") throw new Error("服务端未返回开关状态");
@@ -13398,16 +14336,16 @@ function ZcodeAutoCheckinToggle({ rpcCall }) {
       setBusy(false);
     }
   };
-  return React10.createElement(
-    React10.Fragment,
+  return React13.createElement(
+    React13.Fragment,
     null,
-    React10.createElement(
+    React13.createElement(
       "label",
       {
         className: "dim-jh-nativeSearch",
         title: "默认关闭。打开后 ZCode 跟随全局签到时间自动领取。⚠️ 领取会在本机拉起浏览器完成阿里云验证，该验证按设备限流（同设备每小时 150 次）；一个时段失败后不再重试，下个时段再来。关闭时仍可手动点「一键领取积分」。"
       },
-      React10.createElement("input", {
+      React13.createElement("input", {
         type: "checkbox",
         role: "switch",
         checked: enabled2 === true,
@@ -13416,7 +14354,7 @@ function ZcodeAutoCheckinToggle({ rpcCall }) {
       }),
       "ZCode 自动签到"
     ),
-    error ? React10.createElement("span", { role: "alert" }, error) : null
+    error ? React13.createElement("span", { role: "alert" }, error) : null
   );
 }
 function ProviderPanel({
@@ -13424,65 +14362,71 @@ function ProviderPanel({
   rpcCall,
   providerStatuses,
   providerBusy,
-  onToggleProvider
+  onToggleProvider,
+  networkState,
+  onNetworkSaved
 }) {
   const switchState = providerSwitchState(providerStatuses?.[provider]);
   const switchBusy = providerBusy?.has?.(provider) === true;
   const providerLabel2 = PROVIDERS.find((p) => p.id === provider)?.label || provider;
-  const [accounts, setAccounts] = React10.useState([]);
-  const [phase, setPhase] = React10.useState("loading");
-  const [error, setError] = React10.useState(null);
-  const [creating, setCreating] = React10.useState(false);
-  const [compensation, setCompensation] = React10.useState(null);
-  const compensationClaimRef = React10.useRef(false);
-  const [zcodeProvider, setZcodeProvider] = React10.useState("bigmodel");
-  const [accioRegion, setAccioRegion] = React10.useState("cn");
-  const [astudioLoginMethod, setAstudioLoginMethod] = React10.useState("local");
-  const [autoclawMode, setAutoclawMode] = React10.useState(
+  const [accounts, setAccounts] = React13.useState([]);
+  const [phase, setPhase] = React13.useState("loading");
+  const [error, setError] = React13.useState(null);
+  const [creating, setCreating] = React13.useState(false);
+  const [compensation, setCompensation] = React13.useState(null);
+  const compensationClaimRef = React13.useRef(false);
+  const [zcodeProvider, setZcodeProvider] = React13.useState("bigmodel");
+  const [accioRegion, setAccioRegion] = React13.useState("cn");
+  const [astudioLoginMethod, setAstudioLoginMethod] = React13.useState("local");
+  const [autoclawMode, setAutoclawMode] = React13.useState(
     provider === "autoclawintl" ? "zai" : "local"
   );
-  const [pendingLogin, setPendingLogin] = React10.useState(void 0);
-  const [probeBusy, setProbeBusy] = React10.useState(null);
-  const [probeNotice, setProbeNoticeState] = React10.useState(null);
-  const setProbeNotice = React10.useCallback((next) => {
+  const [pendingLogin, setPendingLogin] = React13.useState(void 0);
+  const [doubaoCookie, setDoubaoCookie] = React13.useState(null);
+  const [todayModal, setTodayModal] = React13.useState(null);
+  const [probeBusy, setProbeBusy] = React13.useState(null);
+  const [probeNotice, setProbeNoticeState] = React13.useState(null);
+  const setProbeNotice = React13.useCallback((next) => {
     setProbeNoticeState(normalizeProbeNotice(next));
   }, []);
-  const [credits, setCredits] = React10.useState({});
-  const creditLoadRef = React10.useRef(null);
-  const [creditsLoading, setCreditsLoading] = React10.useState(false);
-  const [expiryWindowDays, setExpiryWindowDays] = React10.useState(null);
-  const [imminentWindowDays, setImminentWindowDays] = React10.useState(null);
-  const [loginUrlForManual, setLoginUrlForManual] = React10.useState(null);
-  const [loginLinkCopied, setLoginLinkCopied] = React10.useState(null);
-  const [loginManualMode, setLoginManualMode] = React10.useState(false);
-  const [manualCallback, setManualCallback] = React10.useState(null);
-  const manualSubmitInFlightRef = React10.useRef(false);
-  const [proxyModal, setProxyModal] = React10.useState(null);
-  const [webSessionModal, setWebSessionModal] = React10.useState(null);
-  const [keyEditModal, setKeyEditModal] = React10.useState(null);
-  const [qiniuKeyEditModal, setQiniuKeyEditModal] = React10.useState(null);
-  const [keyModal, setKeyModal] = React10.useState(null);
-  const keyModalRef = React10.useRef(null);
+  const [credits, setCredits] = React13.useState({});
+  const creditLoadRef = React13.useRef(null);
+  const [creditsLoading, setCreditsLoading] = React13.useState(false);
+  const [expiryWindowDays, setExpiryWindowDays] = React13.useState(null);
+  const [imminentWindowDays, setImminentWindowDays] = React13.useState(null);
+  const [loginUrlForManual, setLoginUrlForManual] = React13.useState(null);
+  const [loginLinkCopied, setLoginLinkCopied] = React13.useState(null);
+  const [loginManualMode, setLoginManualMode] = React13.useState(false);
+  const [manualCallback, setManualCallback] = React13.useState(null);
+  const manualSubmitInFlightRef = React13.useRef(false);
+  const [proxyModal, setProxyModal] = React13.useState(null);
+  const [showChannelProxy, setShowChannelProxy] = React13.useState(false);
+  const channelProxy = channelProxyFor(networkState, provider);
+  const [webSessionModal, setWebSessionModal] = React13.useState(null);
+  const [keyEditModal, setKeyEditModal] = React13.useState(null);
+  const [qiniuKeyEditModal, setQiniuKeyEditModal] = React13.useState(null);
+  const [keyModal, setKeyModal] = React13.useState(null);
+  const keyModalRef = React13.useRef(null);
   keyModalRef.current = keyModal;
-  const keyInputRef = React10.useRef(null);
-  const keyEditInputRef = React10.useRef(null);
-  const qiniuKeyEditInputRef = React10.useRef(null);
-  const [credentialModal, setCredentialModal] = React10.useState(null);
-  const magicrewInFlightRef = React10.useRef(false);
-  const baizhiSessionRef = React10.useRef(/* @__PURE__ */ new Set());
-  const [draggingId, setDraggingId] = React10.useState(null);
-  const [dropTargetId, setDropTargetId] = React10.useState(null);
-  const [dropPosition, setDropPosition] = React10.useState("before");
-  const [reordering, setReordering] = React10.useState(false);
-  const [reorderError, setReorderError] = React10.useState(null);
-  const [strictManualOrder, setStrictManualOrder] = React10.useState(false);
-  const [strictOrderBusy, setStrictOrderBusy] = React10.useState(false);
-  const [strictOrderReadFailed, setStrictOrderReadFailed] = React10.useState(false);
-  const mounted = React10.useRef(true);
-  const accountsRef = React10.useRef([]);
-  const pollRef = React10.useRef(0);
-  const claimInFlightRef = React10.useRef(false);
-  const loadAccounts = React10.useCallback(async () => {
+  const keyInputRef = React13.useRef(null);
+  const keyEditInputRef = React13.useRef(null);
+  const qiniuKeyEditInputRef = React13.useRef(null);
+  const [credentialModal, setCredentialModal] = React13.useState(null);
+  const magicrewInFlightRef = React13.useRef(false);
+  const baizhiSessionRef = React13.useRef(/* @__PURE__ */ new Set());
+  const [draggingId, setDraggingId] = React13.useState(null);
+  const [dropTargetId, setDropTargetId] = React13.useState(null);
+  const [dropPosition, setDropPosition] = React13.useState("before");
+  const [reordering, setReordering] = React13.useState(false);
+  const [reorderError, setReorderError] = React13.useState(null);
+  const [strictManualOrder, setStrictManualOrder] = React13.useState(false);
+  const [strictOrderBusy, setStrictOrderBusy] = React13.useState(false);
+  const [strictOrderReadFailed, setStrictOrderReadFailed] = React13.useState(false);
+  const mounted = React13.useRef(true);
+  const accountsRef = React13.useRef([]);
+  const pollRef = React13.useRef(0);
+  const claimInFlightRef = React13.useRef(false);
+  const loadAccounts = React13.useCallback(async () => {
     setPhase("loading");
     setError(null);
     try {
@@ -13498,7 +14442,7 @@ function ProviderPanel({
       setPhase("error");
     }
   }, [provider, rpcCall]);
-  const reloadAccountsQuietly = React10.useCallback(async () => {
+  const reloadAccountsQuietly = React13.useCallback(async () => {
     try {
       const res = await rpcCall("account.list", { provider });
       if (!mounted.current) return;
@@ -13512,7 +14456,7 @@ function ProviderPanel({
   const canLoadCredits = supportsCreditBalance(provider);
   const canStrictOrder = supportsBalanceTier(provider);
   const showManualCallback = manualCallback !== null && PROVIDERS_WITH_LOOPBACK_CALLBACK.has(provider);
-  const loadStrictManualOrder = React10.useCallback(async () => {
+  const loadStrictManualOrder = React13.useCallback(async () => {
     if (!canStrictOrder) return;
     try {
       const res = await rpcCall("strictManualOrder.getEnabled", { provider });
@@ -13524,7 +14468,7 @@ function ProviderPanel({
       if (mounted.current) setStrictOrderReadFailed(true);
     }
   }, [rpcCall, provider, canStrictOrder]);
-  const toggleStrictManualOrder = React10.useCallback(async (nextEnabled) => {
+  const toggleStrictManualOrder = React13.useCallback(async (nextEnabled) => {
     setStrictOrderBusy(true);
     try {
       const res = await rpcCall("strictManualOrder.setEnabled", { provider, enabled: nextEnabled });
@@ -13548,10 +14492,10 @@ function ProviderPanel({
   const supportsCredits = supportsDailyCheckin(provider);
   const supportsGrowthTasks = GROWTH_TASK_PROVIDERS.has(provider);
   const supportsSessionBalance = provider === "zcode" || provider === "marvis";
-  const [sessionBalanceOn, setSessionBalanceOn] = React10.useState(true);
-  const [sessionBalanceBusy, setSessionBalanceBusy] = React10.useState(false);
-  const [sessionBalanceFailed, setSessionBalanceFailed] = React10.useState(false);
-  const loadSessionBalanceStatus = React10.useCallback(async () => {
+  const [sessionBalanceOn, setSessionBalanceOn] = React13.useState(true);
+  const [sessionBalanceBusy, setSessionBalanceBusy] = React13.useState(false);
+  const [sessionBalanceFailed, setSessionBalanceFailed] = React13.useState(false);
+  const loadSessionBalanceStatus = React13.useCallback(async () => {
     if (!supportsSessionBalance) return;
     try {
       const res = await rpcCall("sessionBalance.getEnabled", {});
@@ -13565,7 +14509,7 @@ function ProviderPanel({
       setSessionBalanceFailed(true);
     }
   }, [rpcCall, supportsSessionBalance]);
-  const toggleSessionBalance = React10.useCallback(async (nextEnabled) => {
+  const toggleSessionBalance = React13.useCallback(async (nextEnabled) => {
     setSessionBalanceBusy(true);
     try {
       const res = await rpcCall("sessionBalance.setEnabled", { enabled: nextEnabled });
@@ -13580,11 +14524,11 @@ function ProviderPanel({
       if (mounted.current) setSessionBalanceBusy(false);
     }
   }, [rpcCall, loadSessionBalanceStatus]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void loadSessionBalanceStatus();
   }, [loadSessionBalanceStatus]);
   const canShowSubscriptionQuota = supportsSubscriptionQuota(provider);
-  const loadCredits = React10.useCallback(async (force = false, quiet = false) => {
+  const loadCredits = React13.useCallback(async (force = false, quiet = false) => {
     if (!canLoadCredits) return;
     if (quiet && creditLoadRef.current !== null) return;
     const request = {};
@@ -13628,7 +14572,7 @@ function ProviderPanel({
       }
     }
   }, [provider, rpcCall, canLoadCredits, reloadAccountsQuietly]);
-  const loadCompensation = React10.useCallback(async () => {
+  const loadCompensation = React13.useCallback(async () => {
     if (provider !== "buddy") return;
     try {
       const list = await rpcCall("account.list", { provider });
@@ -13683,7 +14627,7 @@ function ProviderPanel({
       if (mounted.current) setCompensation((prev) => prev === null ? prev : { ...prev, busy: false });
     }
   };
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     mounted.current = true;
     void loadAccounts();
     void loadCompensation();
@@ -13700,7 +14644,7 @@ function ProviderPanel({
       compensationClaimRef.current = false;
     };
   }, [provider]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     if (provider !== "modelscope" || typeof document === "undefined") return;
     const refresh = (force = false) => {
       if (!document.hidden) void loadCredits(force, true);
@@ -13714,7 +14658,7 @@ function ProviderPanel({
     };
   }, [provider, loadCredits]);
   const nextModelscopeExpiry = provider === "modelscope" ? Math.min(...Object.values(credits).map((item) => item.balance?.dailyGrantExpiresAt ?? Infinity)) : Infinity;
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     const delay3 = nextModelscopeExpiry - Date.now();
     if (!Number.isFinite(delay3) || delay3 <= 0 || delay3 > 864e5) return;
     const timeout = setTimeout(() => {
@@ -13722,19 +14666,19 @@ function ProviderPanel({
     }, delay3 + 1e3);
     return () => clearTimeout(timeout);
   }, [nextModelscopeExpiry, loadCredits]);
-  const [claiming, setClaiming] = React10.useState(false);
-  const [claimNotice, setClaimNotice] = React10.useState(null);
-  const [onboarding, setOnboarding] = React10.useState(null);
-  const [onboardingLoading, setOnboardingLoading] = React10.useState(false);
-  const [onboardingNotice, setOnboardingNotice] = React10.useState(null);
+  const [claiming, setClaiming] = React13.useState(false);
+  const [claimNotice, setClaimNotice] = React13.useState(null);
+  const [onboarding, setOnboarding] = React13.useState(null);
+  const [onboardingLoading, setOnboardingLoading] = React13.useState(false);
+  const [onboardingNotice, setOnboardingNotice] = React13.useState(null);
   const canClaimOnboarding = supportsOnboardingTasks(provider);
   const canLockPermanent = supportsPermanentLock(provider);
   const supportsExpiryWindow = usesExpiryWindow(provider);
   const lockCopy = permanentLockCopy(provider, expiryWindowDays);
-  const [permanentLocked, setPermanentLocked] = React10.useState(false);
-  const [lockBusy, setLockBusy] = React10.useState(false);
-  const [lockNotice, setLockNotice] = React10.useState(null);
-  React10.useEffect(() => {
+  const [permanentLocked, setPermanentLocked] = React13.useState(false);
+  const [lockBusy, setLockBusy] = React13.useState(false);
+  const [lockNotice, setLockNotice] = React13.useState(null);
+  React13.useEffect(() => {
     if (!canLockPermanent) return void 0;
     let alive = true;
     void (async () => {
@@ -13752,7 +14696,7 @@ function ProviderPanel({
       alive = false;
     };
   }, [canLockPermanent, provider]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     if (provider !== "minimaxintl") return void 0;
     let alive = true;
     void (async () => {
@@ -13826,11 +14770,11 @@ function ProviderPanel({
       if (mounted.current) setOnboardingLoading(false);
     }
   };
-  const [showModels, setShowModels] = React10.useState(false);
-  const [showQuota, setShowQuota] = React10.useState(false);
-  const [showWindowModal, setShowWindowModal] = React10.useState(false);
-  const [minimaxXff, setMinimaxXff] = React10.useState("");
-  const [showMinimaxXff, setShowMinimaxXff] = React10.useState(false);
+  const [showModels, setShowModels] = React13.useState(false);
+  const [showQuota, setShowQuota] = React13.useState(false);
+  const [showWindowModal, setShowWindowModal] = React13.useState(false);
+  const [minimaxXff, setMinimaxXff] = React13.useState("");
+  const [showMinimaxXff, setShowMinimaxXff] = React13.useState(false);
   const claimCredits = async () => {
     if (!supportsCredits) return;
     if (claimInFlightRef.current) {
@@ -13958,10 +14902,13 @@ function ProviderPanel({
   const submitAnonymous = async () => {
     await submitOpencodeEntry("opencode.addAnonymous", {});
   };
-  const submitModelscopeKey = async (rawKey) => {
+  const submitModelscopeKey = async (rawKey, region) => {
     const key = String(rawKey == null ? "" : rawKey).trim();
     if (key === "") return;
-    await submitOpencodeEntry("modelscope.addAccount", { apiKey: key });
+    await submitOpencodeEntry(
+      "modelscope.addAccount",
+      region === "intl" ? { apiKey: key, region: "intl" } : { apiKey: key }
+    );
   };
   const submitModelscopeKeyEdit = async (rawKey) => {
     const key = String(rawKey == null ? "" : rawKey).trim();
@@ -14301,6 +15248,55 @@ function ProviderPanel({
       });
     }
   };
+  const submitTodayCookie = async (rawCookie, targetProvider, editAccountId) => {
+    const cookie = String(rawCookie == null ? "" : rawCookie).trim();
+    if (cookie === "") return;
+    setCreating(true);
+    try {
+      const res = editAccountId ? await rpcCall(`${targetProvider}.setCookie`, { accountId: editAccountId, cookie }) : await rpcCall(`${targetProvider}.addAccount`, { cookie });
+      setTodayModal(null);
+      await loadAccounts();
+      await loadCredits(true);
+      setProbeNotice({
+        tone: "ok",
+        text: editAccountId ? "已更新 Today Cookie。" : res && res.existed ? "该 Today 账号已存在，已更新其 Cookie 凭据。" : "已添加 Today 账号。",
+        details: []
+      });
+    } catch (caught) {
+      const message = caught && caught.message ? caught.message : "未知错误";
+      setTodayModal((prev) => prev ? { ...prev, error: message } : prev);
+    } finally {
+      setCreating(false);
+    }
+  };
+  const sendTodayOtp = async (email, targetProvider) => {
+    try {
+      await rpcCall(`${targetProvider}.sendOtp`, { email });
+    } catch (caught) {
+      const message = caught && caught.message ? caught.message : "发送验证码失败";
+      setTodayModal((prev) => prev ? { ...prev, error: message } : prev);
+      throw caught;
+    }
+  };
+  const verifyTodayOtp = async (email, otp, targetProvider) => {
+    setCreating(true);
+    try {
+      const res = await rpcCall(`${targetProvider}.verifyOtp`, { email, otp });
+      setTodayModal(null);
+      await loadAccounts();
+      await loadCredits(true);
+      setProbeNotice({
+        tone: "ok",
+        text: res && res.existed ? "该 Today 账号已存在，已刷新其会话 Cookie。" : "已通过邮箱验证码添加 Today 账号。",
+        details: []
+      });
+    } catch (caught) {
+      const message = caught && caught.message ? caught.message : "邮箱验证码登录失败";
+      setTodayModal((prev) => prev ? { ...prev, error: message } : prev);
+    } finally {
+      setCreating(false);
+    }
+  };
   const submitMagicrewLocalImport = async (provider2, mode = "local-browser") => {
     if (magicrewInFlightRef.current) return;
     magicrewInFlightRef.current = true;
@@ -14378,28 +15374,41 @@ function ProviderPanel({
       return;
     }
     if (provider === "doubao") {
+      setDoubaoCookie({ importing: false, importError: "" });
+      return;
+    }
+    if (provider === "today") {
+      setTodayModal({ provider: "today", error: "" });
+      return;
+    }
+    if (provider === "todayintl") {
+      setTodayModal({ provider: "todayintl", error: "" });
+      return;
+    }
+    if (provider === "qurwork") {
       setCreating(true);
+      setError(null);
       try {
-        const created = await rpcCall("account.create", { provider: "doubao", mode: "browser" });
+        const created = await rpcCall("account.create", { provider: "qurwork", mode: "browser" });
         const accountId2 = created && created.accountId ? created.accountId : "";
         if (!accountId2) {
-          setProbeNotice({ tone: "err", text: "宿主未返回账号 id，请重试。", details: [] });
+          setProbeNotice({ tone: "error", text: "宿主未返回账号 id，请重试", details: [] });
           return;
         }
         setProbeNotice({
           tone: "ok",
-          text: "浏览器窗口已打开，请用手机豆包 App 扫码登录（完成后自动读取登录态）。",
+          text: "QuWork 登录窗口已打开，请在窗口里完成手机号/微信登录（完成后会自动读取模型令牌，可能需要 1–2 分钟）。",
           details: []
         });
-        startLoginPoll({ accountId: accountId2, provider: "doubao" });
+        startLoginPoll({ accountId: accountId2, provider: "qurwork" });
       } catch (caught) {
         setProbeNotice({
-          tone: "err",
-          text: caught && caught.message ? caught.message : "豆包登录启动失败",
+          tone: "error",
+          text: caught && caught.message ? caught.message : "打开 QuWork 登录窗口失败",
           details: []
         });
       } finally {
-        if (mounted.current) setCreating(false);
+        setCreating(false);
       }
       return;
     }
@@ -14514,10 +15523,11 @@ function ProviderPanel({
       manualSubmitInFlightRef.current = false;
     }
   };
-  const startLoginPoll = ({ accountId, provider: provider2, loginWindow = null }) => {
+  const startLoginPoll = ({ accountId, provider: provider2, loginWindow = null, onSettled = null }) => {
     const deadline = Date.now() + 3e5;
     let lastPollError = null;
     let pollErrorCount = 0;
+    let pollInFlight = false;
     pollRef.current = setInterval(async () => {
       if (!mounted.current) {
         stopPoll();
@@ -14531,8 +15541,11 @@ function ProviderPanel({
         setError("登录超时或未完成（已等待 5 分钟）：可能是授权未完成、授权被拒，或账号条目已被删除。请重新点击「+ 新建账号」再试一次；若账号其实已经添加，可点「重新读取」查看。" + (pollErrorCount > 0 ? `（期间有 ${pollErrorCount} 次轮询请求本身失败，最后一次：${lastPollError}）` : ""));
         setPhase("error");
         stopPoll();
+        if (onSettled) onSettled();
         return;
       }
+      if (pollInFlight) return;
+      pollInFlight = true;
       try {
         const pollRes = await rpcCall("login.poll", { accountId, provider: provider2 });
         if (!mounted.current) return;
@@ -14544,6 +15557,7 @@ function ProviderPanel({
           setError(pollRes.error || "登录失败（宿主未给出原因），请重新点击「+ 新建账号」。");
           setPhase("error");
           stopPoll();
+          if (onSettled) onSettled();
           return;
         }
         if (!pollRes?.done) return;
@@ -14553,11 +15567,30 @@ function ProviderPanel({
         setManualCallback(null);
         await loadAccounts();
         stopPoll();
+        if (onSettled) onSettled();
       } catch (caught) {
         pollErrorCount += 1;
         lastPollError = caught && caught.message ? caught.message : String(caught);
+      } finally {
+        pollInFlight = false;
       }
     }, 1e3);
+  };
+  const importDoubaoCookie = async (cookieText) => {
+    const text = String(cookieText == null ? "" : cookieText).trim();
+    if (text === "") return;
+    setDoubaoCookie((prev) => prev ? { ...prev, importing: true, importError: "" } : prev);
+    try {
+      await rpcCall("account.create", { provider: "doubao", mode: "cookie", cookie: text });
+      if (!mounted.current) return;
+      setDoubaoCookie(null);
+      await loadAccounts();
+      setProbeNotice({ tone: "ok", text: "已用 cookie 导入豆包账号；余额、对话与每日签到全部走纯 HTTP。", details: [] });
+    } catch (caught) {
+      if (!mounted.current) return;
+      const message = caught && caught.message ? caught.message : "cookie 导入失败";
+      setDoubaoCookie((prev) => prev ? { ...prev, importing: false, importError: message } : prev);
+    }
   };
   const toggleAccount = async (accountId, enabled2) => {
     try {
@@ -14756,17 +15789,17 @@ function ProviderPanel({
       if (mounted.current) setProbeBusy(null);
     }
   };
-  const compensationCard = provider === "buddy" && shouldShowCompensation(compensation) ? React10.createElement(
+  const compensationCard = provider === "buddy" && shouldShowCompensation(compensation) ? React13.createElement(
     "div",
     {
       className: "dim-jh-probeNotice",
       "data-tone": compensation.error ? "warn" : compensation.total > 0 ? "ok" : "idle"
     },
-    React10.createElement("div", null, compensationHeadline(compensation)),
+    React13.createElement("div", null, compensationHeadline(compensation)),
     // 副文案可能为空串（已领完那条分支已不再印说明）⇒ 空时不挂空 div，
     // 否则 .dim-jh-hint 的 margin 会凭空多出一截间距。
-    compensationHint(compensation).length > 0 ? React10.createElement("div", { className: "dim-jh-hint" }, compensationHint(compensation)) : null,
-    compensation.total > 0 ? React10.createElement("button", {
+    compensationHint(compensation).length > 0 ? React13.createElement("div", { className: "dim-jh-hint" }, compensationHint(compensation)) : null,
+    compensation.total > 0 ? React13.createElement("button", {
       className: "dim-jh-btn",
       type: "button",
       disabled: compensation.busy === true,
@@ -14774,7 +15807,7 @@ function ProviderPanel({
       onClick: () => void claimCompensation()
     }, compensation.busy === true ? "领取中…" : "立即领取") : null
   ) : null;
-  return React10.createElement(
+  return React13.createElement(
     "section",
     {
       className: "dim-jh-accountSection",
@@ -14788,13 +15821,13 @@ function ProviderPanel({
     //    不同父级，CSS 无论如何排不到同一行（这是本次改动的关键，不是样式微调）。
     //    ⚠️ 提示为 null（账号 ≤ 1）时按钮组仍靠右：margin-left: auto 与
     //    justify-content: flex-end 两条都留着，任一条都能把它推到右边。
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-panelHead" },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-panelTitleRow" },
-        React10.createElement(
+        React13.createElement(
           "h2",
           { className: "dim-jh-panelTitle" },
           `${PROVIDERS.find((p) => p.id === provider)?.label || provider} 账号管理`
@@ -14842,7 +15875,7 @@ function ProviderPanel({
         //    ⚠️ 判据一律走 `./provider-toggle.js` 的 `providerSwitchState()` ——
         //    它同时给出 checked / disabled / reason 三件套，其中「已关闭优先于
         //    没有模型可关」那条顺序是 IKP8OF 死锁的修复，不能在这里重写一遍。
-        React10.createElement(
+        React13.createElement(
           "button",
           {
             className: "dim-jh-providerSwitch",
@@ -14868,7 +15901,7 @@ function ProviderPanel({
               void onToggleProvider?.(provider, !switchState.checked);
             }
           },
-          React10.createElement("span", { className: "dim-jh-providerSwitchThumb" })
+          React13.createElement("span", { className: "dim-jh-providerSwitchThumb" })
         )
       ),
       // ⚠️ 2026-10-26 用户要求「信息应该在按钮行上方行，而不是下方行」：
@@ -14882,77 +15915,77 @@ function ProviderPanel({
       //    又变回「挤在按钮旁边」的老毛病。
       //    ⚠️ 它们仍必须是 panelHead 的**直接**子节点：包一层容器会让
       //    `.dim-jh-panelHead > ...` 那组选择器全部失效。
-      probeNotice ? React10.createElement(
+      probeNotice ? React13.createElement(
         "div",
         {
           className: "dim-jh-probeNotice",
           "data-tone": probeNotice.tone,
           role: "status"
         },
-        React10.createElement("div", null, probeNotice.text),
+        React13.createElement("div", null, probeNotice.text),
         // ⚠️ 不能直接读 `probeNotice.details.length`：`probeNotice` 若被写成裸
         //    字符串（2026-10-22 整页白屏事故），`.details` 是 undefined ⇒ 抛
         //    TypeError ⇒ 整个 Jet Hub 设置页被 React 卸载。这里按「无明细」
         //    降级：宁可少一行明细，也不能让整页消失。
-        safeNoticeDetails(probeNotice.details).length > 0 ? React10.createElement(
+        safeNoticeDetails(probeNotice.details).length > 0 ? React13.createElement(
           "ul",
           { className: "dim-jh-probeDetails" },
-          safeNoticeDetails(probeNotice.details).map((d, i) => React10.createElement("li", { key: i }, d))
+          safeNoticeDetails(probeNotice.details).map((d, i) => React13.createElement("li", { key: i }, d))
         ) : null
       ) : null,
-      lockNotice ? React10.createElement("div", {
+      lockNotice ? React13.createElement("div", {
         className: "dim-jh-probeNotice",
         "data-tone": lockNotice.tone,
         role: lockNotice.tone === "error" ? "alert" : "status"
       }, lockNotice.text) : null,
-      claimNotice ? React10.createElement(
+      claimNotice ? React13.createElement(
         "div",
         {
           className: "dim-jh-probeNotice",
           "data-tone": claimNotice.tone,
           role: claimNotice.tone === "error" ? "alert" : "status"
         },
-        React10.createElement("div", null, claimNotice.text),
+        React13.createElement("div", null, claimNotice.text),
         // 逐账号原因列表。没有它时用户只看到「1 个失败」，无从判断是
         // 凭据问题、活动未开、还是解析 bug。
-        (claimNotice.details || []).length > 0 ? React10.createElement(
+        (claimNotice.details || []).length > 0 ? React13.createElement(
           "ul",
           { className: "dim-jh-probeDetails" },
-          claimNotice.details.map((d, i) => React10.createElement("li", { key: i }, d))
+          claimNotice.details.map((d, i) => React13.createElement("li", { key: i }, d))
         ) : null
       ) : null,
       // 新手任务结果（仅 Loomy，一次性领取）。
-      onboardingNotice ? React10.createElement(
+      onboardingNotice ? React13.createElement(
         "div",
         {
           className: "dim-jh-probeNotice",
           "data-tone": onboardingNotice.tone,
           role: onboardingNotice.tone === "error" ? "alert" : "status"
         },
-        React10.createElement("div", null, onboardingNotice.text),
-        (onboardingNotice.details || []).length > 0 ? React10.createElement(
+        React13.createElement("div", null, onboardingNotice.text),
+        (onboardingNotice.details || []).length > 0 ? React13.createElement(
           "ul",
           { className: "dim-jh-probeDetails" },
-          onboardingNotice.details.map((line, index) => React10.createElement("li", { key: index }, line))
+          onboardingNotice.details.map((line, index) => React13.createElement("li", { key: index }, line))
         ) : null
       ) : null,
       // **手动回调链接**输入框（`PROVIDERS_WITH_LOOPBACK_CALLBACK` 里的渠道）。
       // 只用既有类名（dim-jh-probeNotice / dim-jh-input / dim-jh-loginLinkRow /
       // dim-jh-btn），不新增选择器。role='alert' 只在有错误时给 ——
       // 成功了就别让读屏器再念一遍。
-      showManualCallback ? React10.createElement(
+      showManualCallback ? React13.createElement(
         "div",
         {
           className: "dim-jh-probeNotice",
           "data-tone": manualCallback.error ? "warn" : "ok",
           role: manualCallback.error ? "alert" : "status"
         },
-        React10.createElement(
+        React13.createElement(
           "div",
           null,
           "浏览器若停在「无法访问 127.0.0.1」或「授权完成但打不开页面」，把那一页地址栏里的整条回调链接复制到下面 —— 登录会在本机完成（手机登录尤其需要这一步）："
         ),
-        React10.createElement("input", {
+        React13.createElement("input", {
           className: "dim-jh-input",
           type: "text",
           // ⚠⚠ **不许写死具体路径**（PR #8 审计 P3）：七家回环渠道的回调路径
@@ -14972,11 +16005,11 @@ function ProviderPanel({
             setManualCallback((current) => current ? { ...current, value: next, error: "" } : current);
           }
         }),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-loginLinkRow" },
           // type='button' 必须有：按钮若落在表单里，默认 submit 会连带提交表单。
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             type: "button",
             "aria-disabled": String(manualCallback.busy),
@@ -14985,48 +16018,48 @@ function ProviderPanel({
               void submitManualCallback();
             }
           }, manualCallback.busy ? "提交中…" : "提交回调链接"),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             type: "button",
             title: "取消后可以重新点「+ 新建账号」",
             onClick: () => setManualCallback(null)
           }, "取消")
         ),
-        manualCallback.error ? React10.createElement("div", { className: "dim-jh-probeDetails" }, manualCallback.error) : null
+        manualCallback.error ? React13.createElement("div", { className: "dim-jh-probeDetails" }, manualCallback.error) : null
       ) : null,
       // 弹窗被拦截：给出可点击的登录链接 + 复制按钮。不劫持当前页面（见 createAccount 的说明）。
       // 链接 300+ 字符，用户此刻唯一动作就是复制到别处；手工框选漏一个字符会得到「授权失败」假象。
-      loginUrlForManual ? React10.createElement(
+      loginUrlForManual ? React13.createElement(
         "div",
         {
           className: "dim-jh-probeNotice",
           "data-tone": "warn",
           role: "alert"
         },
-        React10.createElement(
+        React13.createElement(
           "div",
           null,
           loginManualMode ? loginLinkCopied === false ? "已关闭「自动打开浏览器」：自动复制被浏览器拦截，请手动选中下方链接复制。" : "已关闭「自动打开浏览器」：授权链接已复制到剪贴板，请粘贴到浏览器打开并完成登录。" : "登录窗口被浏览器拦截，请手动打开下方链接完成登录："
         ),
-        loginManualMode && (provider === "codearts" || provider === "officeace") ? React10.createElement(
+        loginManualMode && (provider === "codearts" || provider === "officeace") ? React13.createElement(
           "div",
           null,
           "⚠️ 该渠道建议在浏览器的无痕 / 隐私窗口中打开，否则可能复用上一个账号的登录态。"
         ) : null,
-        React10.createElement(
+        React13.createElement(
           "div",
           {
             className: "dim-jh-loginLinkRow",
             "data-copy-state": loginLinkCopied === false ? "failed" : "idle"
           },
-          React10.createElement("a", {
+          React13.createElement("a", {
             className: "dim-jh-loginLink",
             href: loginUrlForManual,
             target: "_blank",
             rel: "noopener noreferrer"
           }, loginUrlForManual),
           // type='button' 必须有：按钮若落在表单里，默认 submit 会连带提交表单。
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             type: "button",
             title: loginLinkCopied === false ? "复制失败：请手动选中链接后按 Ctrl+C" : "复制授权链接",
@@ -15043,7 +16076,7 @@ function ProviderPanel({
       // ⚠️ 文案必须**单行显示**（用户同日「文案改为一行显示」）：样式侧用
       //    white-space: nowrap 钉死，故窄窗口下会被省略号截断 ⇒ 必须把
       //    完整文案挂到 title 上，否则被截掉的那半句就再也读不到。
-      accounts.length > 1 ? React10.createElement("p", {
+      accounts.length > 1 ? React13.createElement("p", {
         className: "dim-jh-orderHint",
         title: ORDER_HINT_TEXT
       }, ORDER_HINT_TEXT) : null,
@@ -15055,10 +16088,10 @@ function ProviderPanel({
        *    而那正是「拖拽时灵时不灵」这条报障的根源。关着的时候必须**明说**
        *    当前是按档位排的，否则用户只会继续以为拖拽坏了。
        */
-      canStrictOrder ? React10.createElement(
+      canStrictOrder ? React13.createElement(
         "div",
         { className: "dim-jh-orderMode" },
-        React10.createElement(
+        React13.createElement(
           "button",
           {
             className: "dim-jh-btn",
@@ -15078,26 +16111,26 @@ function ProviderPanel({
           strictManualOrder ? "严格手动顺序：开" : "严格手动顺序：关"
           // 居中的状态说明单独一段，避免与按钮文案抢注意力。
         ),
-        React10.createElement("span", {
+        React13.createElement("span", {
           className: "dim-jh-orderModeHint",
           title: ORDER_HINT_SUBTLE
         }, strictOrderReadFailed ? "读取开关状态失败 —— 点击按钮可重试" : strictManualOrder ? "选号顺序 = 上面的序号（限额/锁定仍会跳过不可用的号）" : "当前先按积分到期档位排 —— 要让序号说了算，请打开右侧开关")
       ) : null,
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-headerActions" },
         // 「订阅额度」放在**面板级**（而不是账号卡片的按钮行）：
         // 那一行已有 5 个按钮且 `flex-wrap: nowrap`，再塞一个必然溢出
         // （该行的注释里记着「领取新手任务」当时就是这么被挤出去的）。
         // 且额度是**跨账号**的读数，放在面板级与它的语义一致。
-        canShowSubscriptionQuota ? React10.createElement("button", {
+        canShowSubscriptionQuota ? React13.createElement("button", {
           className: "dim-jh-btn",
           title: "查看 Cline 官方订阅额度窗口（5 小时 / 周 / 月各用掉百分之几）与逐笔请求记录（模型、token、积分）。数据来自官方网关，非本地记账。",
           onClick: () => setShowQuota(true)
         }, "订阅额度") : null,
-        provider === "modelscope" ? React10.createElement(ModelscopeAutoCheckinToggle, { rpcCall }) : null,
-        provider === "zcode" ? React10.createElement(ZcodeAutoCheckinToggle, { rpcCall }) : null,
-        supportsCredits ? React10.createElement("button", {
+        provider === "modelscope" ? React13.createElement(ModelscopeAutoCheckinToggle, { rpcCall }) : null,
+        provider === "zcode" ? React13.createElement(ZcodeAutoCheckinToggle, { rpcCall }) : null,
+        supportsCredits ? React13.createElement("button", {
           className: "dim-jh-btn",
           title: supportsGrowthTasks ? `领取全部 ${PROVIDERS.find((p) => p.id === provider)?.label || provider} 账号（含已停用）的每日签到积分，**并完成成长中心任务**。成长一轮单账号可达数分钟（小程序族任务有 45s/条的反作弊节奏）且全串行，账号多时可能需多点几次；同时自动领取连登兑换、补签、抽奖、首Buddy 与新手礼包；受客户端动作限制的项（微信、夜猫子窗口、判据推不动）会如实标为「需客户端」。` : `领取全部 ${PROVIDERS.find((p) => p.id === provider)?.label || provider} 账号（含已停用）的每日签到积分`,
           disabled: claiming || accounts.length === 0,
@@ -15108,13 +16141,13 @@ function ProviderPanel({
         // 隐藏这两个按钮 —— 重测永远测不出限流、重置也没有标记可清，
         // 而重测还会白烧积分（用户报障：「这个 provider 好像没发现模型限流，
         // 把重置所有按钮删掉」）。
-        supportsRateLimit(provider) ? React10.createElement("button", {
+        supportsRateLimit(provider) ? React13.createElement("button", {
           className: "dim-jh-btn",
           title: RETEST_ALL_HELP,
           disabled: probeBusy !== null || accounts.length === 0,
           onClick: () => void runLimitAction("retestAll")
         }, probeBusy === "all" ? "重测中…" : "重测所有") : null,
-        supportsRateLimit(provider) ? React10.createElement("button", {
+        supportsRateLimit(provider) ? React13.createElement("button", {
           className: "dim-jh-btn",
           title: RESET_ALL_HELP,
           disabled: probeBusy !== null || accounts.length === 0,
@@ -15136,7 +16169,7 @@ function ProviderPanel({
         //    ③ 加载态文字换成「处理中…」之外，图标也一起转圈（`data-loading`
         //       驱动样式里的 .dim-jh-iconBtn[data-loading="true"] svg 动画）——
         //       双保险：文字换了但用户眼神在图标上，只动一处会看不出还在忙。
-        canLockPermanent ? React10.createElement(
+        canLockPermanent ? React13.createElement(
           "button",
           {
             className: "dim-jh-btn dim-jh-iconTextBtn",
@@ -15147,7 +16180,7 @@ function ProviderPanel({
             disabled: lockBusy,
             onClick: () => void togglePermanentLock()
           },
-          React10.createElement(
+          React13.createElement(
             "svg",
             {
               width: 14,
@@ -15164,12 +16197,12 @@ function ProviderPanel({
             // 挂锁图标，两种状态共用锁体，只改锁梁：
             //   锁定 = 锁梁闭合（两边都落到锁体上）；
             //   解锁 = 锁梁右侧抬起（左端仍插在锁体里），一眼能分辨。
-            React10.createElement("rect", { x: 3, y: 11, width: 18, height: 11, rx: 2 }),
-            permanentLocked ? React10.createElement("path", { d: "M7 11V7a5 5 0 0 1 10 0v4" }) : React10.createElement("path", { d: "M7 11V7a5 5 0 0 1 9.9-1" })
+            React13.createElement("rect", { x: 3, y: 11, width: 18, height: 11, rx: 2 }),
+            permanentLocked ? React13.createElement("path", { d: "M7 11V7a5 5 0 0 1 10 0v4" }) : React13.createElement("path", { d: "M7 11V7a5 5 0 0 1 9.9-1" })
           ),
           lockBusy ? "处理中…" : "永久积分"
         ) : null,
-        provider === "qoder" || provider === "qodercn" ? React10.createElement(QoderTrafficGuardToggle, { key: provider, provider, rpcCall }) : null,
+        provider === "qoder" || provider === "qodercn" ? React13.createElement(QoderTrafficGuardToggle, { key: provider, provider, rpcCall }) : null,
         /**
          * ★ **分档窗口按钮**（2026-11-19，用户指定位置：永久积分 与 模型 之间）。
          *
@@ -15177,7 +16210,7 @@ function ProviderPanel({
          *（如纯 token 余额、百分比配额）没有窗口可设，渲染一个点了没用的按钮
          * 比不渲染更糟（本仓记过同型教训）。
          */
-        supportsExpiryWindow ? React10.createElement(
+        supportsExpiryWindow ? React13.createElement(
           "button",
           {
             className: "dim-jh-btn dim-jh-iconTextBtn",
@@ -15185,7 +16218,7 @@ function ProviderPanel({
             "aria-label": "分档窗口",
             onClick: () => setShowWindowModal(true)
           },
-          React10.createElement(
+          React13.createElement(
             "svg",
             {
               width: 14,
@@ -15200,28 +16233,28 @@ function ProviderPanel({
               focusable: "false"
             },
             // 滑块图标（三档调节的语义）
-            React10.createElement("path", { d: "M4 21v-7" }),
-            React10.createElement("path", { d: "M4 10V3" }),
-            React10.createElement("path", { d: "M12 21v-9" }),
-            React10.createElement("path", { d: "M12 8V3" }),
-            React10.createElement("path", { d: "M20 21v-5" }),
-            React10.createElement("path", { d: "M20 12V3" }),
-            React10.createElement("path", { d: "M1 14h6" }),
-            React10.createElement("path", { d: "M9 8h6" }),
-            React10.createElement("path", { d: "M17 16h6" })
+            React13.createElement("path", { d: "M4 21v-7" }),
+            React13.createElement("path", { d: "M4 10V3" }),
+            React13.createElement("path", { d: "M12 21v-9" }),
+            React13.createElement("path", { d: "M12 8V3" }),
+            React13.createElement("path", { d: "M20 21v-5" }),
+            React13.createElement("path", { d: "M20 12V3" }),
+            React13.createElement("path", { d: "M1 14h6" }),
+            React13.createElement("path", { d: "M9 8h6" }),
+            React13.createElement("path", { d: "M17 16h6" })
           ),
           "分档窗口"
         ) : null,
         // 「负载均衡」开关：**只对支持会话分散的渠道渲染**（supportsSessionBalance：
         // zcode / marvis）。与页头开关同款 Switch 形态；挂在按钮行（面板页头最右），
         // 与「一键领取积分 / 重测所有」同一排。
-        supportsSessionBalance ? React10.createElement(
+        supportsSessionBalance ? React13.createElement(
           "label",
           {
             className: "dim-jh-nativeSearch",
             title: sessionBalanceFailed ? "⚠️ 开关状态读取失败，当前显示的是默认值（开启）。点击即可重新提交一次。" : "负载均衡：多账号按会话分散（同一会话优先同一账号；账号今日请求数达阈值后会沉底，正在跑的会话可能迁移一次以摊平负载；" + (provider === "marvis" ? "无会话标识的请求（本地网关进来的）保持池序、不分散）" : "无会话标识的请求随机分摊）") + "。关闭后回到「手动顺序优先」的选号方式。"
           },
-          React10.createElement("input", {
+          React13.createElement("input", {
             type: "checkbox",
             className: "dim-jh-switch",
             checked: sessionBalanceOn,
@@ -15229,51 +16262,64 @@ function ProviderPanel({
             disabled: sessionBalanceBusy,
             onChange: (event) => void toggleSessionBalance(event.target.checked)
           }),
-          React10.createElement("span", null, "负载均衡")
+          React13.createElement("span", null, "负载均衡")
         ) : null,
-        // ⚠️ **「模型列表」排在「+ 新建账号」左边，且已改成图标 + 文字**
-        //    （用户 2026-10-26：「模型按钮移动到新建账号左边改为图标+模型」）。
-        //    图标是「列表」语义（三横线 + 圆点），文字仍保留「模型」二字 ——
-        //    纯图标认不出是列表还是筛选，而这按钮与新建账号紧挨着、只差一个字的
-        //    宽度，省不出多少地方。
-        //    ⚠️ `aria-label` 仍写全「模型列表」（读屏念的是动作，不是按钮上那两个字）。
-        //    ⚠️ 顺序：**模型列表 → 新建账号 → 刷新积分**（三个都跟「本页内容」相关）。
-        React10.createElement(
-          "button",
-          {
-            className: "dim-jh-btn dim-jh-iconTextBtn",
-            title: MODEL_LIST_HELP,
-            "aria-label": "模型列表",
-            onClick: () => setShowModels(true)
-          },
-          React10.createElement(
-            "svg",
+        // 两个控件作为一个 flex 项，在窄窗口折行时也不会被拆到两行。
+        React13.createElement(
+          "span",
+          { className: "dim-jh-channelModelActions" },
+          channelProxy ? React13.createElement("button", {
+            type: "button",
+            className: "dim-jh-btn dim-jh-iconTextBtn dim-jh-channelProxyBtn",
+            "aria-label": `渠道代理：${channelProxySummary(channelProxy, networkState?.global)}`,
+            title: `渠道代理：${channelProxySummary(channelProxy, networkState?.global)}`,
+            "data-proxy-mode": channelProxyIndicator(channelProxy, networkState?.global),
+            onClick: () => setShowChannelProxy(true)
+          }, React13.createElement("span", { className: "dim-jh-proxyModeDot", "aria-hidden": "true" }), "渠道代理") : null,
+          // ⚠️ **「模型列表」排在「+ 新建账号」左边，且已改成图标 + 文字**
+          //    （用户 2026-10-26：「模型按钮移动到新建账号左边改为图标+模型」）。
+          //    图标是「列表」语义（三横线 + 圆点），文字仍保留「模型」二字 ——
+          //    纯图标认不出是列表还是筛选，而这按钮与新建账号紧挨着、只差一个字的
+          //    宽度，省不出多少地方。
+          //    ⚠️ `aria-label` 仍写全「模型列表」（读屏念的是动作，不是按钮上那两个字）。
+          //    ⚠️ 顺序：**模型列表 → 新建账号 → 刷新积分**（三个都跟「本页内容」相关）。
+          React13.createElement(
+            "button",
             {
-              width: 14,
-              height: 14,
-              viewBox: "0 0 24 24",
-              fill: "none",
-              stroke: "currentColor",
-              strokeWidth: 2,
-              strokeLinecap: "round",
-              strokeLinejoin: "round",
-              "aria-hidden": "true",
-              focusable: "false"
+              className: "dim-jh-btn dim-jh-iconTextBtn",
+              title: MODEL_LIST_HELP,
+              "aria-label": "模型列表",
+              onClick: () => setShowModels(true)
             },
-            // 列表图标：三横线 + 左侧圆点
-            React10.createElement("path", { d: "M9 6h11" }),
-            React10.createElement("path", { d: "M9 12h11" }),
-            React10.createElement("path", { d: "M9 18h11" }),
-            React10.createElement("path", { d: "M4.5 6h.01" }),
-            React10.createElement("path", { d: "M4.5 12h.01" }),
-            React10.createElement("path", { d: "M4.5 18h.01" })
-          ),
-          "模型"
+            React13.createElement(
+              "svg",
+              {
+                width: 14,
+                height: 14,
+                viewBox: "0 0 24 24",
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 2,
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+                "aria-hidden": "true",
+                focusable: "false"
+              },
+              // 列表图标：三横线 + 左侧圆点
+              React13.createElement("path", { d: "M9 6h11" }),
+              React13.createElement("path", { d: "M9 12h11" }),
+              React13.createElement("path", { d: "M9 18h11" }),
+              React13.createElement("path", { d: "M4.5 6h.01" }),
+              React13.createElement("path", { d: "M4.5 12h.01" }),
+              React13.createElement("path", { d: "M4.5 18h.01" })
+            ),
+            "模型"
+          )
         ),
         // ⚠️ 渠道弹窗**只服务 ZCode**：非 zcode 直接发起登录，与「搬进弹窗」
         //   之前逐字等价。上游 15ccae5 把渠道选择搬进弹窗时丢了这层门控，
         //   于是全部 14 个 provider 点「+ 新建账号」都弹出一个「添加 ZCode 账号」。
-        React10.createElement(
+        React13.createElement(
           "button",
           {
             className: "dim-jh-btn dim-jh-iconBtn",
@@ -15301,7 +16347,7 @@ function ProviderPanel({
             },
             disabled: creating
           },
-          React10.createElement(
+          React13.createElement(
             "svg",
             {
               width: 14,
@@ -15316,10 +16362,10 @@ function ProviderPanel({
               focusable: "false"
             },
             // 人形 + 加号（user-plus）：新建的是「一个账号」，不是「一个文件」
-            React10.createElement("path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }),
-            React10.createElement("circle", { cx: 9, cy: 7, r: 4 }),
-            React10.createElement("path", { d: "M19 8v6" }),
-            React10.createElement("path", { d: "M22 11h-6" })
+            React13.createElement("path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }),
+            React13.createElement("circle", { cx: 9, cy: 7, r: 4 }),
+            React13.createElement("path", { d: "M19 8v6" }),
+            React13.createElement("path", { d: "M22 11h-6" })
           )
         ),
         // ⚠️ **刷新积分排在「+ 新建账号」右边**（用户 2026-10-26 要求
@@ -15327,7 +16373,7 @@ function ProviderPanel({
         //    与「新建账号」隔了两个按钮 —— 两者同属「让本页数据变新」的动作，
         //    挨在一起比夹在领取/重测中间更顺手。
         //    ⚠️ 它必须仍在 minimaxintl 的「国际站分流设置」之前：那个是排障入口。
-        canLoadCredits ? React10.createElement(
+        canLoadCredits ? React13.createElement(
           "button",
           {
             className: "dim-jh-btn dim-jh-iconBtn",
@@ -15337,7 +16383,7 @@ function ProviderPanel({
             disabled: creditsLoading,
             onClick: () => void loadCredits(true)
           },
-          React10.createElement(
+          React13.createElement(
             "svg",
             {
               width: 14,
@@ -15352,8 +16398,8 @@ function ProviderPanel({
               focusable: "false"
             },
             // 环形箭头：缺口圆 + 端点箭头（顺时针方向）
-            React10.createElement("path", { d: "M21 12a9 9 0 1 1-3.2-6.9" }),
-            React10.createElement("path", { d: "M21 3v5h-5" })
+            React13.createElement("path", { d: "M21 12a9 9 0 1 1-3.2-6.9" }),
+            React13.createElement("path", { d: "M21 3v5h-5" })
           )
         ) : null,
         /**
@@ -15369,7 +16415,7 @@ function ProviderPanel({
          * 分流设置是**排障用的次要入口** —— 次要项排在主操作前面会让用户
          * 先看到「分流设置」而不是「怎么加账号」。
          */
-        provider === "minimaxintl" ? React10.createElement("button", {
+        provider === "minimaxintl" ? React13.createElement("button", {
           className: "dim-jh-btn",
           "data-kind": minimaxXff !== "" ? "primary" : void 0,
           title: `MiniMax 国际站的服务器会按**出口 IP 所在国家**决定把你路由到哪个站：中国大陆 IP 会被 307 重定向到中国站，表现为「余额查询失败 / 模型不可用」。
@@ -15400,36 +16446,36 @@ function ProviderPanel({
         // ⚠ 本弹窗原先有**两个入口**（这里与官方模型卡片里的 ZCode 账号区）；后者
         //   已随 Gitee issue IKJLHQ 整体移除（它占用的 provider-card 槽 key 与第三方
         //   pi-ai 扩展互斥，机制见 index.js 文件头）—— 现在只剩本处一个入口。
-        pendingLogin === void 0 || !newAccountAsksChannel(provider) ? null : React10.createElement(
+        pendingLogin === void 0 || !newAccountAsksChannel(provider) ? null : React13.createElement(
           "div",
           {
             className: "dim-jh-zcDialogMask",
             onClick: () => setPendingLogin(void 0)
           },
-          React10.createElement(
+          React13.createElement(
             "div",
             {
               className: "dim-jh-zcDialog",
               onClick: (event) => event.stopPropagation()
             },
-            React10.createElement(
+            React13.createElement(
               "h3",
               { className: "dim-jh-zcDialogTitle" },
               // ⚠ 弹窗服务四个 provider（zcode / accio / astudio / autoclaw），
               //   各问各的东西：渠道 / 区域 / AStudio 登录方式 / AutoClaw 登录方式。
               astudioDialog ? "添加 AStudio 账号" : autoclawDialog ? "添加 AutoClaw 账号" : accioDialog ? "添加 Accio 账号" : "添加 ZCode 账号"
             ),
-            React10.createElement(
+            React13.createElement(
               "p",
               { className: "dim-jh-zcDialogHint" },
               astudioDialog ? "支持导入本机桌面端已登录会话，或在浏览器中打开三合一登录页（支持手机短信/账号密码/微信扫码）。" : autoclawDialog ? autoclawZaiAvailable ? "请选择登录方式：可直接读取本机已安装并登录的桌面端凭据，或使用 Z.ai 账号在浏览器中授权登录。" : "请选择登录方式：可直接读取本机已安装并登录的桌面端凭据，或使用手机短信验证码快速登录。" : accioDialog ? "Accio 的登录页按区域分域名，且区域由服务端按账号下发 —— 登录前无法自动判断。请选择该账号所属的区域，否则会打开打不开的登录页。" : "选择登录渠道后才会打开对应的认证页面。两个渠道的授权页与凭据各自独立，"
             ),
-            accioDialog || astudioDialog || autoclawDialog ? null : React10.createElement(
+            accioDialog || astudioDialog || autoclawDialog ? null : React13.createElement(
               "p",
               { className: "dim-jh-zcDialogHint" },
               "可用 z.ai（国际）登录另一个账号。"
             ),
-            React10.createElement(
+            React13.createElement(
               "label",
               { className: "dim-jh-zcProvider" },
               astudioDialog ? "登录方式" : autoclawDialog ? "登录方式" : accioDialog ? "登录区域" : "登录渠道"
@@ -15456,7 +16502,7 @@ function ProviderPanel({
               //   `pnpm build:client`，见 AGENTS.md 的「单测只读源码文本」那条。
             ),
             // 彻底解决 Windows/Electron 下原生 <select> 下拉框经常点不开的恶心 bug：使用 100% 可靠的 DOM 单选卡片组
-            React10.createElement(
+            React13.createElement(
               "div",
               {
                 style: {
@@ -15471,7 +16517,7 @@ function ProviderPanel({
                 { value: "web", label: "🌐 网页三合一快捷登录", desc: "在浏览器载体页中登录，支持手机短信/账号密码/微信扫码，免依赖桌面端" }
               ].map((opt) => {
                 const active = astudioLoginMethod === opt.value;
-                return React10.createElement(
+                return React13.createElement(
                   "div",
                   {
                     key: opt.value,
@@ -15489,7 +16535,7 @@ function ProviderPanel({
                       userSelect: "none"
                     }
                   },
-                  React10.createElement("div", {
+                  React13.createElement("div", {
                     style: {
                       width: "14px",
                       height: "14px",
@@ -15500,17 +16546,17 @@ function ProviderPanel({
                       background: active ? "#fff" : "transparent"
                     }
                   }),
-                  React10.createElement(
+                  React13.createElement(
                     "div",
                     { style: { display: "flex", flexDirection: "column" } },
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "13px",
                         fontWeight: active ? 600 : 400,
                         color: "var(--dsw-alias-label-primary, inherit)"
                       }
                     }, opt.label),
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "11px",
                         color: "var(--dsw-alias-label-tertiary, #888)",
@@ -15524,7 +16570,7 @@ function ProviderPanel({
                 { value: "global", label: "🌐 国际版（zh.accio.com）", desc: "适用于 Accio 国际站点账号" }
               ].map((opt) => {
                 const active = accioRegion === opt.value;
-                return React10.createElement(
+                return React13.createElement(
                   "div",
                   {
                     key: opt.value,
@@ -15542,7 +16588,7 @@ function ProviderPanel({
                       userSelect: "none"
                     }
                   },
-                  React10.createElement("div", {
+                  React13.createElement("div", {
                     style: {
                       width: "14px",
                       height: "14px",
@@ -15553,17 +16599,17 @@ function ProviderPanel({
                       background: active ? "#fff" : "transparent"
                     }
                   }),
-                  React10.createElement(
+                  React13.createElement(
                     "div",
                     { style: { display: "flex", flexDirection: "column" } },
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "13px",
                         fontWeight: active ? 600 : 400,
                         color: "var(--dsw-alias-label-primary, inherit)"
                       }
                     }, opt.label),
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "11px",
                         color: "var(--dsw-alias-label-tertiary, #888)",
@@ -15584,7 +16630,7 @@ function ProviderPanel({
                 ...autoclawZaiAvailable ? [{ value: "zai", label: "🌐 使用 Z.ai 账号登录", desc: "在浏览器里用 Z.ai 账号授权（国际版唯一可用方式）" }] : []
               ].map((opt) => {
                 const active = autoclawMode === opt.value;
-                return React10.createElement(
+                return React13.createElement(
                   "div",
                   {
                     key: opt.value,
@@ -15602,7 +16648,7 @@ function ProviderPanel({
                       userSelect: "none"
                     }
                   },
-                  React10.createElement("div", {
+                  React13.createElement("div", {
                     style: {
                       width: "14px",
                       height: "14px",
@@ -15613,17 +16659,17 @@ function ProviderPanel({
                       background: active ? "#fff" : "transparent"
                     }
                   }),
-                  React10.createElement(
+                  React13.createElement(
                     "div",
                     { style: { display: "flex", flexDirection: "column" } },
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "13px",
                         fontWeight: active ? 600 : 400,
                         color: "var(--dsw-alias-label-primary, inherit)"
                       }
                     }, opt.label),
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "11px",
                         color: "var(--dsw-alias-label-tertiary, #888)",
@@ -15637,7 +16683,7 @@ function ProviderPanel({
                 { value: "zai", label: "🌐 z.ai（chat.z.ai，国际版）", desc: "适用于 z.ai 国际版账号" }
               ].map((opt) => {
                 const active = zcodeProvider === opt.value;
-                return React10.createElement(
+                return React13.createElement(
                   "div",
                   {
                     key: opt.value,
@@ -15655,7 +16701,7 @@ function ProviderPanel({
                       userSelect: "none"
                     }
                   },
-                  React10.createElement("div", {
+                  React13.createElement("div", {
                     style: {
                       width: "14px",
                       height: "14px",
@@ -15666,17 +16712,17 @@ function ProviderPanel({
                       background: active ? "#fff" : "transparent"
                     }
                   }),
-                  React10.createElement(
+                  React13.createElement(
                     "div",
                     { style: { display: "flex", flexDirection: "column" } },
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "13px",
                         fontWeight: active ? 600 : 400,
                         color: "var(--dsw-alias-label-primary, inherit)"
                       }
                     }, opt.label),
-                    React10.createElement("span", {
+                    React13.createElement("span", {
                       style: {
                         fontSize: "11px",
                         color: "var(--dsw-alias-label-tertiary, #888)",
@@ -15687,14 +16733,14 @@ function ProviderPanel({
                 );
               })
             ),
-            React10.createElement(
+            React13.createElement(
               "div",
               { className: "dim-jh-zcDialogActions" },
-              React10.createElement("button", {
+              React13.createElement("button", {
                 className: "dim-jh-btn",
                 onClick: () => setPendingLogin(void 0)
               }, "取消"),
-              React10.createElement(
+              React13.createElement(
                 "button",
                 {
                   className: "dim-jh-btn",
@@ -15723,36 +16769,36 @@ function ProviderPanel({
     //    用 AST 守着 —— 文本切片断言在括号错位时**全部通过**，只有 AST 能发现。
     //    ⚠️ 本段（section 的直接子节点）**不得**再出现任何 .dim-jh-probeNotice：
     //    它们一律属于 panelHead，出现在这里就会落到按钮行下方。
-    phase === "loading" ? React10.createElement("div", { className: "dim-jh-empty" }, "正在读取账号列表…") : phase === "error" ? React10.createElement(
+    phase === "loading" ? React13.createElement("div", { className: "dim-jh-empty" }, "正在读取账号列表…") : phase === "error" ? React13.createElement(
       "div",
       { className: "dim-jh-empty", role: "alert" },
-      React10.createElement("p", null, error),
-      React10.createElement("button", { className: "dim-jh-btn", onClick: loadAccounts }, "重新读取")
-    ) : accounts.length === 0 ? React10.createElement(
+      React13.createElement("p", null, error),
+      React13.createElement("button", { className: "dim-jh-btn", onClick: loadAccounts }, "重新读取")
+    ) : accounts.length === 0 ? React13.createElement(
       "div",
       { className: "dim-jh-empty" },
       // ⚠️ opencode 的「新建」是**粘贴 API key**、不是浏览器登录，
       // 空态文案必须跟着变 —— 否则用户会去找一个根本不存在的登录页。
-      provider === "opencode" ? React10.createElement(
+      provider === "opencode" ? React13.createElement(
         "div",
         null,
-        React10.createElement(
+        React13.createElement(
           "p",
           null,
           "尚未添加账号。免费模型无需账号即可使用；添加自己的 API key 可启用付费模型，并为每个账号配置独立出口。"
         ),
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-hint" },
           "API key 在 opencode.ai/console/account 生成（旧 key 形如 sk-…，新 key 形如 oc_sk_…）"
         )
-      ) : React10.createElement(
+      ) : React13.createElement(
         "div",
         null,
-        React10.createElement("p", null, "尚未配置账号"),
-        React10.createElement("p", null, '点击"+ 新建账号"进行浏览器登录。')
+        React13.createElement("p", null, "尚未配置账号"),
+        React13.createElement("p", null, '点击"+ 新建账号"进行浏览器登录。')
       )
-    ) : React10.createElement(
+    ) : React13.createElement(
       "div",
       { className: "dim-jh-accountList" },
       // ⚠️ **必须有 className**（2026-10-21 修）：本行的父级是
@@ -15767,7 +16813,7 @@ function ProviderPanel({
       // ⚠️ opencode 专属策略提示：必须说清「多账号 ≠ 多额度」——
       // 匿名通道按出口 IP 限流，同一出口下的多个账号共用一份额度。
       // 不解释的话，用户加了 5 个号却只看到一份配额，会以为功能坏了。
-      provider === "opencode" ? React10.createElement(
+      provider === "opencode" ? React13.createElement(
         "p",
         { className: "dim-jh-hint" },
         "免费模型在所有通道间自动轮换，收费模型仅「API key 账号」可用。匿名通道无需 key，可添加多条、各自配代理；注意额度按「出口 IP」计算 —— 多条通道共用一个出口不会增加额度，分别配不同代理才会各自获得独立额度。"
@@ -15775,12 +16821,12 @@ function ProviderPanel({
       // ⚠️ 排序提示**已挪到 `.dim-jh-panelHead` 里**（用户 2026-10-26
       //    「将按钮行合并到文案行最右侧」）—— 它必须与按钮组同父级
       //    才能排到同一行。**不要**搬回这里：搬回来会立刻变回三行。
-      reorderError ? React10.createElement("div", {
+      reorderError ? React13.createElement("div", {
         className: "dim-jh-probeNotice",
         "data-tone": "warn",
         role: "alert"
-      }, React10.createElement("div", null, `顺序保存失败：${reorderError}`)) : null,
-      accounts.map((account, index) => React10.createElement(AccountCard, {
+      }, React13.createElement("div", null, `顺序保存失败：${reorderError}`)) : null,
+      accounts.map((account, index) => React13.createElement(AccountCard, {
         key: account.id,
         account,
         index,
@@ -15789,6 +16835,7 @@ function ProviderPanel({
         // 漏传会在渲染时抛 `ReferenceError: provider is not defined`
         // 并让整个 Jet Hub 设置页崩成白屏（真实事故，2026-09-29）。
         provider,
+        networkState,
         busy: probeBusy !== null,
         credits: credits[account.id],
         creditsLoading: creditsLoading && credits[account.id] === void 0,
@@ -15830,15 +16877,12 @@ function ProviderPanel({
         ...provider === "gemini" ? {
           onOpenProxy: (id, current) => setProxyModal({ provider, accountId: id, current })
         } : {},
-        // ⚠️ **Qoder 也要「代理」按钮**（真实报障 2026-10-21）：它是唯一
-        // 有墙外端点却**没有**代理入口的渠道 —— 国际版
-        // `openapi.qoder.sh` 被 SNI 阻断（TCP 能连、TLS 握手被丢），
-        // 表现为「转十秒然后 fetch failed」，而中国版直连 160ms 就通。
-        // ⚠️ 两站**都要传**：中国版虽然通常直连就通，但同样需要
-        // 「配了代理却查不到自己的出口」时的可见性；弹窗内部按
-        // `provider` 分站给文案与探测目标。
-        ...provider === "qoder" || provider === "qodercn" ? {
+        // ⚠️ **Qoder（仅国际版）支持「代理」与「网页会话」；中国版 qodercn 保持直连，仅渲染「网页会话」**
+        ...provider === "qoder" ? {
           onOpenProxy: (id, current) => setProxyModal({ provider, accountId: id, current }),
+          onOpenWebSession: (id, hasSession) => setWebSessionModal({ provider, accountId: id, hasSession })
+        } : {},
+        ...provider === "qodercn" ? {
           onOpenWebSession: (id, hasSession) => setWebSessionModal({ provider, accountId: id, hasSession })
         } : {},
         // ⚠️ **MiniMax 国际站也要「代理」按钮**：`agent.minimax.io` 按出口
@@ -15892,6 +16936,13 @@ function ProviderPanel({
         // 与上面的「编辑 Key」是**两个方向**的凭据：这里只写
         // `session_cookie`、绝不覆盖手填的 `sk-`。
         ...provider === "baizhi" ? { onReadSession: (id) => void startBaizhiSession(id) } : {},
+        ...provider === "today" || provider === "todayintl" ? {
+          onEditTodayCookie: (id) => setTodayModal({
+            provider,
+            accountId: id,
+            error: ""
+          })
+        } : {},
         // 新手任务（仅 Loomy）：一次性 10000 分，每号只能领一次。
         // 与「一键领取积分」（每日签到）是**不同**的操作，故独立按钮。
         onClaimOnboarding: canClaimOnboarding ? (id) => void claimOnboarding(id) : void 0,
@@ -15902,7 +16953,7 @@ function ProviderPanel({
     ),
     // 模型列表以 modal 渲染：它是覆盖层，放在账号区之后只是组件树的书写顺序，
     // 实际靠 fixed 定位浮在整个面板之上，不再挤占账号池的版面。
-    showModels ? React10.createElement(ModelListPanel, {
+    showModels ? React13.createElement(ModelListPanel, {
       provider,
       rpcCall,
       onClose: () => setShowModels(false)
@@ -15910,12 +16961,12 @@ function ProviderPanel({
     // 「订阅额度」弹窗同样以覆盖层渲染（不挤占账号池版面）。
     // 不复用 ModelListPanel 的 provider 形参：额度端点当前只认 Cline，
     // 由 `canShowSubscriptionQuota` 门控按钮，面板内部固定传 'cline'。
-    showQuota ? React10.createElement(ClineQuotaPanel, {
+    showQuota ? React13.createElement(ClineQuotaPanel, {
       rpcCall,
       onClose: () => setShowQuota(false)
     }) : null,
     // MiniMax 国际站分流设置弹窗（issue IKMEVG）：覆盖层，独立 state。
-    showMinimaxXff ? React10.createElement(MinimaxXffPanel, {
+    showMinimaxXff ? React13.createElement(MinimaxXffPanel, {
       rpcCall,
       value: minimaxXff,
       onSaved: (next) => setMinimaxXff(next),
@@ -15928,7 +16979,7 @@ function ProviderPanel({
      *（纯前端，零请求），而面板的账号列表可能在这期间刷新过 ——
      * 传函数保证拿到的是**最新**读数，不会用到开弹窗那一刻的旧值。
      */
-    showWindowModal ? React10.createElement(CreditWindowModal, {
+    showWindowModal ? React13.createElement(CreditWindowModal, {
       provider,
       providerLabel: providerLabel2,
       rpcCall,
@@ -15963,8 +17014,14 @@ function ProviderPanel({
       },
       onClose: () => setShowWindowModal(false)
     }) : null,
-    // 出口代理弹窗（仅 opencode）：覆盖层，与上面两个弹窗各自独立 state，
-    // 同时打开也只是叠加，不会互相顶掉。
+    showChannelProxy && channelProxy ? React13.createElement(ChannelProxyModal, {
+      channel: channelProxy,
+      global: networkState?.global,
+      rpcCall,
+      onSaved: onNetworkSaved,
+      onClose: () => setShowChannelProxy(false)
+    }) : null,
+    // 账号出口代理弹窗：与渠道代理、登录弹窗各自独立。
     //
     // ⚠️⚠️ **必须用 `React.createElement(组件, props)`，不能直接调用函数**
     // （真实事故 2026-10-02）：这两个弹窗内部有 `useState`，若在
@@ -15975,7 +17032,7 @@ function ProviderPanel({
     // ClineQuotaPanel）都是 `createElement` 形式，正是这个原因。
     // ⚠️ `proxyModalComponent` 对未知 provider 返回 `null`（白名单，2026-11-03 五审），
     //    这里必须判空再 `createElement`，否则 `createElement(null)` 直接抛。
-    proxyModal && proxyModalComponent(proxyModal.provider) ? React10.createElement(proxyModalComponent(proxyModal.provider), {
+    proxyModal && proxyModalComponent(proxyModal.provider) ? React13.createElement(proxyModalComponent(proxyModal.provider), {
       // ⚠️ 传最小 ctx 门面而不是整个面板：弹窗只需要 rpc，
       // 这样它在单测/复用时不必拖上整个 ProviderPanel 的依赖。
       ctx: { rpc: (payload) => rpcCall(payload.method, payload.payload) },
@@ -15984,9 +17041,14 @@ function ProviderPanel({
       // ⚠️ 只有 Qoder 弹窗读这一项（它两站文案与探测目标不同）。
       // 其余组件解构时忽略多余的 props，故统一透传不影响它们。
       provider: proxyModal.provider,
-      onClose: () => setProxyModal(null)
+      rpcCall,
+      network: networkState,
+      onClose: (changed) => {
+        setProxyModal(null);
+        if (changed) void reloadAccountsQuietly();
+      }
     }) : null,
-    webSessionModal ? React10.createElement(QoderWebSessionModal, {
+    webSessionModal ? React13.createElement(QoderWebSessionModal, {
       ctx: { rpc: (payload) => rpcCall(payload.method, payload.payload) },
       accountId: webSessionModal.accountId,
       provider: webSessionModal.provider,
@@ -16004,7 +17066,7 @@ function ProviderPanel({
     // ⚠️ 白名单（2026-11-02 四审）：原先这里是**排除式**（`!== 'modelscope' && !== 'qiniu'`），
     //    任何没被点名的新 provider 都会落到本弹窗 ⇒ 用户往里粘的是别家的 Key，
     //    却按本 provider 打 RPC（跨 provider 落库）。排除名单是开放式，白名单是封闭式。
-    keyModal && keyModal.provider === "opencode" ? React10.createElement(OpencodeKeyModal, {
+    keyModal && keyModal.provider === "opencode" ? React13.createElement(OpencodeKeyModal, {
       error: keyModal.error,
       busy: creating,
       inputRef: keyInputRef,
@@ -16017,23 +17079,23 @@ function ProviderPanel({
     //    「通用面板里的按钮与弹窗必须按 provider 分支」，两家的表单字段不同。
     //    ⚠️ 必须用 `React.createElement` 而非直接调用组件函数：直接调用会把
     //    组件的 hook 算进 ProviderPanel（该文件头记录过 hook #310 事故）。
-    keyModal && keyModal.provider === "modelscope" ? React10.createElement(ModelscopeKeyModal, {
+    keyModal && keyModal.provider === "modelscope" ? React13.createElement(ModelscopeKeyModal, {
       error: keyModal.error,
       busy: creating,
       inputRef: keyInputRef,
-      onSubmit: (value) => void submitModelscopeKey(value),
+      onSubmit: (value, region) => void submitModelscopeKey(value, region),
       onClose: () => setKeyModal(null)
     }) : null,
     // ⚠️ **本 fork 独有**（七牛云）：与 modelscope 同款按 provider 分派；
     //    ⚠️ 必须用 React.createElement 而非直接调用组件函数（hook #310 事故）。
-    keyModal && keyModal.provider === "qiniu" ? React10.createElement(QiniuKeyModal, {
+    keyModal && keyModal.provider === "qiniu" ? React13.createElement(QiniuKeyModal, {
       error: keyModal.error,
       busy: creating,
       inputRef: keyInputRef,
       onSubmit: (value) => void submitQiniuKey(value),
       onClose: () => setKeyModal(null)
     }) : null,
-    keyModal && keyModal.provider === "baizhi" ? React10.createElement(BaizhiKeyModal, {
+    keyModal && keyModal.provider === "baizhi" ? React13.createElement(BaizhiKeyModal, {
       error: keyModal.error,
       busy: creating,
       // ⚠️ 编辑模式判据**必须由 `accountId` 派生**（2026-11-02 二审 D🟡-2）：
@@ -16053,7 +17115,7 @@ function ProviderPanel({
     //    弹窗里的站点名与「去哪个域名生 Key」都由它派生。不传会恒按国内站渲染 ⇒
     //    国际站用户被指去 .com 生 Key，而两站凭据不通用（国际站的 cookie 打国内站
     //    回 401）⇒ 建出每次 401 的账号。
-    keyModal && MONKEYCODE_PROVIDER_IDS.includes(keyModal.provider) ? React10.createElement(MonkeycodeKeyModal, {
+    keyModal && MONKEYCODE_PROVIDER_IDS.includes(keyModal.provider) ? React13.createElement(MonkeycodeKeyModal, {
       provider: keyModal.provider,
       error: keyModal.error,
       busy: creating,
@@ -16069,7 +17131,7 @@ function ProviderPanel({
     // ⚠️ **本 fork 独有**（魔搭）：「编辑访问令牌」弹窗（独立 state + 独立 ref）。
     // ⚠️ 必须用 `React.createElement` 而非直接调用组件函数：直接调用会把组件的
     // hook 算进 ProviderPanel（该文件头记录过 hook #310 事故，整个设置页白屏）。
-    keyEditModal && provider === "modelscope" ? React10.createElement(ModelscopeKeyEditModal, {
+    keyEditModal && provider === "modelscope" ? React13.createElement(ModelscopeKeyEditModal, {
       error: keyEditModal.error || "",
       busy: creating,
       currentMasked: keyEditModal.currentMasked || "",
@@ -16078,7 +17140,7 @@ function ProviderPanel({
       onClose: () => setKeyEditModal(null)
     }) : null,
     // ⚠️ **本 fork 独有**（七牛云）：「编辑 API Key」弹窗（独立 state + 独立 ref）。
-    qiniuKeyEditModal && provider === "qiniu" ? React10.createElement(QiniuKeyEditModal, {
+    qiniuKeyEditModal && provider === "qiniu" ? React13.createElement(QiniuKeyEditModal, {
       error: qiniuKeyEditModal.error || "",
       busy: creating,
       currentMasked: qiniuKeyEditModal.currentMasked || "",
@@ -16091,7 +17153,28 @@ function ProviderPanel({
     // 理由见 `credentialModal` 的声明处。
     // ⚠️ 同样必须 `React.createElement` 而非直接调用组件函数：直接调用会把
     // 组件的 hook 算进 ProviderPanel（该文件头记录过 hook #310 事故，整页白屏）。
-    credentialModal && credentialModal.provider === "baizhi" ? React10.createElement(BaizhiLoginModal, {
+    // ⚠️ 豆包登录弹窗（本 fork，2026-11-26）：**独立 state**（`doubaoCookie`），
+    //    不复用 `credentialModal` —— 那条状态机是"选登录方式 / 粘贴凭据"的语法，
+    //    而豆包只有「贴 cookie 导入」一条路、没有可选项。
+    //    组件同样必须走 `React.createElement`（直接调用会把 hook 算进 ProviderPanel）。
+    doubaoCookie ? React13.createElement(DoubaoCookieModal, {
+      importing: !!doubaoCookie.importing,
+      importError: doubaoCookie.importError || "",
+      onImportCookie: (text) => void importDoubaoCookie(text),
+      onClose: () => setDoubaoCookie(null)
+    }) : null,
+    todayModal ? React13.createElement(TodayCookieModal, {
+      provider: todayModal.provider,
+      editing: Boolean(todayModal.accountId),
+      busy: creating,
+      error: todayModal.error || "",
+      onSubmitCookie: (text) => void submitTodayCookie(text, todayModal.provider, todayModal.accountId),
+      onSendOtp: (email) => sendTodayOtp(email, todayModal.provider),
+      onVerifyOtp: (email, otp) => void verifyTodayOtp(email, otp, todayModal.provider),
+      onClose: () => setTodayModal(null),
+      onDismissError: () => setTodayModal((prev) => prev ? { ...prev, error: "" } : prev)
+    }) : null,
+    credentialModal && credentialModal.provider === "baizhi" ? React13.createElement(BaizhiLoginModal, {
       error: credentialModal.error || "",
       busy: creating,
       onBrowse: () => void submitBaizhiBrowserLogin(),
@@ -16104,7 +17187,7 @@ function ProviderPanel({
     // MonkeyCode 走**浏览器登录**（本 fork 独有，2026-11-02）：与 magicrew 共用
     // `credentialModal` 这个 state，但渲染的是**另一个组件** —— 它没有「导入本机
     // 登录态」这条腿（cookie 是 HttpOnly，只能由插件自己开的窗口读到）。
-    credentialModal && MONKEYCODE_PROVIDER_IDS.includes(credentialModal.provider) ? React10.createElement(MonkeycodeLoginModal, {
+    credentialModal && MONKEYCODE_PROVIDER_IDS.includes(credentialModal.provider) ? React13.createElement(MonkeycodeLoginModal, {
       provider: credentialModal.provider,
       error: credentialModal.error || "",
       busy: creating,
@@ -16118,7 +17201,7 @@ function ProviderPanel({
     }) : null,
     // 腾讯 Marvis（本 fork 独有，2026-11-09）：两条 OAuth 链 + 「从 magpie 导入」。
     // ⚠️ 与上面几家共用 `credentialModal` 这个 state，但渲染**独立组件**。
-    credentialModal && credentialModal.provider === "marvis" ? React10.createElement(MarvisLoginModal, {
+    credentialModal && credentialModal.provider === "marvis" ? React13.createElement(MarvisLoginModal, {
       error: credentialModal.error || "",
       busy: creating,
       onQq: () => void submitMarvisLogin("1"),
@@ -16128,7 +17211,7 @@ function ProviderPanel({
     }) : null,
     // ⚠️ 白名单（2026-11-02 四审 H-1）：原先末支是整条排除式（`credentialModal ?`），
     //    任何 provider 误用都会落到本弹窗 ⇒ 看到 Magicrew 文案、并按错的 provider 打 RPC。
-    credentialModal && (credentialModal.provider === "magicrew" || credentialModal.provider === "magicrewintl") ? React10.createElement(MagicrewImportModal, {
+    credentialModal && (credentialModal.provider === "magicrew" || credentialModal.provider === "magicrewintl") ? React13.createElement(MagicrewImportModal, {
       // ⚠️ **必须传 provider**（2026-11-01 接线审查）：本弹窗同时服务
       //    `magicrew`（超级麦吉 / www.letsmagic.cn）与 `magicrewintl`
       //    （MagiCrew 国际版 / www.magicrew.ai）。不传的话标题与引导文案
@@ -16148,7 +17231,7 @@ function MagicrewImportModal({ provider, error, busy, onSubmit, onBrowse, onClos
   const isIntl = provider === "magicrewintl";
   const siteName = isIntl ? "MagiCrew (国际版)" : "超级麦吉";
   const webHost = isIntl ? "www.magicrew.ai" : "www.letsmagic.cn";
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -16156,7 +17239,7 @@ function MagicrewImportModal({ provider, error, busy, onSubmit, onBrowse, onClos
         if (e.target === e.currentTarget && !busy && onClose) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -16165,31 +17248,31 @@ function MagicrewImportModal({ provider, error, busy, onSubmit, onBrowse, onClos
         "aria-label": `导入${siteName}`,
         style: { maxWidth: "460px" }
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement("div", { className: "dim-jh-modalTitle" }, `导入${siteName}`)
+        React13.createElement("div", { className: "dim-jh-modalTitle" }, `导入${siteName}`)
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-modalHint" },
           // ⚠️ 纯文本（不走 markdown 渲染），不要写 `**强调**`。
           `「导入」：先用 Edge / Chrome 打开 ${webHost} 登录，然后回到这里点「导入」。插件会直接读取该浏览器的登录态，不需要再输一次密码。`
         ),
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-modalHint" },
           "「网页登录」：插件会另开一个干净的浏览器窗口，你在里面完成登录即可（可能需要在那个窗口里重新登一次 —— 它不带你日常浏览器的登录态）。"
         ),
-        error ? React10.createElement("p", { className: "dim-jh-error", role: "alert" }, error) : null
+        error ? React13.createElement("p", { className: "dim-jh-error", role: "alert" }, error) : null
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalActions" },
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn dim-jh-btnPrimary",
           disabled: !!busy,
@@ -16197,7 +17280,7 @@ function MagicrewImportModal({ provider, error, busy, onSubmit, onBrowse, onClos
             if (onSubmit) onSubmit();
           }
         }, busy ? "处理中…" : "导入"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           // ⚠️ 禁用判据必须与「导入」共用 `busy`：两条腿都会建账号，同时跑
@@ -16207,7 +17290,7 @@ function MagicrewImportModal({ provider, error, busy, onSubmit, onBrowse, onClos
             if (onBrowse) onBrowse();
           }
         }, "网页登录"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           disabled: !!busy,
@@ -16220,7 +17303,7 @@ function MagicrewImportModal({ provider, error, busy, onSubmit, onBrowse, onClos
   );
 }
 function BaizhiLoginModal({ error, busy, onBrowse, onManual, onClose }) {
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -16228,7 +17311,7 @@ function BaizhiLoginModal({ error, busy, onBrowse, onManual, onClose }) {
         if (e.target === e.currentTarget && !busy && onClose) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -16237,31 +17320,31 @@ function BaizhiLoginModal({ error, busy, onBrowse, onManual, onClose }) {
         "aria-label": "登录百智云",
         style: { maxWidth: "460px" }
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement("div", { className: "dim-jh-modalTitle" }, "登录百智云")
+        React13.createElement("div", { className: "dim-jh-modalTitle" }, "登录百智云")
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-modalHint" },
           // ⚠️ 纯文本（不走 markdown 渲染），不要写 `**强调**`。
           "点「打开浏览器登录」后，插件会新开一个浏览器窗口，你在里面登录百智云（手机号 / 密码 / 第三方都行）。登录完成后会自动建号：同时取回大模型商店的 sk- API Key（用于对话）与控制台登录态（用于读积分），不需要你复制任何东西。"
         ),
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-modalHint" },
           "如果你已经有一把 sk- 开头的 Key（大模型商店 console/keys 页可以创建），也可以点「手动填写 API Key」直接填入；这样能对话，但卡片上看不到积分。"
         ),
-        error ? React10.createElement("p", { className: "dim-jh-error", role: "alert" }, error) : null
+        error ? React13.createElement("p", { className: "dim-jh-error", role: "alert" }, error) : null
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalActions" },
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn dim-jh-btnPrimary",
           disabled: !!busy,
@@ -16269,7 +17352,7 @@ function BaizhiLoginModal({ error, busy, onBrowse, onManual, onClose }) {
             if (onBrowse) onBrowse();
           }
         }, busy ? "等待登录…" : "打开浏览器登录"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           disabled: !!busy,
@@ -16277,7 +17360,7 @@ function BaizhiLoginModal({ error, busy, onBrowse, onManual, onClose }) {
             if (onManual) onManual();
           }
         }, "手动填写 API Key"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           disabled: !!busy,
@@ -16291,7 +17374,7 @@ function BaizhiLoginModal({ error, busy, onBrowse, onManual, onClose }) {
 }
 function MonkeycodeLoginModal({ provider, error, busy, onBrowse, onManual, onClose }) {
   const siteName = provider === "monkeycodeintl" ? "MonkeyCode 国际站" : "MonkeyCode";
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -16299,7 +17382,7 @@ function MonkeycodeLoginModal({ provider, error, busy, onBrowse, onManual, onClo
         if (e.target === e.currentTarget && !busy && onClose) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -16308,31 +17391,31 @@ function MonkeycodeLoginModal({ provider, error, busy, onBrowse, onManual, onClo
         "aria-label": `登录 ${siteName}`,
         style: { maxWidth: "460px" }
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement("div", { className: "dim-jh-modalTitle" }, `登录 ${siteName}`)
+        React13.createElement("div", { className: "dim-jh-modalTitle" }, `登录 ${siteName}`)
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-modalHint" },
           // ⚠️ 纯文本（不走 markdown 渲染），不要写 `**强调**`。
           `点「打开浏览器登录」后，插件会新开一个浏览器窗口。你在里面用手机号 / 密码 / 第三方账号登录 ${siteName}，登录完成后插件自动读取登录态并建号 —— 不需要复制任何东西。`
         ),
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-modalHint" },
           "如果你已经有 OhMyAgent 的 API Key（oma_ 开头，可在站内「OhMyAgent」页面生成），可以点「手动填写 API Key」。"
         ),
-        error ? React10.createElement("p", { className: "dim-jh-error", role: "alert" }, error) : null
+        error ? React13.createElement("p", { className: "dim-jh-error", role: "alert" }, error) : null
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalActions" },
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn dim-jh-btnPrimary",
           disabled: !!busy,
@@ -16340,7 +17423,7 @@ function MonkeycodeLoginModal({ provider, error, busy, onBrowse, onManual, onClo
             if (onBrowse) onBrowse();
           }
         }, busy ? "等待登录…" : "打开浏览器登录"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           // ⚠️ 与「打开浏览器登录」共用 `busy`：两条路都会建账号，同时跑会让池里
@@ -16350,7 +17433,7 @@ function MonkeycodeLoginModal({ provider, error, busy, onBrowse, onManual, onClo
             if (onManual) onManual();
           }
         }, "手动填写 API Key"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           type: "button",
           className: "dim-jh-btn",
           disabled: !!busy,
@@ -16363,23 +17446,23 @@ function MonkeycodeLoginModal({ provider, error, busy, onBrowse, onManual, onClo
   );
 }
 function BackupPanel({ rpcCall, onImported }) {
-  const [dialog, setDialog] = React10.useState(null);
-  const [encrypt, setEncrypt] = React10.useState(true);
-  const [pass1, setPass1] = React10.useState("");
-  const [pass2, setPass2] = React10.useState("");
-  const [importFile, setImportFile] = React10.useState(null);
-  const [importPass, setImportPass] = React10.useState("");
-  const [backupStatus, setBackupStatus] = React10.useState(null);
-  const [confirmStep, setConfirmStep] = React10.useState(false);
-  const [decryptedPayload, setDecryptedPayload] = React10.useState(null);
-  const [busy, setBusy] = React10.useState(false);
-  const [notice, setNotice] = React10.useState(null);
-  const [exportIds, setExportIds] = React10.useState(null);
-  const [importMode, setImportMode] = React10.useState("replace");
-  const [importIds, setImportIds] = React10.useState(null);
-  const fileRef = React10.useRef(null);
-  const mounted = React10.useRef(true);
-  React10.useEffect(() => {
+  const [dialog, setDialog] = React13.useState(null);
+  const [encrypt, setEncrypt] = React13.useState(true);
+  const [pass1, setPass1] = React13.useState("");
+  const [pass2, setPass2] = React13.useState("");
+  const [importFile, setImportFile] = React13.useState(null);
+  const [importPass, setImportPass] = React13.useState("");
+  const [backupStatus, setBackupStatus] = React13.useState(null);
+  const [confirmStep, setConfirmStep] = React13.useState(false);
+  const [decryptedPayload, setDecryptedPayload] = React13.useState(null);
+  const [busy, setBusy] = React13.useState(false);
+  const [notice, setNotice] = React13.useState(null);
+  const [exportIds, setExportIds] = React13.useState(null);
+  const [importMode, setImportMode] = React13.useState("replace");
+  const [importIds, setImportIds] = React13.useState(null);
+  const fileRef = React13.useRef(null);
+  const mounted = React13.useRef(true);
+  React13.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -16573,7 +17656,7 @@ function BackupPanel({ rpcCall, onImported }) {
   };
   const renderAccountPicker = (entries, ids, setIds, emptyHint) => {
     if (!Array.isArray(entries) || entries.length === 0) {
-      return React10.createElement("p", { className: "dim-jh-modalHint" }, emptyHint);
+      return React13.createElement("p", { className: "dim-jh-modalHint" }, emptyHint);
     }
     const allSelected = ids === null;
     const toggleOne = (id) => {
@@ -16582,39 +17665,39 @@ function BackupPanel({ rpcCall, onImported }) {
       else base.add(id);
       setIds(base);
     };
-    return React10.createElement(
+    return React13.createElement(
       "div",
       { className: "dim-jh-accountPick" },
-      React10.createElement(
+      React13.createElement(
         "label",
         { className: "dim-jh-checkRow" },
-        React10.createElement("input", {
+        React13.createElement("input", {
           type: "checkbox",
           checked: allSelected,
           onChange: (event) => setIds(event.target.checked ? null : /* @__PURE__ */ new Set())
         }),
         `全部账号（${entries.length} 个）`
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-accountPickList" },
-        entries.map((entry2) => React10.createElement(
+        entries.map((entry2) => React13.createElement(
           "label",
           {
             key: entry2.id,
             className: "dim-jh-checkRow dim-jh-accountPickRow"
           },
-          React10.createElement("input", {
+          React13.createElement("input", {
             type: "checkbox",
             // 「全部」态下每条都显示为选中，用户一取消某条就自动落到逐条模式。
             checked: allSelected || ids.has(entry2.id),
             onChange: () => toggleOne(entry2.id)
           }),
-          React10.createElement(
+          React13.createElement(
             "span",
             { className: "dim-jh-accountPickName" },
             entry2.nickname || entry2.id,
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-accountPickMeta" },
               `${entry2.provider}${entry2.enabled === false ? " · 已停用" : ""}`
@@ -16628,17 +17711,17 @@ function BackupPanel({ rpcCall, onImported }) {
     const isExport = dialog === "export";
     const title = isExport ? "导出备份" : "导入备份";
     const subtitle = isExport ? "全部或选中的账号密钥与凭据" : importFile?.name || "";
-    const body = isExport ? React10.createElement(
-      React10.Fragment,
+    const body = isExport ? React13.createElement(
+      React13.Fragment,
       null,
-      React10.createElement(
+      React13.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "备份文件包含账号的密钥与 refresh_token，请",
-        React10.createElement("strong", { className: "dim-jh-emph-warn" }, "妥善保管"),
+        React13.createElement("strong", { className: "dim-jh-emph-warn" }, "妥善保管"),
         "。"
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "备份是导出时刻的凭据快照：refresh_token 会随续期轮换或过期，建议导出后尽快迁移，导入后失效的账号需重新登录。"
@@ -16649,27 +17732,27 @@ function BackupPanel({ rpcCall, onImported }) {
         setExportIds,
         "读取账号列表失败，将导出全部账号。"
       ),
-      React10.createElement(
+      React13.createElement(
         "label",
         { className: "dim-jh-checkRow" },
-        React10.createElement("input", {
+        React13.createElement("input", {
           type: "checkbox",
           checked: encrypt,
           onChange: (event) => setEncrypt(event.target.checked)
         }),
         "加密备份文件（推荐）"
       ),
-      encrypt ? React10.createElement(
+      encrypt ? React13.createElement(
         "div",
         { className: "dim-jh-formRows" },
-        React10.createElement("input", {
+        React13.createElement("input", {
           className: "dim-jh-input",
           type: "password",
           placeholder: "备份口令（用于解密，请牢记）",
           value: pass1,
           onChange: (event) => setPass1(event.target.value)
         }),
-        React10.createElement("input", {
+        React13.createElement("input", {
           className: "dim-jh-input",
           type: "password",
           placeholder: "再次输入口令",
@@ -16679,26 +17762,26 @@ function BackupPanel({ rpcCall, onImported }) {
       ) : null
     ) : !isExport && confirmStep ? (
       // 导入确认页（应用内二次确认）：模式选择 + 覆盖警告 / 追加说明
-      React10.createElement(
-        React10.Fragment,
+      React13.createElement(
+        React13.Fragment,
         null,
         // 第三方账号列表的转换摘要：让用户先确认「识别到了几条、都是谁」，
         // 再决定导入。没有这段提示时，用户会怀疑文件没被读进去。
-        importFile?.converted ? React10.createElement(
-          React10.Fragment,
+        importFile?.converted ? React13.createElement(
+          React13.Fragment,
           null,
-          React10.createElement(
+          React13.createElement(
             "p",
             { className: "dim-jh-modalHint" },
             "已自动识别为",
-            React10.createElement("strong", { className: "dim-jh-emph-warn" }, "第三方账号列表"),
+            React13.createElement("strong", { className: "dim-jh-emph-warn" }, "第三方账号列表"),
             "并转换为插件格式：共 ",
-            React10.createElement("strong", { className: "dim-jh-emph-warn" }, `${importFile.converted.count}`),
+            React13.createElement("strong", { className: "dim-jh-emph-warn" }, `${importFile.converted.count}`),
             " 个账号",
             importFile.converted.providers?.length > 0 ? `（${importFile.converted.providers.join("、")}）` : "",
             "。"
           ),
-          importFile.converted.warnings?.length > 0 ? React10.createElement(
+          importFile.converted.warnings?.length > 0 ? React13.createElement(
             "p",
             { className: "dim-jh-modalHint" },
             `${importFile.converted.warnings.length} 条记录被跳过：`,
@@ -16706,13 +17789,13 @@ function BackupPanel({ rpcCall, onImported }) {
             importFile.converted.warnings.length > 3 ? " …" : ""
           ) : null
         ) : null,
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modePick" },
-          React10.createElement(
+          React13.createElement(
             "label",
             { className: "dim-jh-checkRow" },
-            React10.createElement("input", {
+            React13.createElement("input", {
               type: "radio",
               name: "dim-jh-import-mode",
               checked: importMode === "replace",
@@ -16720,10 +17803,10 @@ function BackupPanel({ rpcCall, onImported }) {
             }),
             "整体还原（覆盖当前全部账号）"
           ),
-          React10.createElement(
+          React13.createElement(
             "label",
             { className: "dim-jh-checkRow" },
-            React10.createElement("input", {
+            React13.createElement("input", {
               type: "radio",
               name: "dim-jh-import-mode",
               checked: importMode === "merge",
@@ -16732,39 +17815,39 @@ function BackupPanel({ rpcCall, onImported }) {
             "单独导入（只增加账号，不覆盖现有账号）"
           )
         ),
-        importMode === "replace" ? React10.createElement(
-          React10.Fragment,
+        importMode === "replace" ? React13.createElement(
+          React13.Fragment,
           null,
-          React10.createElement(
+          React13.createElement(
             "p",
             { className: "dim-jh-modalHint" },
             "导入将",
-            React10.createElement("strong", { className: "dim-jh-emph-danger" }, "覆盖"),
+            React13.createElement("strong", { className: "dim-jh-emph-danger" }, "覆盖"),
             "当前全部账号与模型开关（共 ",
-            React10.createElement("strong", { className: "dim-jh-emph-warn" }, `${decryptedPayload?.accounts?.length ?? 0}`),
+            React13.createElement("strong", { className: "dim-jh-emph-warn" }, `${decryptedPayload?.accounts?.length ?? 0}`),
             " 个账号），且",
-            React10.createElement("strong", { className: "dim-jh-emph-danger" }, "不可撤销"),
+            React13.createElement("strong", { className: "dim-jh-emph-danger" }, "不可撤销"),
             "。"
           ),
-          backupStatus?.withoutExpiry > 0 ? React10.createElement(
+          backupStatus?.withoutExpiry > 0 ? React13.createElement(
             "p",
             { className: "dim-jh-modalHint" },
             "当前有 ",
-            React10.createElement("strong", { className: "dim-jh-emph-warn" }, `${backupStatus.withoutExpiry}`),
+            React13.createElement("strong", { className: "dim-jh-emph-warn" }, `${backupStatus.withoutExpiry}`),
             " 个账号缺少有效期信息（可能是版本切换后自动恢复的），导入将",
-            React10.createElement("strong", { className: "dim-jh-emph-warn" }, "整体覆盖"),
+            React13.createElement("strong", { className: "dim-jh-emph-warn" }, "整体覆盖"),
             "它们。"
           ) : null
-        ) : React10.createElement(
-          React10.Fragment,
+        ) : React13.createElement(
+          React13.Fragment,
           null,
-          React10.createElement(
+          React13.createElement(
             "p",
             { className: "dim-jh-modalHint" },
             "只把选中的账号",
-            React10.createElement("strong", { className: "dim-jh-emph-warn" }, "追加"),
+            React13.createElement("strong", { className: "dim-jh-emph-warn" }, "追加"),
             "到当前账号池：同 id 的账号",
-            React10.createElement("strong", { className: "dim-jh-emph-warn" }, "自动跳过、不会被覆盖"),
+            React13.createElement("strong", { className: "dim-jh-emph-warn" }, "自动跳过、不会被覆盖"),
             "，现有账号、模型开关与锁定状态都不受影响。"
           ),
           renderAccountPicker(
@@ -16775,27 +17858,27 @@ function BackupPanel({ rpcCall, onImported }) {
           )
         )
       )
-    ) : importFile?.encrypted ? React10.createElement(
-      React10.Fragment,
+    ) : importFile?.encrypted ? React13.createElement(
+      React13.Fragment,
       null,
-      React10.createElement(
+      React13.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "该备份已加密，请输入导出时设置的口令。"
       ),
-      React10.createElement("input", {
+      React13.createElement("input", {
         className: "dim-jh-input",
         type: "password",
         placeholder: "备份口令",
         value: importPass,
         onChange: (event) => setImportPass(event.target.value)
       })
-    ) : React10.createElement(
+    ) : React13.createElement(
       "p",
       { className: "dim-jh-modalHint" },
       "该备份为明文文件，点「下一步」后选择导入方式（整体还原或单独导入）。"
     );
-    return React10.createElement(
+    return React13.createElement(
       "div",
       {
         className: "dim-jh-modalOverlay",
@@ -16803,7 +17886,7 @@ function BackupPanel({ rpcCall, onImported }) {
           if (event.target === event.currentTarget) closeDialog();
         }
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         {
           className: "dim-jh-modal",
@@ -16811,45 +17894,45 @@ function BackupPanel({ rpcCall, onImported }) {
           "aria-modal": "true",
           "aria-label": title
         },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalHead" },
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-modalTitle" },
-            React10.createElement("strong", null, title),
-            subtitle.length > 0 ? React10.createElement("span", { className: "dim-jh-modalSubtitle" }, subtitle) : null
+            React13.createElement("strong", null, title),
+            subtitle.length > 0 ? React13.createElement("span", { className: "dim-jh-modalSubtitle" }, subtitle) : null
           ),
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-modelPanelActions" },
-            React10.createElement("button", {
+            React13.createElement("button", {
               className: "dim-jh-btn",
               onClick: closeDialog
             }, "关闭")
           )
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalBody" },
           body,
-          notice ? React10.createElement("div", {
+          notice ? React13.createElement("div", {
             className: "dim-jh-probeNotice",
             "data-tone": notice.tone,
             role: notice.tone === "error" ? "alert" : "status"
-          }, React10.createElement("div", null, notice.text)) : null,
-          React10.createElement(
+          }, React13.createElement("div", null, notice.text)) : null,
+          React13.createElement(
             "div",
             { className: "dim-jh-modalActions" },
-            isExport ? React10.createElement("button", {
+            isExport ? React13.createElement("button", {
               className: "dim-jh-btn",
               "data-kind": "primary",
               disabled: busy,
               onClick: () => void doExport()
-            }, busy ? "生成中…" : "生成备份文件") : confirmStep ? React10.createElement(
-              React10.Fragment,
+            }, busy ? "生成中…" : "生成备份文件") : confirmStep ? React13.createElement(
+              React13.Fragment,
               null,
-              React10.createElement("button", {
+              React13.createElement("button", {
                 className: "dim-jh-btn",
                 disabled: busy,
                 onClick: () => {
@@ -16857,13 +17940,13 @@ function BackupPanel({ rpcCall, onImported }) {
                   setNotice(null);
                 }
               }, "返回"),
-              React10.createElement("button", {
+              React13.createElement("button", {
                 className: "dim-jh-btn",
                 "data-kind": "primary",
                 disabled: busy,
                 onClick: () => void confirmImport()
               }, busy ? "导入中…" : "确认导入")
-            ) : React10.createElement("button", {
+            ) : React13.createElement("button", {
               className: "dim-jh-btn",
               "data-kind": "primary",
               disabled: busy,
@@ -16874,20 +17957,20 @@ function BackupPanel({ rpcCall, onImported }) {
       )
     );
   };
-  return React10.createElement(
-    React10.Fragment,
+  return React13.createElement(
+    React13.Fragment,
     null,
-    React10.createElement("button", {
+    React13.createElement("button", {
       className: "dim-jh-btn",
       title: "导出账号的密钥与凭据（全部或勾选其中几个），便于迁移或单独搬一个账号。",
       onClick: () => void openExportDialog()
     }, "备份"),
-    React10.createElement("button", {
+    React13.createElement("button", {
       className: "dim-jh-btn",
       title: "从备份文件导入账号：可选「整体还原（会覆盖当前全部账号）」或「单独导入（只增加账号，不覆盖）」。",
       onClick: () => fileRef.current?.click()
     }, "恢复"),
-    React10.createElement("input", {
+    React13.createElement("input", {
       ref: fileRef,
       type: "file",
       accept: ".json,application/json",
@@ -16921,17 +18004,17 @@ function providerRowSummary(row) {
   return row.accounts ? `账号 ${row.accounts.total ?? 0}（启用 ${row.accounts.enabled ?? 0}）` : "账号 —";
 }
 function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onToggle, onReload, onClose, order, onCommitOrder, reordering, notice, rpcCall, onStatusReload }) {
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
-  const [draggingId, setDraggingId] = React10.useState(null);
-  const [dropTargetId, setDropTargetId] = React10.useState(null);
-  const [dropPosition, setDropPosition] = React10.useState("before");
-  const [view, setView] = React10.useState("switches");
+  const [draggingId, setDraggingId] = React13.useState(null);
+  const [dropTargetId, setDropTargetId] = React13.useState(null);
+  const [dropPosition, setDropPosition] = React13.useState("before");
+  const [view, setView] = React13.useState("switches");
   const rows = providerSwitchRows(providers, statuses, order);
   const summary = providerToggleSummary(providers, statuses);
   const countText = summary.known ? `共 ${summary.total} 个，已打开 ${summary.open}，已关闭 ${summary.closed}` : statusFailed ? "状态读取失败" : "正在读取状态…";
@@ -16984,7 +18067,7 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
       }
     };
   };
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       // 遮罩层：垂直居中（2026-10-26 起全仓弹窗统一居中，`--top` 修饰类已删除）。
@@ -16993,7 +18076,7 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
         if (event.target === event.currentTarget) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal",
@@ -17001,32 +18084,32 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
         "aria-modal": "true",
         "aria-label": "供应商开关"
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, view === "models" ? "供应商模型列表" : "供应商开关"),
-          React10.createElement(
+          React13.createElement("strong", null, view === "models" ? "供应商模型列表" : "供应商开关"),
+          React13.createElement(
             "span",
             { className: "dim-jh-modelPanelCount" },
             view === "models" ? "跨供应商统一管理" : countText
           )
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelPanelActions" },
           // 两屏共用一个弹窗（见上面 `view` 的注释）。复用 `.dim-jh-modelStatusFilter`
           // 那套 `[data-active="true"]` 高亮样式，不新增样式类。
-          React10.createElement(
+          React13.createElement(
             "div",
             {
               className: "dim-jh-modelStatusFilter",
               role: "group",
               "aria-label": "弹窗视图"
             },
-            [["switches", "开关"], ["models", "模型列表"]].map(([value, label]) => React10.createElement("button", {
+            [["switches", "开关"], ["models", "模型列表"]].map(([value, label]) => React13.createElement("button", {
               key: value,
               className: "dim-jh-btn",
               "data-active": view === value ? "true" : "false",
@@ -17035,19 +18118,20 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
               onClick: () => setView(value)
             }, label))
           ),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             title: "重新读取各供应商的模型数与账号数。",
             onClick: () => void onReload()
           }, "刷新"),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             "data-kind": "primary",
+            disabled: busyIds.size > 0 || reordering,
             onClick: onClose
-          }, "完成")
+          }, busyIds.size > 0 || reordering ? "保存中…" : "完成")
         )
       ),
-      view === "models" ? null : React10.createElement(
+      view === "models" ? null : React13.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "关闭一个供应商 = 关闭它的全部模型（从对话框的模型选择里移除）并停用它的全部账号；打开则恢复。关闭前会再确认一次。没有可关闭模型的供应商会被禁用（服务端也会拒绝）。拖动可自定义顺序（顺序只保存在本机）；已打开与已关闭各自排序，组间先后不变。"
@@ -17059,22 +18143,22 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
       // 它们此刻在页面层同样被遮住，只按 inModal 过滤会让切换结果一样消失。
       // 弹窗关闭即不挂载、页面层那条照旧渲染，两边不会重复出现。
       // 复用既有 `.dim-jh-probeNotice` + `.dim-jh-modal .dim-jh-probeNotice` 样式，不新增样式。
-      notice ? React10.createElement("div", {
+      notice ? React13.createElement("div", {
         className: "dim-jh-probeNotice",
         "data-tone": notice.tone,
         role: notice.tone === "error" ? "alert" : "status"
-      }, React10.createElement("div", null, notice.text)) : null,
-      React10.createElement(
+      }, React13.createElement("div", null, notice.text)) : null,
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
-        view === "models" ? React10.createElement(ModelCenterPanel, { providers, rpcCall, statuses, onStatusReload }) : React10.createElement(
+        view === "models" ? React13.createElement(ModelCenterPanel, { providers, rpcCall, statuses, onStatusReload }) : React13.createElement(
           "div",
           { className: "dim-jh-modelList" },
           rows.map((row) => {
             const busy = busyIds.has(row.id);
             const action = row.checked ? "关闭" : "打开";
             const drag = dragPropsFor(row);
-            return React10.createElement(
+            return React13.createElement(
               "label",
               {
                 key: row.id,
@@ -17093,7 +18177,7 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
                 "data-dropAfter": drag.isDropTarget && drag.dropPosition === "after" ? "true" : void 0,
                 title: row.disabled ? row.reason : `${action}「${row.label}」：${action}它的全部模型并${row.checked ? "停用" : "启用"}全部账号`
               },
-              drag.enabled ? React10.createElement("span", {
+              drag.enabled ? React13.createElement("span", {
                 className: "dim-jh-dragHandle",
                 title: "拖动以调整顺序（顺序只保存在本机）",
                 "aria-hidden": "true",
@@ -17109,14 +18193,14 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
               //    但这个**供应商弹窗**里的同一批清单从来没有 —— 两处列的是同一份
               //    PROVIDERS，一有一无，用户在弹窗里只能靠读名字认供应商。
               //    图标走 `row.id`（就是 provider id），与 `data-provider` 同源。
-              React10.createElement(ProviderLogo, { provider: row.id }),
-              React10.createElement(
+              React13.createElement(ProviderLogo, { provider: row.id }),
+              React13.createElement(
                 "span",
                 { className: "dim-jh-modelInfo" },
-                React10.createElement("strong", { className: "dim-jh-modelName" }, row.label),
-                React10.createElement("code", { className: "dim-jh-modelId" }, providerRowSummary(row))
+                React13.createElement("strong", { className: "dim-jh-modelName" }, row.label),
+                React13.createElement("code", { className: "dim-jh-modelId" }, providerRowSummary(row))
               ),
-              React10.createElement("input", {
+              React13.createElement("input", {
                 type: "checkbox",
                 className: "dim-jh-switch",
                 role: "switch",
@@ -17134,23 +18218,23 @@ function ProviderSwitchPanel({ providers, statuses, statusFailed, busyIds, onTog
   );
 }
 function ModelCenterPanel({ providers, rpcCall, statuses, onStatusReload }) {
-  const [states, setStates] = React10.useState({});
-  const [query, setQuery] = React10.useState("");
-  const [statusFilter, setStatusFilter] = React10.useState("all");
-  const [openIds, setOpenIds] = React10.useState({});
-  const [busyIds, setBusyIds] = React10.useState(() => /* @__PURE__ */ new Set());
-  const [providerBusy, setProviderBusy] = React10.useState(() => /* @__PURE__ */ new Set());
-  const [toggleError, setToggleError] = React10.useState("");
-  const [toggleWarnings, setToggleWarnings] = React10.useState([]);
-  const [loadingAll, setLoadingAll] = React10.useState(false);
-  const mounted = React10.useRef(true);
-  React10.useEffect(() => {
+  const [states, setStates] = React13.useState({});
+  const [query, setQuery] = React13.useState("");
+  const [statusFilter, setStatusFilter] = React13.useState("all");
+  const [openIds, setOpenIds] = React13.useState({});
+  const [busyIds, setBusyIds] = React13.useState(() => /* @__PURE__ */ new Set());
+  const [providerBusy, setProviderBusy] = React13.useState(() => /* @__PURE__ */ new Set());
+  const [toggleError, setToggleError] = React13.useState("");
+  const [toggleWarnings, setToggleWarnings] = React13.useState([]);
+  const [loadingAll, setLoadingAll] = React13.useState(false);
+  const mounted = React13.useRef(true);
+  React13.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  const loadProvider = React10.useCallback(async (providerId) => {
+  const loadProvider = React13.useCallback(async (providerId) => {
     setStates((prev) => {
       if (prev[providerId]?.phase === "ready") return prev;
       return { ...prev, [providerId]: { phase: "loading", models: [], error: "" } };
@@ -17185,7 +18269,7 @@ function ModelCenterPanel({ providers, rpcCall, statuses, onStatusReload }) {
     if (Object.prototype.hasOwnProperty.call(openIds, providerId)) return openIds[providerId] === true;
     return filtering && states[providerId]?.phase === "ready";
   };
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     for (const section of sections) {
       if (section.phase !== "idle") continue;
       if (!isOpen(section.id)) continue;
@@ -17315,49 +18399,49 @@ function ModelCenterPanel({ providers, rpcCall, statuses, onStatusReload }) {
     const bulk = centerBulkState(section.models);
     const allDisabled = section.loaded && bulk.allDisabled;
     const noneDisabled = section.loaded && bulk.noneDisabled;
-    return React10.createElement(
+    return React13.createElement(
       "div",
       { key: section.id, className: "dim-jh-modelGroup" },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modelGroupHead" },
-        React10.createElement("button", {
+        React13.createElement("button", {
           className: "dim-jh-modelGroupToggle",
           "aria-expanded": opened ? "true" : "false",
           title: opened ? "收起该供应商的模型" : "展开并读取该供应商的模型列表",
           onClick: () => toggleSection(section.id)
         }, `${opened ? "▾" : "▸"} ${section.label}`),
-        React10.createElement("span", { className: "dim-jh-modelGroupCount" }, countText),
-        React10.createElement("button", {
+        React13.createElement("span", { className: "dim-jh-modelGroupCount" }, countText),
+        React13.createElement("button", {
           className: "dim-jh-btn dim-jh-modelGroupBtn",
           disabled: !section.loaded || sectionBusy || noneDisabled,
           title: noneDisabled ? "该供应商没有已关闭的模型" : "打开该供应商的全部模型（含之前关闭的）",
           onClick: () => void setProviderAll(section.id, section.label, false)
         }, sectionBusy ? "处理中…" : "全开"),
-        React10.createElement("button", {
+        React13.createElement("button", {
           className: "dim-jh-btn dim-jh-modelGroupBtn",
           disabled: !section.loaded || sectionBusy || allDisabled,
           title: allDisabled ? "该供应商的模型已全部关闭" : "关闭该供应商的全部模型",
           onClick: () => void setProviderAll(section.id, section.label, true)
         }, sectionBusy ? "处理中…" : "全关")
       ),
-      opened ? React10.createElement(
+      opened ? React13.createElement(
         "div",
         { className: "dim-jh-modelGroupBody" },
-        section.phase === "error" ? React10.createElement(
+        section.phase === "error" ? React13.createElement(
           "div",
           { className: "dim-jh-empty" },
-          React10.createElement("p", null, states[section.id]?.error || "读取该供应商的模型列表失败。"),
-          React10.createElement("button", {
+          React13.createElement("p", null, states[section.id]?.error || "读取该供应商的模型列表失败。"),
+          React13.createElement("button", {
             className: "dim-jh-btn",
             onClick: () => void loadProvider(section.id)
           }, "重新读取")
-        ) : !section.loaded ? React10.createElement("p", { className: "dim-jh-modalHint" }, "正在读取该供应商的模型列表…") : section.summary.total === 0 ? React10.createElement("p", { className: "dim-jh-modalHint" }, "该 Provider 当前没有可用的模型。") : section.models.length === 0 ? React10.createElement(
+        ) : !section.loaded ? React13.createElement("p", { className: "dim-jh-modalHint" }, "正在读取该供应商的模型列表…") : section.summary.total === 0 ? React13.createElement("p", { className: "dim-jh-modalHint" }, "该 Provider 当前没有可用的模型。") : section.models.length === 0 ? React13.createElement(
           "div",
           { className: "dim-jh-empty" },
-          React10.createElement("p", null, "没有符合当前搜索与筛选条件的模型。"),
-          React10.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选")
-        ) : section.models.map((model) => React10.createElement(ModelToggle, {
+          React13.createElement("p", null, "没有符合当前搜索与筛选条件的模型。"),
+          React13.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选")
+        ) : section.models.map((model) => React13.createElement(ModelToggle, {
           key: model.id,
           // 模型中心**横跨全部供应商**，故图标必须按**分组所属**
           // 的那家取（`section.id`）。这里没有外层 `provider`
@@ -17372,13 +18456,13 @@ function ModelCenterPanel({ providers, rpcCall, statuses, onStatusReload }) {
       ) : null
     );
   };
-  return React10.createElement(
+  return React13.createElement(
     "div",
     null,
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-modelFilterBar" },
-      React10.createElement("input", {
+      React13.createElement("input", {
         type: "search",
         className: "dim-jh-input dim-jh-modelSearch",
         placeholder: "搜索供应商、模型名或 id…",
@@ -17386,14 +18470,14 @@ function ModelCenterPanel({ providers, rpcCall, statuses, onStatusReload }) {
         value: query,
         onChange: (event) => setQuery(event.target.value)
       }),
-      React10.createElement(
+      React13.createElement(
         "div",
         {
           className: "dim-jh-modelStatusFilter",
           role: "group",
           "aria-label": "按模型开关状态筛选"
         },
-        [["all", "全部"], ["enabled", "已打开"], ["disabled", "已关闭"]].map(([value, label]) => React10.createElement("button", {
+        [["all", "全部"], ["enabled", "已打开"], ["disabled", "已关闭"]].map(([value, label]) => React13.createElement("button", {
           key: value,
           className: "dim-jh-btn",
           "data-active": statusFilter === value ? "true" : "false",
@@ -17401,15 +18485,15 @@ function ModelCenterPanel({ providers, rpcCall, statuses, onStatusReload }) {
           onClick: () => setStatusFilter(value)
         }, label))
       ),
-      filtering ? React10.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选") : null,
-      React10.createElement("button", {
+      filtering ? React13.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选") : null,
+      React13.createElement("button", {
         className: "dim-jh-btn",
         title: "读取所有还没读过的供应商目录（并发 3 个，避免同时打爆上游）。",
         disabled: loadingAll || pending.length === 0,
         onClick: () => void loadAll()
       }, loadingAll ? "读取中…" : `加载全部${pending.length > 0 ? `（${pending.length}）` : ""}`)
     ),
-    React10.createElement(
+    React13.createElement(
       "p",
       { className: "dim-jh-modalHint" },
       `已读取 ${totals.loaded} / ${providerCount} 家` + (totals.loaded === 0 ? "。展开某一家，或点「加载全部」。" : `：共 ${totals.total} 个模型，已关闭 ${totals.disabled} 个。`) + "关闭开关后该模型不再出现在对话框的模型选择里；「已下架」的模型是上游移除的，可用「重新显示」恢复。未读取的供应商不参与搜索，点「加载全部」补齐。"
@@ -17426,37 +18510,37 @@ function ModelCenterPanel({ providers, rpcCall, statuses, onStatusReload }) {
      * （**唯一权威**）。这里**只做文案渲染**，不再列第二份 id 数组 ——
      * 两处各列一份必然漂移，而漂移的症状是「面板说 A 家不支持、实际支持」。
      */
-    React10.createElement(
+    React13.createElement(
       "p",
       { className: "dim-jh-modalHint" },
       "思考强度：选中模型后默认使用该模型支持的最高档（如 Max / Extra High），可在对话框的模型菜单里手动改回低档。没有「思考档位」的供应商不参与这一默认值，它们只有一个固定的思考行为。"
     ),
-    toggleError ? React10.createElement("div", {
+    toggleError ? React13.createElement("div", {
       className: "dim-jh-probeNotice",
       "data-tone": "error",
       role: "alert"
-    }, React10.createElement("div", null, toggleError)) : null,
+    }, React13.createElement("div", null, toggleError)) : null,
     // `warn` 必须是这个拼写：写成 `warning` 会静默落成中性色（`data-tone` 是枚举）。
-    toggleWarnings.length > 0 ? React10.createElement("div", {
+    toggleWarnings.length > 0 ? React13.createElement("div", {
       className: "dim-jh-probeNotice",
       "data-tone": "warn",
       role: "status"
-    }, React10.createElement("div", null, toggleWarnings.join("；"))) : null,
-    React10.createElement(
+    }, React13.createElement("div", null, toggleWarnings.join("；"))) : null,
+    React13.createElement(
       "div",
       { className: "dim-jh-modelList" },
-      sections.length === 0 ? React10.createElement(
+      sections.length === 0 ? React13.createElement(
         "div",
         { className: "dim-jh-empty" },
-        React10.createElement("p", null, "没有符合当前搜索与筛选条件的供应商。"),
-        React10.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选")
+        React13.createElement("p", null, "没有符合当前搜索与筛选条件的供应商。"),
+        React13.createElement("button", { className: "dim-jh-btn", onClick: resetFilters }, "清空筛选")
       ) : sections.map((section) => renderSection(section))
     )
   );
 }
 function GatewayModelRow({ model }) {
   const badge = modelCapabilityBadge(model);
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-gatewayModelRow",
@@ -17464,13 +18548,13 @@ function GatewayModelRow({ model }) {
       title: `${model.id}
 ${model.name || ""}`.trim()
     },
-    React10.createElement("code", { className: "dim-jh-modelId" }, gatewayModelKeyOf(model)),
-    React10.createElement("span", { className: "dim-jh-modelName" }, model.name || model.id),
-    badge ? React10.createElement("span", { className: "dim-jh-modelBadge", title: "该模型接受图片输入。" }, badge) : null
+    React13.createElement("code", { className: "dim-jh-modelId" }, gatewayModelKeyOf(model)),
+    React13.createElement("span", { className: "dim-jh-modelName" }, model.name || model.id),
+    badge ? React13.createElement("span", { className: "dim-jh-modelBadge", title: "该模型接受图片输入。" }, badge) : null
   );
 }
 function GatewayEffortRow({ row }) {
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-effortRow",
@@ -17478,48 +18562,48 @@ function GatewayEffortRow({ row }) {
 真实档位：${row.declared}
 客户端该填：${row.fill}`
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-effortHead" },
       // 卡片头已写明供应商，行内显示去掉前缀的名字；完整 id 在 tooltip 与复制里。
-      React10.createElement("code", { className: "dim-jh-effortModel" }, gatewayModelKeyOf(row)),
-      row.lossy ? React10.createElement("span", {
+      React13.createElement("code", { className: "dim-jh-effortModel" }, gatewayModelKeyOf(row)),
+      row.lossy ? React13.createElement("span", {
         className: "dim-jh-modelBadge",
         title: "该模型的档位名与 OpenAI 客户端不同名：照 DSH 界面上的名字填，网关会按强度就近翻译。"
       }, "需对照") : null
     ),
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-effortLine" },
-      React10.createElement("span", { className: "dim-jh-effortLabel" }, "真实档位："),
+      React13.createElement("span", { className: "dim-jh-effortLabel" }, "真实档位："),
       row.declared
     ),
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-effortLine" },
-      React10.createElement("span", { className: "dim-jh-effortLabel" }, "客户端该填："),
+      React13.createElement("span", { className: "dim-jh-effortLabel" }, "客户端该填："),
       row.fill
     )
   );
 }
 function GatewayCards({ cards, renderRow, isExpanded, onToggle, onCopy, isCopied, foldSuffix, foldLabel, copyNoun }) {
-  return React10.createElement(
+  return React13.createElement(
     "div",
     { className: "dim-jh-gatewayCards", style: { marginTop: "6px" } },
     cards.map((card) => {
       const expanded = isExpanded(card.provider);
       const label = gatewayCardLabel(card.provider, providerLabel);
-      return React10.createElement(
+      return React13.createElement(
         "div",
         {
           // ⚠️ 供应商 key 拿不到时用 `__unknown__`：`key: ''` 会让 React 报警并可能丢行。
           key: card.provider === "" ? "__unknown__" : card.provider,
           className: "dim-jh-gatewayCard"
         },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-gatewayCardHead" },
-          React10.createElement(
+          React13.createElement(
             "button",
             {
               className: "dim-jh-gatewayCardToggle",
@@ -17534,25 +18618,25 @@ function GatewayCards({ cards, renderRow, isExpanded, onToggle, onCopy, isCopied
             //    被点击/换行。放外面时窄屏换行会把图标甩到上一行去。
             //    `card.provider` 可能是空串（上游没回传供应商字段，卡片标题回落
             //    到兜底名）—— `ProviderLogo` 对未知 id 返回 null，正好不留空位。
-            React10.createElement(ProviderLogo, { provider: card.provider }),
+            React13.createElement(ProviderLogo, { provider: card.provider }),
             ` ${label}`
           ),
-          React10.createElement(
+          React13.createElement(
             "span",
             { className: "dim-jh-gatewayCardCount" },
             card.counts.fold > 0 && foldLabel !== "" ? `${card.counts.total} ${foldSuffix} · ${card.counts.fold} 个${foldLabel}` : `${card.counts.total} ${foldSuffix}`
           ),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn dim-jh-gatewayCardBtn",
             title: `只复制「${label}」这一家的 ${card.counts.total} ${copyNoun}（每行一个完整 ID）。`,
             onClick: () => onCopy(card)
           }, isCopied(card.provider) ? "已复制 ✓" : "复制本组")
         ),
-        expanded ? React10.createElement(
+        expanded ? React13.createElement(
           "div",
           { className: "dim-jh-gatewayCardBody" },
-          card.entries.map((entry2, index) => React10.createElement(
-            React10.Fragment,
+          card.entries.map((entry2, index) => React13.createElement(
+            React13.Fragment,
             { key: `${card.provider}#${entry2.id}#${index}` },
             renderRow(entry2)
           ))
@@ -17562,18 +18646,18 @@ function GatewayCards({ cards, renderRow, isExpanded, onToggle, onCopy, isCopied
   );
 }
 function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onReload, onClose, rpcCall }) {
-  const [copied, setCopied] = React10.useState(false);
-  const [revealed, setRevealed] = React10.useState(false);
-  const [modelsOpen, setModelsOpen] = React10.useState(false);
-  const [effortsOpen, setEffortsOpen] = React10.useState(false);
-  const [modelsQuery, setModelsQuery] = React10.useState("");
-  const [effortsQuery, setEffortsQuery] = React10.useState("");
-  const [effortsCopied, setEffortsCopied] = React10.useState(false);
-  const [idsCopied, setIdsCopied] = React10.useState(false);
-  const [modelCardToggles, setModelCardToggles] = React10.useState({});
-  const [effortCardToggles, setEffortCardToggles] = React10.useState({});
-  const [copiedModelCard, setCopiedModelCard] = React10.useState(null);
-  const [copiedEffortCard, setCopiedEffortCard] = React10.useState(null);
+  const [copied, setCopied] = React13.useState(false);
+  const [revealed, setRevealed] = React13.useState(false);
+  const [modelsOpen, setModelsOpen] = React13.useState(false);
+  const [effortsOpen, setEffortsOpen] = React13.useState(false);
+  const [modelsQuery, setModelsQuery] = React13.useState("");
+  const [effortsQuery, setEffortsQuery] = React13.useState("");
+  const [effortsCopied, setEffortsCopied] = React13.useState(false);
+  const [idsCopied, setIdsCopied] = React13.useState(false);
+  const [modelCardToggles, setModelCardToggles] = React13.useState({});
+  const [effortCardToggles, setEffortCardToggles] = React13.useState({});
+  const [copiedModelCard, setCopiedModelCard] = React13.useState(null);
+  const [copiedEffortCard, setCopiedEffortCard] = React13.useState(null);
   const apiKey = status?.apiKey ?? null;
   const models = status?.models ?? [];
   const modelsFiltering = isFilterActive({ query: modelsQuery });
@@ -17583,19 +18667,19 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
   const visibleEffortRows = filterEffortRows(effortRows, effortsQuery);
   const effortsFiltering = isFilterActive({ query: effortsQuery });
   const effortCards = groupGatewayEntries(visibleEffortRows, (row) => row.lossy);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     setCopied(false);
     setRevealed(false);
   }, [status?.apiKey?.value]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     setIdsCopied(false);
     setCopiedModelCard(null);
   }, [models.length, modelsQuery]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     setEffortsCopied(false);
     setCopiedEffortCard(null);
   }, [models.length, effortsQuery]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key === "Escape") onClose();
     };
@@ -17644,7 +18728,7 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
   const action = status?.enabled ? "关闭" : "打开";
   const allowLanDisabled = gatewayAllowLanSwitchDisabled(status);
   const allowLanAction = status?.allowLan ? "关闭" : "打开";
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-modalOverlay",
@@ -17652,7 +18736,7 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
         if (event.target === event.currentTarget) onClose();
       }
     },
-    React10.createElement(
+    React13.createElement(
       "div",
       {
         className: "dim-jh-modal dim-jh-gatewayModal",
@@ -17660,30 +18744,30 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
         "aria-modal": "true",
         "aria-label": "本机 OpenAI 网关"
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalHead" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalTitle" },
-          React10.createElement("strong", null, "本机 OpenAI 网关")
+          React13.createElement("strong", null, "本机 OpenAI 网关")
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modelPanelActions" },
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             title: "重新读取网关状态。",
             onClick: () => void onReload()
           }, "刷新"),
-          React10.createElement("button", {
+          React13.createElement("button", {
             className: "dim-jh-btn",
             "data-kind": "primary",
             onClick: onClose
           }, "完成")
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-modalBody" },
         // ── 第 1 段：开关与连接信息 ──
@@ -17691,16 +18775,16 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
         // 一起有点难看清」）。做法是每段包一个 .dim-jh-gatewaySection：
         // 段与段之间用上边框 + 更大的间距分开，段内保持紧凑。
         // ⚠️ 不要用「给每段加不同底色」：弹窗会被截图，色块在深色主题下还要另配一套 token。
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-gatewaySection" },
-          React10.createElement(
+          React13.createElement(
             "label",
             { className: "dim-jh-modelRow" },
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-modelInfo" },
-              React10.createElement("strong", { className: "dim-jh-modelName" }, "启用本机网关"),
+              React13.createElement("strong", { className: "dim-jh-modelName" }, "启用本机网关"),
               // ⚠️ 用户 2026-10-04 要求这句只留「在 127.0.0.1 监听，供客户端调用」——
               // 原先列了 Pi / Continue / Cline / OpenCode 四个客户端名，在窄面板下折成两行
               // 且把「打开/关闭」那个动作词挤到很后面。客户端列举属于 README 的内容。
@@ -17708,13 +18792,13 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
               // 就是容器桥接 IP），写死 127.0.0.1 会让用户照着抄一个从容器外连不上的
               // 地址 —— 而那正是 issue 报告者踩的坑。未在监听时退回「本机」这一定性
               // 说法（与 gatewayEndpoint 返回 '' 的既有取舍同源：不编造具体地址）。
-              React10.createElement(
+              React13.createElement(
                 "code",
                 { className: "dim-jh-modelId" },
                 status?.address ? `在 ${status.address.host} 监听，供客户端调用` : "在本机监听，供客户端调用"
               )
             ),
-            React10.createElement("input", {
+            React13.createElement("input", {
               type: "checkbox",
               className: "dim-jh-switch",
               role: "switch",
@@ -17729,20 +18813,20 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
           // ⚠️ 与主开关同一行结构，但**语义不同**：它改变的是监听地址（127.0.0.1 ↔
           // 0.0.0.0），翻动会触发服务端关闭旧实例并重建换绑；env 显式给了
           // DSH_OPENAI_GATEWAY_HOST 时被禁用（那一刻翻动无效，禁用并说明原因）。
-          React10.createElement(
+          React13.createElement(
             "label",
             { className: "dim-jh-modelRow" },
-            React10.createElement(
+            React13.createElement(
               "span",
               { className: "dim-jh-modelInfo" },
-              React10.createElement("strong", { className: "dim-jh-modelName" }, "允许局域网访问"),
-              React10.createElement(
+              React13.createElement("strong", { className: "dim-jh-modelName" }, "允许局域网访问"),
+              React13.createElement(
                 "code",
                 { className: "dim-jh-modelId" },
                 "打开后监听 0.0.0.0，同一局域网的设备可凭 API Key 访问"
               )
             ),
-            React10.createElement("input", {
+            React13.createElement("input", {
               type: "checkbox",
               className: "dim-jh-switch",
               role: "switch",
@@ -17752,14 +18836,14 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
               onChange: () => void onToggleAllowLan(!(status?.allowLan === true))
             })
           ),
-          gatewayAllowLanHint(status) ? React10.createElement("p", {
+          gatewayAllowLanHint(status) ? React13.createElement("p", {
             key: "allow-lan-hint",
             className: "dim-jh-modalHint dim-jh-gatewayLine"
           }, gatewayAllowLanHint(status)) : null,
           gatewayStatusLines(status).map((line, index) => (
             // ⚠️ 顶部三行是同一段话，用更紧的 .dim-jh-gatewayLine（再叠上弹窗级的
             // 6px 会显得像三段互不相干的内容）。
-            React10.createElement("p", {
+            React13.createElement("p", {
               key: `status-${index}`,
               className: "dim-jh-modalHint dim-jh-gatewayLine"
             }, line)
@@ -17772,25 +18856,25 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
           // <网关 API Key>。」+ 下面一排按钮，现改为「API KEY：」与两个按钮**同一行**。
           // Bearer 那半句没丢 —— 它移到了 CC Switch 之外的客户端需要的信息里，见 README
           // 的「鉴权使用」；面板上只留用户真正要抄的两个东西（地址、密钥）。
-          apiKey ? React10.createElement(
+          apiKey ? React13.createElement(
             "div",
             { className: "dim-jh-gatewayKeyRow", style: { marginTop: "6px" } },
-            React10.createElement("span", { className: "dim-jh-modalHint dim-jh-gatewayKeyLabel" }, "API KEY："),
-            React10.createElement("button", {
+            React13.createElement("span", { className: "dim-jh-modalHint dim-jh-gatewayKeyLabel" }, "API KEY："),
+            React13.createElement("button", {
               className: "dim-jh-btn",
               "data-kind": "primary",
               title: "把密钥复制到剪贴板。明文会进入剪贴板历史，注意别在不信任的机器上这么做。",
               onClick: () => void handleCopy()
             }, copied ? "已复制 ✓" : "复制密钥"),
-            revealed ? React10.createElement("code", {
+            revealed ? React13.createElement("code", {
               className: "dim-jh-modelId",
               style: { userSelect: "all" }
-            }, apiKey.value) : React10.createElement("button", {
+            }, apiKey.value) : React13.createElement("button", {
               className: "dim-jh-btn",
               title: "自动复制不可用时用它显示明文，供手动选中。",
               onClick: () => setRevealed(true)
             }, "显示明文")
-          ) : React10.createElement(
+          ) : React13.createElement(
             "p",
             { className: "dim-jh-modalHint" },
             "API KEY：尚未生成（启用网关时会自动创建）。"
@@ -17799,36 +18883,36 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
           // 「尚未生成（启用网关时会自动创建）」已经把事情说完，而
           // `gatewayApiKeyHint(null)` 说的是同一件事 —— 两句并排就是冗余，
           // 与本次「精简臃肿」的目标正好相反。
-          apiKey ? React10.createElement("p", { className: "dim-jh-modalHint" }, gatewayApiKeyHint(apiKey)) : null
+          apiKey ? React13.createElement("p", { className: "dim-jh-modalHint" }, gatewayApiKeyHint(apiKey)) : null
         ),
         // ── 第 2 段：模型目录 ──
         // 存在的理由：有些 agent（ZCode 等）**不会**主动扫 `/v1/models`，要靠用户
         // 手工把 ID 填进配置。而该端点需要 Bearer 头，浏览器地址栏直接打开只会得到
         // 401 —— 所以清单必须出现在设置页里。
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-gatewaySection" },
-          React10.createElement(
+          React13.createElement(
             "p",
             { className: "dim-jh-gatewaySectionTitle" },
-            React10.createElement("strong", null, "模型 ID（可用的完整清单）")
+            React13.createElement("strong", null, "模型 ID（可用的完整清单）")
           ),
-          React10.createElement("p", { className: "dim-jh-modalHint" }, gatewayModelsHint(models, status?.modelsSource)),
+          React13.createElement("p", { className: "dim-jh-modalHint" }, gatewayModelsHint(models, status?.modelsSource)),
           // ⚠️ `dim-jh-gatewayActions` 是给「下方四个按钮压成与密钥行同款小号」用的钩子
           // （见 jet-hub-styles.js 里与 .dim-jh-gatewayKeyRow 合并的那条规则）。
           // 不能直接改 .dim-jh-modelPanelActions .dim-jh-btn —— 那个类在页头、模型面板、
           // 卡片头等 8 处都在用，改它会把无关页面一起改小。
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-modelPanelActions dim-jh-gatewayActions", style: { marginTop: "4px" } },
-            React10.createElement("button", {
+            React13.createElement("button", {
               className: "dim-jh-btn",
               "data-kind": "primary",
               disabled: visibleModels.length === 0,
               title: "把模型 ID 每行一个复制到剪贴板（每行一个完整 ID；有搜索词时只复制筛出来的那些）。",
               onClick: () => void handleCopyModelIds()
             }, idsCopied ? "已复制 ✓" : `复制全部 ${visibleModels.length} 个 ID`),
-            React10.createElement("button", {
+            React13.createElement("button", {
               className: "dim-jh-btn",
               "aria-expanded": modelsOpen ? "true" : "false",
               onClick: () => {
@@ -17837,13 +18921,13 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
               }
             }, modelsOpen ? "收起清单" : "展开清单")
           ),
-          modelsOpen ? React10.createElement(
-            React10.Fragment,
+          modelsOpen ? React13.createElement(
+            React13.Fragment,
             null,
-            React10.createElement(
+            React13.createElement(
               "div",
               { className: "dim-jh-modelFilterBar" },
-              React10.createElement("input", {
+              React13.createElement("input", {
                 type: "search",
                 className: "dim-jh-input dim-jh-modelSearch",
                 placeholder: "搜索模型 ID 或展示名…",
@@ -17851,15 +18935,15 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
                 "aria-label": "搜索模型 ID",
                 onChange: (event) => setModelsQuery(event.target.value)
               }),
-              modelsFiltering ? React10.createElement("button", {
+              modelsFiltering ? React13.createElement("button", {
                 className: "dim-jh-btn",
                 title: "清空搜索词，恢复完整清单。",
                 onClick: () => setModelsQuery("")
               }, "清空搜索") : null
             ),
-            visibleModels.length === 0 ? React10.createElement("div", { className: "dim-jh-gatewayEmpty" }, gatewayModelsEmptyHint(modelsQuery)) : React10.createElement(GatewayCards, {
+            visibleModels.length === 0 ? React13.createElement("div", { className: "dim-jh-gatewayEmpty" }, gatewayModelsEmptyHint(modelsQuery)) : React13.createElement(GatewayCards, {
               cards: modelCards,
-              renderRow: (model) => React10.createElement(GatewayModelRow, { model }),
+              renderRow: (model) => React13.createElement(GatewayModelRow, { model }),
               isExpanded: (provider) => gatewayCardExpanded(
                 modelCards.find((card) => card.provider === provider),
                 // 有搜索词时一律展开：命中结果藏在折叠卡里，用户会以为「搜不到」。
@@ -17889,36 +18973,36 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
         //
         // ⚠️ 数据只含**已开启**的模型（来自适配器 listModels 的黑名单过滤），
         // 故与对话框里的模型选择器同源。
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-gatewaySection" },
-          React10.createElement(
+          React13.createElement(
             "p",
             { className: "dim-jh-gatewaySectionTitle" },
-            React10.createElement("strong", null, "思考档位对照表")
+            React13.createElement("strong", null, "思考档位对照表")
           ),
           // ⚠️ 说明**一行一个 p**（与弹窗顶部 gatewayStatusLines 同款做法）。
           // 用户 2026-10-04 第三次报障：这两句原先拼成一整段交给浏览器断行，
           // 于是品牌名被从中间切开 —— 前一行结尾是「CC」、下一行开头是「Switch」。
           // 两句本就各说一件事，各占一行既不会断开品牌名，也更好读。
-          gatewayEffortsHintLines(models).map((line, index) => React10.createElement("p", {
+          gatewayEffortsHintLines(models).map((line, index) => React13.createElement("p", {
             key: `efforts-hint-${index}`,
             className: "dim-jh-modalHint dim-jh-gatewayLine"
           }, line)),
           // ⚠️ 用户 2026-10-04 要求这两个按钮**互换位置**，与模型清单那段保持一致
           //（那边是「复制全部 …」在前、「展开清单」在后）。顺序统一后，
           // 三段里的按钮位置可预期，用户不必每段重新找。
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-modelPanelActions dim-jh-gatewayActions", style: { marginTop: "4px" } },
             // 复制的是**当前筛出来的那些行**：用户搜完再复制，拿到的正是屏幕上看到的内容。
-            effortRows.length > 0 ? React10.createElement("button", {
+            effortRows.length > 0 ? React13.createElement("button", {
               className: "dim-jh-btn",
               "data-kind": "primary",
               title: "把对照表（含真实档位与该填的值）复制到剪贴板。有搜索词时只复制筛出来的行。",
               onClick: () => void handleCopyEfforts()
             }, effortsCopied ? "已复制 ✓" : `复制对照表（${visibleEffortRows.length} 行）`) : null,
-            React10.createElement("button", {
+            React13.createElement("button", {
               className: "dim-jh-btn",
               "aria-expanded": effortsOpen ? "true" : "false",
               // 没有模型声明档位时禁用而非「点了没反应」：展开一张空表毫无意义。
@@ -17929,18 +19013,18 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
               }
             }, effortsOpen ? "收起对照表" : `展开对照表（${effortRows.length} 行）`)
           ),
-          effortsOpen ? React10.createElement(
-            React10.Fragment,
+          effortsOpen ? React13.createElement(
+            React13.Fragment,
             null,
             // 搜索：对照表本身要能按**档位名**查（「哪些渠道有 xhigh？」「界面上的 Max 是哪个 id？」
             // —— 后者是用户真踩过的坑）。故判据比模型清单的搜索多匹配档位名，
             // 但「空搜索词 = 未搜索」的约定与它共用同一份实现（model-filter.js）。
             //
             // ⚠️ 用户 2026-10-04 要求它**展开后才可用**（原先挂在展开区之外，收起时也在占位）。
-            effortRows.length > 0 ? React10.createElement(
+            effortRows.length > 0 ? React13.createElement(
               "div",
               { className: "dim-jh-modelFilterBar" },
-              React10.createElement("input", {
+              React13.createElement("input", {
                 type: "search",
                 className: "dim-jh-input dim-jh-modelSearch",
                 placeholder: "搜索模型 id、展示名或档位名（如 xhigh / Max / Extra）…",
@@ -17948,15 +19032,15 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
                 "aria-label": "搜索思考档位",
                 onChange: (event) => setEffortsQuery(event.target.value)
               }),
-              effortsFiltering ? React10.createElement("button", {
+              effortsFiltering ? React13.createElement("button", {
                 className: "dim-jh-btn",
                 title: "清空搜索词，恢复完整对照表。",
                 onClick: () => setEffortsQuery("")
               }, "清空搜索") : null
             ) : null,
-            visibleEffortRows.length === 0 ? React10.createElement("div", { className: "dim-jh-effortEmpty" }, gatewayEffortsEmptyHint(effortsQuery)) : React10.createElement(GatewayCards, {
+            visibleEffortRows.length === 0 ? React13.createElement("div", { className: "dim-jh-effortEmpty" }, gatewayEffortsEmptyHint(effortsQuery)) : React13.createElement(GatewayCards, {
               cards: effortCards,
-              renderRow: (row) => React10.createElement(GatewayEffortRow, { row }),
+              renderRow: (row) => React13.createElement(GatewayEffortRow, { row }),
               isExpanded: (provider) => gatewayCardExpanded(
                 effortCards.find((card) => card.provider === provider),
                 // ⚠️ 有搜索词时一律展开：命中结果藏在折叠卡里，用户会以为「搜不到」
@@ -17982,22 +19066,22 @@ function GatewayPanel({ status, busy, notice, onToggle, onToggleAllowLan, onRelo
         // ⚠️ 位置从「设置弹窗」搬到这里的理由：同步的**就是上面这份模型目录**，
         //    用户点「网关」本就是为了看目录 ⇒ 入口在这里才找得到。
         //    （用户实测：藏在设置弹窗第 5 节时完全没发现。）
-        React10.createElement(SyncModelsSection, { rpcCall }),
+        React13.createElement(SyncModelsSection, { rpcCall }),
         // ── 网关弹窗脚注 ──
         // ⚠️ 这段是**安全声明**，随着 host 可配（issue IKL7UN）它必须跟着实际监听
         // 地址变化 —— 写死「只绑定 127.0.0.1」在容器部署下是错误陈述（详见
         // `gatewayFootnote` 的注释）。
-        React10.createElement(
+        React13.createElement(
           "p",
           { className: "dim-jh-modalHint dim-jh-gatewayFootnote" },
           gatewayFootnote(status)
         ),
-        notice ? React10.createElement("div", {
+        notice ? React13.createElement("div", {
           className: "dim-jh-probeNotice",
           "data-tone": notice.tone,
           role: notice.tone === "error" ? "alert" : "status",
           style: { marginTop: "10px" }
-        }, React10.createElement("div", null, notice.text)) : null
+        }, React13.createElement("div", null, notice.text)) : null
       )
     )
   );
@@ -18027,21 +19111,27 @@ var AGG_WIRED_CHANNEL_IDS = [
   "baizhi",
   "marvis",
   "agnescode",
-  "agnescodeintl"
+  "agnescodeintl",
+  "today",
+  "todayintl",
+  "doubao"
 ];
 var AGG_EXPIRY_REPROBE_MS = 2 * 60 * 1e3;
 function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvider }) {
-  const [models, setModels] = React10.useState(null);
-  const [rejections, setRejections] = React10.useState({});
-  const [busy, setBusy] = React10.useState(false);
-  const [notice, setNotice] = React10.useState(null);
-  const [expanded, setExpanded] = React10.useState({});
-  const [orderMode, setOrderMode] = React10.useState("expiry");
-  const [pendingOrder, setPendingOrder] = React10.useState({});
-  const [orderBusy, setOrderBusy] = React10.useState({});
-  const [rejectBusy, setRejectBusy] = React10.useState(false);
-  const [lastProbeAt, setLastProbeAt] = React10.useState(null);
-  const load = React10.useCallback(async (force = false, options = {}) => {
+  const [models, setModels] = React13.useState(null);
+  const [rejections, setRejections] = React13.useState({});
+  const [busy, setBusy] = React13.useState(false);
+  const [notice, setNotice] = React13.useState(null);
+  const [expanded, setExpanded] = React13.useState({});
+  const [orderMode, setOrderMode] = React13.useState("expiry");
+  const [pendingOrder, setPendingOrder] = React13.useState({});
+  const [orderBusy, setOrderBusy] = React13.useState({});
+  const [rejectBusy, setRejectBusy] = React13.useState(false);
+  const [lastProbeAt, setLastProbeAt] = React13.useState(null);
+  const [rulesOpen, setRulesOpen] = React13.useState(false);
+  const [searchQuery, setSearchQuery] = React13.useState("");
+  const searchInputRef = React13.useRef(null);
+  const load = React13.useCallback(async (force = false, options = {}) => {
     setBusy(true);
     try {
       const res = await rpcCall("aggregate.catalog", { force });
@@ -18057,10 +19147,10 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       setBusy(false);
     }
   }, [rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void load();
   }, [load]);
-  const onToggleCandidate = React10.useCallback(async (model, candidate) => {
+  const onToggleCandidate = React13.useCallback(async (model, candidate) => {
     const { rpc, payload } = candidateToggleAction(model.canonicalId, candidate, {
       // ⚠️ 传**回退后**的三态：老宿主（响应无 `state`）下按终端的拒绝表判，
       //    于是只会发出老宿主认识的 `aggregate.setRejected`（它没有 `setAllowed` 端点）。
@@ -18084,9 +19174,9 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       await load(false, { keepNotice: true });
     }
   }, [rpcCall, load]);
-  const [expiryOrder, setExpiryOrder] = React10.useState(null);
-  const [expiryBusy, setExpiryBusy] = React10.useState(false);
-  const onSortByExpiry = React10.useCallback(async () => {
+  const [expiryOrder, setExpiryOrder] = React13.useState(null);
+  const [expiryBusy, setExpiryBusy] = React13.useState(false);
+  const onSortByExpiry = React13.useCallback(async () => {
     setExpiryBusy(true);
     try {
       const res = await rpcCall("aggregate.expiryOrder", { force: true });
@@ -18099,7 +19189,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       setExpiryBusy(false);
     }
   }, [rpcCall]);
-  const onSelectOrderMode = React10.useCallback(async (mode) => {
+  const onSelectOrderMode = React13.useCallback(async (mode) => {
     if (mode === orderMode) {
       await onSortByExpiry();
       return;
@@ -18114,7 +19204,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       setNotice(`切换排序方式失败：${caught?.message ?? String(caught)}`);
     }
   }, [orderMode, rpcCall, load, onSortByExpiry]);
-  React10.useEffect(() => startExpiryReprobe({
+  React13.useEffect(() => startExpiryReprobe({
     orderMode,
     intervalMs: AGG_EXPIRY_REPROBE_MS,
     isHidden: () => typeof document !== "undefined" && document.hidden === true,
@@ -18122,7 +19212,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       void onSortByExpiry();
     }
   }), [orderMode, onSortByExpiry]);
-  const onRejectNonExpiring = React10.useCallback(async () => {
+  const onRejectNonExpiring = React13.useCallback(async () => {
     setRejectBusy(true);
     try {
       const res = await rpcCall("aggregate.rejectNonExpiring", {});
@@ -18136,7 +19226,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
     }
   }, [rpcCall, load]);
   const orderOf = (model) => pendingOrder[model.canonicalId] ?? model.order ?? [];
-  const commitOrder = React10.useCallback(async (model, participating) => {
+  const commitOrder = React13.useCallback(async (model, participating) => {
     if (orderBusy[model.canonicalId] === true) return;
     setOrderBusy((prev) => ({ ...prev, [model.canonicalId]: true }));
     try {
@@ -18155,7 +19245,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       setOrderBusy((prev) => ({ ...prev, [model.canonicalId]: false }));
     }
   }, [orderBusy, rpcCall]);
-  const dragKeyRef = React10.useRef(null);
+  const dragKeyRef = React13.useRef(null);
   const renderCandidate = (model, candidate, options = {}) => {
     const canonicalId = model.canonicalId;
     const resolvedState = { state: candidateStateOf(canonicalId, candidate, rejections) };
@@ -18164,7 +19254,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
     const inactive = candidateStateOf(canonicalId, candidate, rejections) !== "allowed";
     const draggable = options.draggable === true;
     const parts = candidateRowParts(candidate);
-    return React10.createElement(
+    return React13.createElement(
       "div",
       {
         className: "dim-jh-aggCandidate" + (inactive ? " dim-jh-aggCandidateRejected" : "") + (options.dragOver === true ? " dim-jh-aggDragOver" : ""),
@@ -18208,7 +19298,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       },
       // ⚠️ 拖动手柄**显式**给出（HTML5 拖动的一个已知可用性坑）：
       //    整行可拖时用户不知道能拖；且手柄能承载 title 说明「拖到哪」。
-      draggable ? React10.createElement("span", {
+      draggable ? React13.createElement("span", {
         className: "dim-jh-aggDragHandle",
         title: "按住拖动以调整这个模型的候选顺序",
         "aria-hidden": "true"
@@ -18219,7 +19309,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       //    buddy / codearts / lobsterai / loomy / … 各有一条候选），认渠道却只能
       //    读名字。图标在这里的信息量比其它列表更大。
       //    `candidate.provider` 就是渠道 id，与 `candidateRowLabel` 用的是同一个值。
-      React10.createElement(ProviderLogo, { provider: candidate.provider }),
+      React13.createElement(ProviderLogo, { provider: candidate.provider }),
       // ── 候选行的文字部分：拆成**四个独立格子**（用户 2026-10-27「美化聚合页模型列表」）──
       // ⚠️ 原先这里是 `candidateRowLabel(candidate)` 一个字符串直接塞进 span，
       //    于是「渠道名 · 模型 id · 倍率」三者在视觉上完全同权、同色、同字号 ——
@@ -18232,27 +19322,27 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       // ⚠️ 整行的完整文案仍挂在 `title` 上 —— 模型 id 过长时会被省略号截断，
       //    悬停必须能读到全文，否则用户分不清 `deepseek-v4.1-flash` 与
       //    `deepseek-v4.1-flash-thinking`（前 20 个字符完全一样）。
-      React10.createElement(
+      React13.createElement(
         "span",
         {
           className: "dim-jh-aggCandidateLabel",
           title: candidateRowLabel(candidate)
         },
-        React10.createElement("span", { className: "dim-jh-aggCandidateProvider" }, parts.provider),
-        React10.createElement("span", { className: "dim-jh-aggCandidateId" }, parts.realId),
-        parts.price === null ? null : React10.createElement("span", {
+        React13.createElement("span", { className: "dim-jh-aggCandidateProvider" }, parts.provider),
+        React13.createElement("span", { className: "dim-jh-aggCandidateId" }, parts.realId),
+        parts.price === null ? null : React13.createElement("span", {
           className: "dim-jh-aggCandidatePrice",
           // `price === 0` 是「不计倍率」，与「倍率 0.15」是两回事 ⇒ 用 data-free 走另一套配色。
           "data-free": parts.price === 0 ? "true" : void 0,
           title: parts.price === 0 ? "该渠道对这个模型不计倍率（免费）" : `该渠道对这个模型的计费倍率：x${parts.price}`
         }, parts.price === 0 ? "免费" : `x${parts.price}`),
-        parts.patched ? React10.createElement("span", {
+        parts.patched ? React13.createElement("span", {
           className: "dim-jh-aggCandidatePatch",
           title: "这条候选来自显式映射补丁（不是字面推导出来的）—— 规格 §7.1 要求对这种来源人工核查一次。"
         }, "补丁") : null
       ),
       // ⚠️ 只有探测过才显示到期提示 —— 否则显示「到期未知」会让用户以为查过了。
-      expiry === void 0 ? null : React10.createElement("span", {
+      expiry === void 0 ? null : React13.createElement("span", {
         className: "dim-jh-aggCandidateExpiry",
         title: "按临期排序时算出的到期时刻"
       }, expiryLabel(expiry)),
@@ -18264,7 +19354,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       // ⚠️ 上移 / 下移按钮**已删除**（用户明确要求：「我们不应该有上下箭头就是应该
       //    鼠标拖动」）。键盘可达性由开关与展开区承担；拖动走 HTML5 drag（已修
       //    `setData` 那一处，见 `onDragStart`）。
-      React10.createElement("button", {
+      React13.createElement("button", {
         type: "button",
         className: "dim-jh-aggToggle" + (state.pressed ? "" : " dim-jh-aggToggleOff"),
         // ⚠️ 语义是「**参与**轮换」的正向开关：打开 = 允许用这个渠道（规格 §7.1 的原话）。
@@ -18288,24 +19378,24 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       expiry: expiryOrder[c.provider]
     })));
     const blocker = rotationBlockerOf(model, rejections);
-    const blockerNode = blocker === "all-rejected" ? React10.createElement("span", {
+    const blockerNode = blocker === "all-rejected" ? React13.createElement("span", {
       className: "dim-jh-aggAllRejected",
       title: "你把该模型的全部候选都关了「参与轮换」——请求会如实报「没有任何可用候选」。若想恢复，展开后在子列表里重新打开至少一条。"
-    }, "全部被拒") : blocker === "all-default" ? React10.createElement("span", {
+    }, "全部被拒") : blocker === "all-default" ? React13.createElement("span", {
       className: "dim-jh-aggAllRejected",
       title: "该模型的候选都来自没有临期积分折算的渠道，默认不参与轮换。展开后可以逐条手工打开（打开后它们排在所有能算出临期的候选之后）。在打开之前，这个模型不会出现在模型选择器里。"
-    }, "无临期全拒") : blocker === "mixed" ? React10.createElement("span", {
+    }, "无临期全拒") : blocker === "mixed" ? React13.createElement("span", {
       className: "dim-jh-aggAllRejected",
       title: "候选全部未参与轮换：其中一部分是你拒绝的、一部分是没有临期积分折算默认不参与的。展开后可以逐条处理。"
     }, "均未参与") : null;
-    return React10.createElement(
+    return React13.createElement(
       "div",
       {
         className: "dim-jh-aggModel",
         "data-open": open ? "true" : void 0,
         key: model.canonicalId
       },
-      React10.createElement(
+      React13.createElement(
         "button",
         {
           type: "button",
@@ -18313,7 +19403,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
           "aria-expanded": String(open),
           onClick: () => setExpanded((prev) => ({ ...prev, [model.canonicalId]: !open }))
         },
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-aggModelName" },
           model.name || model.canonicalId
@@ -18325,10 +19415,10 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
         //   ⚠️ 候选**数量**信息并未丢失：展开后「未参与轮换（K）」那一段仍带计数，
         //   而参与数量 = 展开后的可拖行数。
         blockerNode,
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-aggChevron", "aria-hidden": "true" },
-          React10.createElement(
+          React13.createElement(
             "svg",
             {
               width: 12,
@@ -18342,11 +19432,11 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
             },
             // 右侧箭头，展开时由 CSS 转 90° 朝下 —— 比换两个字符顺滑，
             // 且旋转有过渡动画（字符版本没有中间态，看起来是「跳」的）。
-            React10.createElement("path", { d: "M9 6l6 6-6 6" })
+            React13.createElement("path", { d: "M9 6l6 6-6 6" })
           )
         )
       ),
-      open ? React10.createElement(
+      open ? React13.createElement(
         "div",
         { className: "dim-jh-aggCandidates" },
         candidates.map((candidate, index) => renderCandidate(model, candidate, {
@@ -18359,10 +19449,10 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
         //    **松手即提交**（见 `onDrop`），那个按钮既多余、又会让人以为
         //    「不点就不会保存」（真实缺陷：原先不点就真的不保存 ⇒
         //     关窗再开顺序就丢了）。交互与本仓库另两处拖动统一。
-        manual && inactive.length > 0 ? React10.createElement(
+        manual && inactive.length > 0 ? React13.createElement(
           "div",
           { className: "dim-jh-aggInactiveSection" },
-          React10.createElement(
+          React13.createElement(
             "span",
             { className: "dim-jh-aggInactiveTitle" },
             `未参与轮换（${inactive.length}）`
@@ -18373,30 +19463,32 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
     );
   };
   const sortedModels = sortModelsForPanel(models ?? []);
+  const filteredModels = filterModelsForPanel(sortedModels, searchQuery);
+  const hasSearchQuery = searchQuery.trim().length > 0;
   const probedAgoText = lastProbeAt === null ? "" : (() => {
     const minutes = Math.floor((Date.now() - lastProbeAt) / 6e4);
     return minutes < 1 ? "刚刚" : `${minutes} 分钟前`;
   })();
   const switchState = providerSwitchState(providerStatuses?.["aggregate"]);
   const switchBusy = providerBusy?.has?.("aggregate") === true;
-  return React10.createElement(
+  return React13.createElement(
     "div",
     {
       className: "dim-jh-aggPanel"
     },
     // ── 说明区 ──
-    React10.createElement(
+    React13.createElement(
       "section",
       { className: "dim-jh-aggIntro" },
       // 标题行：左边「聚合」标题，右边「启用/关闭」开关（与普通供应商页头同款控件）。
-      React10.createElement(
+      React13.createElement(
         "div",
         {
           className: "dim-jh-aggTitleRow",
           style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }
         },
-        React10.createElement("h2", { className: "dim-jh-aggTitle", style: { margin: 0 } }, "聚合"),
-        React10.createElement(
+        React13.createElement("h2", { className: "dim-jh-aggTitle", style: { margin: 0 } }, "聚合"),
+        React13.createElement(
           "button",
           {
             className: "dim-jh-providerSwitch",
@@ -18413,65 +19505,178 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
               void onToggleProvider?.("aggregate", !switchState.checked);
             }
           },
-          React10.createElement("span", { className: "dim-jh-providerSwitchThumb" })
+          React13.createElement("span", { className: "dim-jh-providerSwitchThumb" })
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
-        { className: "dim-jh-aggIntroLine" },
-        "把同一个模型在各渠道的条目聚合成一个名字，请求时按「积分最快作废」自动选渠道。"
+        { className: "dim-jh-aggSummary" },
+        "同名模型跨渠道自动聚合，请求时优先消耗最快到期的积分，失败自动切换下一个候选。"
       ),
-      React10.createElement(
-        "p",
-        { className: "dim-jh-aggIntroLine" },
-        "三层开关互不影响：关渠道（各渠道自己的面板）、关模型（模型选择器）、以及本页子列表里逐条控制某个候选是否参与轮换（只影响这一个模型）。"
+      React13.createElement(
+        "div",
+        { className: "dim-jh-aggIntroMeta" },
+        React13.createElement(
+          "div",
+          { className: "dim-jh-aggChips" },
+          React13.createElement(
+            "span",
+            { className: "dim-jh-aggChip" },
+            React13.createElement(
+              "svg",
+              {
+                className: "dim-jh-aggChipIcon",
+                viewBox: "0 0 16 16",
+                fill: "none",
+                "aria-hidden": "true"
+              },
+              React13.createElement("circle", {
+                cx: 8,
+                cy: 5.5,
+                r: 2.5,
+                stroke: "currentColor",
+                strokeWidth: 1.4
+              }),
+              React13.createElement("path", {
+                d: "M3.2 13c.7-2 2.5-3 4.8-3s4.1 1 4.8 3",
+                stroke: "currentColor",
+                strokeWidth: 1.4,
+                strokeLinecap: "round"
+              })
+            ),
+            "无需登录 · 复用各渠道账号积分"
+          ),
+          React13.createElement(
+            "span",
+            { className: "dim-jh-aggChip" },
+            React13.createElement(
+              "svg",
+              {
+                className: "dim-jh-aggChipIcon",
+                viewBox: "0 0 16 16",
+                fill: "none",
+                "aria-hidden": "true"
+              },
+              React13.createElement("path", {
+                d: "M2.5 5h11M2.5 11h11",
+                stroke: "currentColor",
+                strokeWidth: 1.4,
+                strokeLinecap: "round"
+              }),
+              React13.createElement("circle", {
+                cx: 6,
+                cy: 5,
+                r: 1.7,
+                fill: "var(--dsw-alias-bg-layer-1, #fff)",
+                stroke: "currentColor",
+                strokeWidth: 1.4
+              }),
+              React13.createElement("circle", {
+                cx: 10.5,
+                cy: 11,
+                r: 1.7,
+                fill: "var(--dsw-alias-bg-layer-1, #fff)",
+                stroke: "currentColor",
+                strokeWidth: 1.4
+              })
+            ),
+            "三层独立开关 · 渠道 / 模型 / 候选互不干扰"
+          ),
+          React13.createElement(
+            "span",
+            { className: "dim-jh-aggChip" },
+            React13.createElement(
+              "svg",
+              {
+                className: "dim-jh-aggChipIcon",
+                viewBox: "0 0 16 16",
+                fill: "none",
+                "aria-hidden": "true"
+              },
+              React13.createElement("path", {
+                d: "M5 3.5v9M5 3.5L3 5.5M5 3.5l2 2M11 12.5v-9M11 12.5l-2-2M11 12.5l2-2",
+                stroke: "currentColor",
+                strokeWidth: 1.4,
+                strokeLinecap: "round",
+                strokeLinejoin: "round"
+              })
+            ),
+            "手工模式可拖拽排序"
+          )
+        ),
+        React13.createElement(
+          "button",
+          {
+            type: "button",
+            className: "dim-jh-aggRulesBtn",
+            "aria-expanded": String(rulesOpen),
+            onClick: () => setRulesOpen((prev) => !prev)
+          },
+          React13.createElement("span", null, "规则说明"),
+          React13.createElement(
+            "svg",
+            {
+              className: "dim-jh-aggRulesChevron",
+              "data-open": rulesOpen ? "true" : void 0,
+              viewBox: "0 0 16 16",
+              fill: "none",
+              "aria-hidden": "true"
+            },
+            React13.createElement("path", {
+              d: "M4.5 6.2L8 9.7l3.5-3.5",
+              stroke: "currentColor",
+              strokeWidth: 1.5,
+              strokeLinecap: "round",
+              strokeLinejoin: "round"
+            })
+          )
+        )
       ),
-      React10.createElement(
-        "p",
-        { className: "dim-jh-aggIntroWarn" },
-        "本 provider 无需登录、没有账号池；积分与限流由各渠道自己管理。"
-      ),
-      // ⚠️ 文案必须**说真话**（2026-10-15 改写）：未接入折算的渠道现在**也出现在目录里**
-      //    且可逐条手工打开，故不能再写「不参与轮换（仍可直连使用）」那句 ——
-      //    它会让用户以为这里做什么都没用。
-      React10.createElement(
-        "p",
-        { className: "dim-jh-aggIntroLine" },
-        "没有临期积分折算的渠道**默认不参与轮换**（它们现在也出现在目录里，展开模型后可以逐条手工打开）。"
-      ),
-      // ⚠️ 这一句是**必须**的：手工打开的未接入候选与「无临期积分」的已接入候选
-      //    都是 `NEVER` ⇒ 它们排在能算出临期的候选**之后**。用户看到「我明明手工打开了
-      //    却排在最后」时，若面板从没说过这件事，就会以为是缺陷。
-      React10.createElement(
-        "p",
-        { className: "dim-jh-aggIntroLine" },
-        "「按手工排序」模式下可以拖动候选调整顺序。手工打开的「无临期积分」候选排在所有能算出临期的候选之后（两者没有可比较的到期时间），这种混合顺序是正常的、不是缺陷。"
-      )
+      rulesOpen ? React13.createElement(
+        "div",
+        {
+          className: "dim-jh-aggRulesBox",
+          role: "region",
+          "aria-label": "聚合轮换规则说明"
+        },
+        React13.createElement(
+          "ul",
+          { className: "dim-jh-aggRulesList" },
+          React13.createElement(
+            "li",
+            null,
+            React13.createElement("strong", null, "三层开关互不影响"),
+            "：关闭单个渠道（各渠道自己的面板）、关闭模型（模型选择器），以及在本页展开模型后逐条控制某个候选是否参与轮换，三者独立生效。"
+          ),
+          // ⚠️ 文案必须**说真话**（2026-10-15 改写）：未接入折算的渠道现在**也出现在目录里**
+          //    且可逐条手工打开，故不能再写「不参与轮换（仍可直连使用）」那句 ——
+          //    它会让用户以为这里做什么都没用。
+          React13.createElement(
+            "li",
+            null,
+            React13.createElement("strong", null, "无临期折算渠道"),
+            "：没有临期积分折算的渠道",
+            React13.createElement("strong", null, "默认不参与轮换"),
+            "（它们也会出现在目录里，展开模型后可逐条手工打开）。"
+          ),
+          // ⚠️ 这一句是**必须**的：手工打开的未接入候选与「无临期积分」的已接入候选
+          //    都是 `NEVER` ⇒ 它们排在能算出临期的候选**之后**。用户看到「我明明手工打开了
+          //    却排在最后」时，若面板从没说过这件事，就会以为是缺陷。
+          React13.createElement(
+            "li",
+            null,
+            React13.createElement("strong", null, "混合排序规则"),
+            "：「按手工排序」模式下可以拖动候选调整顺序；手工打开的「无临期积分」候选排在所有能算出临期的候选之后（两者没有可比较的到期时间），这种混合顺序是正常的、不是缺陷。"
+          )
+        )
+      ) : null
     ),
     // ── 工具行 ──
-    // ⚠️⚠️ **顺序：按钮在前、计数在后**（用户 2026-10-16 第三次验收：
-    //    「43 个聚合模型应该显示在按钮下面」）。
-    //    原先计数在最前 ⇒ 它占掉第一行的一个位置。⇒ 现在按钮先排，计数放**最后**
-    //    并由 CSS 的 flex-basis: 100% 强制换行 ⇒ 恒定显示在按钮**下面**。
-    React10.createElement(
+    // ⚠️⚠️ **顺序：按钮在前、计数在后**（遵循 tests/unit/aggregate-panel-logic.spec.ts 的位置守卫）。
+    React13.createElement(
       "div",
       { className: "dim-jh-aggToolbar" },
-      // ⚠️⚠️ 排序模式改成**单个切换按钮**（用户 2026-10-16 验收要求：
-      //    「图2的排序按手工还是按临期应该是一个按钮的点击切换（就像解锁永久积分和
-      //     锁定永久积分一样）」）。
-      //    形态照 `permanentLockCopy` 那个按钮：按钮文字说**当前状态**，点击切到另一种，
-      //    变化与代价放 `title`；激活态（按手工）用 `data-kind='primary'` 区分。
-      //    ⚠️ 原来的两段式 `dim-jh-aggSegmented` 已删除 —— 两段在窄面板下各占一列，
-      //    会把工具行挤成竖排（同一个验收截图里的现象）。
-      // ⚠️⚠️ **必须用 `.dim-jh-btn`**（用户 2026-10-16 第二次验收：
-      //    「拒绝非临期和切换排序为什么还是没有按按钮样式（图2）显示」）。
-      //    根因：我原先给聚合工具栏用的是自造的 `.dim-jh-aggRefresh`（圆角 6px、**无背景色**、
-      //    `primary` 只是描边变蓝），而全站按钮的标准类 `.dim-jh-btn` 是
-      //    圆角 8px + 有底色 + hover 变蓝 + `primary` = **实心蓝底白字**（图2 那个
-      //    「解锁永久积分」正是它）⇒ 两套样式看起来不像同一个 UI。
-      //    ⇒ 排序切换与「拒绝非临期」「刷新」全部改用 `.dim-jh-btn`，
-      //      激活态沿用 `data-kind='primary'`（与「锁定永久积分」**逐字同一形态**）。
-      React10.createElement("button", {
+      React13.createElement("button", {
         type: "button",
         className: "dim-jh-btn",
         "data-kind": orderMode === "manual" ? "primary" : void 0,
@@ -18485,7 +19690,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
       // ⚠️ 一键「拒绝非临期」：把未接入折算渠道的手工打开恢复为「默认不参与」。
       //    它**不弹确认**（可逆、且逐条还能再打开）—— 但文案必须区分
       //    「恢复了 N 条」与「本来就没打开」（见 `onRejectNonExpiring`）。
-      React10.createElement("button", {
+      React13.createElement("button", {
         type: "button",
         className: "dim-jh-btn",
         disabled: rejectBusy,
@@ -18494,7 +19699,7 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
           void onRejectNonExpiring();
         }
       }, rejectBusy ? "处理中…" : "拒绝非临期"),
-      React10.createElement("button", {
+      React13.createElement("button", {
         type: "button",
         className: "dim-jh-btn",
         disabled: busy,
@@ -18505,15 +19710,87 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
           void load(true);
         }
       }, busy ? "刷新中…" : "刷新"),
-      // ⚠️ 计数**放最后**（见工具行开头的注释）：CSS 的 flex-basis: 100% 让它
-      //    恒定换行到按钮**下一行**（用户要求「应该显示在按钮下面」）。
-      React10.createElement(
+      React13.createElement(
         "span",
         { className: "dim-jh-aggCount" },
         models === null ? "读取中…" : `${models.length} 个聚合模型`
+      ),
+      React13.createElement(
+        "label",
+        {
+          className: "dim-jh-aggSearch",
+          title: "按名称或 ID 搜索聚合模型"
+        },
+        React13.createElement(
+          "svg",
+          {
+            className: "dim-jh-aggSearchIcon",
+            viewBox: "0 0 16 16",
+            fill: "none",
+            "aria-hidden": "true"
+          },
+          React13.createElement("circle", {
+            cx: 7.2,
+            cy: 7.2,
+            r: 4.6,
+            stroke: "currentColor",
+            strokeWidth: 1.4
+          }),
+          React13.createElement("path", {
+            d: "M10.6 10.6L13.5 13.5",
+            stroke: "currentColor",
+            strokeWidth: 1.4,
+            strokeLinecap: "round"
+          })
+        ),
+        React13.createElement("input", {
+          ref: searchInputRef,
+          type: "text",
+          role: "searchbox",
+          className: "dim-jh-aggSearchInput",
+          value: searchQuery,
+          placeholder: "搜索聚合模型…",
+          "aria-label": "搜索聚合模型",
+          autoComplete: "off",
+          spellCheck: false,
+          onChange: (event) => setSearchQuery(event.target.value),
+          onKeyDown: (event) => {
+            if (event.key === "Escape" && searchQuery.length > 0) {
+              event.preventDefault();
+              setSearchQuery("");
+            }
+          }
+        }),
+        hasSearchQuery ? React13.createElement("span", {
+          className: "dim-jh-aggSearchCount",
+          "aria-label": `匹配 ${filteredModels.length} / ${sortedModels.length} 个聚合模型`,
+          "aria-live": "polite"
+        }, `${filteredModels.length} / ${sortedModels.length}`) : null,
+        searchQuery.length > 0 ? React13.createElement(
+          "button",
+          {
+            type: "button",
+            className: "dim-jh-aggSearchClear",
+            "aria-label": "清空搜索",
+            onClick: () => {
+              setSearchQuery("");
+              searchInputRef.current?.focus();
+            }
+          },
+          React13.createElement(
+            "svg",
+            { viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+            React13.createElement("path", {
+              d: "M4.5 4.5l7 7M11.5 4.5l-7 7",
+              stroke: "currentColor",
+              strokeWidth: 1.5,
+              strokeLinecap: "round"
+            })
+          )
+        ) : null
       )
     ),
-    notice !== null ? React10.createElement("div", { className: "dim-jh-aggNotice" }, notice) : null,
+    notice !== null ? React13.createElement("div", { className: "dim-jh-aggNotice" }, notice) : null,
     // ── 空态 ──
     // ⚠️ 文案**不得写死渠道数量**（那类快照必然腐坏，仓库既有教训：接入 accio/officeace
     //    后手抄名单没人回头改，只登那两家的用户会看到「请先登录」这句错话）。
@@ -18521,28 +19798,41 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
     //    由用例锁死；**名字不抄**（registry 是唯一真相源）⇒ 改名 / 新增均零改动。
     // ⚠️ 2026-10-15 补上「或手工打开」这条出路：未接入渠道的账号**不会**让模型自动
     //    进轮换，用户若只登录了那几家，看到的仍是空态 —— 必须告诉他第二步做什么。
-    models !== null && models.length === 0 ? React10.createElement(
+    models !== null && models.length === 0 ? React13.createElement(
       "div",
       { className: "dim-jh-aggEmpty" },
       "当前没有可聚合的模型：请先在至少一个已接入临期折算的渠道（" + AGG_WIRED_CHANNEL_IDS.map((id) => providerLabel(id)).join(" / ") + "）登录账号；或者登录其它渠道后，在本页展开模型、把候选逐条手工打开。"
     ) : null,
+    models !== null && models.length > 0 && hasSearchQuery && filteredModels.length === 0 ? React13.createElement(
+      "div",
+      { className: "dim-jh-aggSearchEmpty", role: "status" },
+      React13.createElement("span", null, "没有匹配的聚合模型"),
+      React13.createElement("button", {
+        type: "button",
+        className: "dim-jh-btn",
+        onClick: () => {
+          setSearchQuery("");
+          searchInputRef.current?.focus();
+        }
+      }, "清空搜索")
+    ) : null,
     // ── 模型列表（**平铺**，全局按候选渠道数降序；不再有厂商分组标题）──
-    sortedModels.map((model) => renderModel(model)),
+    filteredModels.map((model) => renderModel(model)),
     // ── 页脚说明 ──
-    React10.createElement(
+    React13.createElement(
       "footer",
       { className: "dim-jh-aggFooter" },
-      React10.createElement(
+      React13.createElement(
         "p",
         null,
         "为什么没有签到 / 重置 / 新建账号按钮：本 provider 不持有账号与积分。"
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
         null,
         "候选如何得出：字面推导（id / name 双通道）+ 显式映射补丁。"
       ),
-      React10.createElement(
+      React13.createElement(
         "p",
         null,
         "如何核查：展开任一模型，逐条看渠道与真实 modelId；不同意就关掉那一行。"
@@ -18552,17 +19842,55 @@ function AggregatePanel({ rpcCall, providerStatuses, providerBusy, onToggleProvi
 }
 var __tokenLedgerPanelForTest = TokenLedgerPanel;
 function JetHubPage({ rpcCall }) {
-  const [selected, setSelected] = React10.useState(PROVIDERS[0].id);
-  const [version, setVersion] = React10.useState(0);
-  const [checkinBusy, setCheckinBusy] = React10.useState(false);
-  const [checkinNotice, setCheckinNotice] = React10.useState(null);
-  const [showSettings, setShowSettings] = React10.useState(false);
-  const [loginAutoOpenOn, setLoginAutoOpenOnState] = React10.useState(() => loginAutoOpenEnabled());
-  const [loginAutoOpenBusy, setLoginAutoOpenBusy] = React10.useState(false);
-  const [loginAutoOpenFailed, setLoginAutoOpenFailedState] = React10.useState(
+  const [selected, setSelected] = React13.useState(PROVIDERS[0].id);
+  const [version, setVersion] = React13.useState(0);
+  const [networkState, setNetworkState] = React13.useState(null);
+  React13.useEffect(() => {
+    let active = true;
+    let latest = 0;
+    const reload = async () => {
+      const request = ++latest;
+      try {
+        const state = await rpcCall("network.settings.get", {});
+        if (active && request === latest && Array.isArray(state?.channels)) setNetworkState(state);
+      } catch {
+      }
+    };
+    void reload();
+    const eventTarget = typeof window !== "undefined" ? window : null;
+    eventTarget?.addEventListener(NETWORK_SETTINGS_CHANGED, reload);
+    eventTarget?.addEventListener("focus", reload);
+    return () => {
+      active = false;
+      eventTarget?.removeEventListener(NETWORK_SETTINGS_CHANGED, reload);
+      eventTarget?.removeEventListener("focus", reload);
+    };
+  }, [rpcCall, selected]);
+  const onNetworkSaved = (state, opts) => {
+    if (Array.isArray(state?.channels)) setNetworkState(state);
+    if (opts?.refreshAccounts) setVersion((v) => v + 1);
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(NETWORK_SETTINGS_CHANGED));
+  };
+  const [checkinBusy, setCheckinBusy] = React13.useState(false);
+  const [checkinNotice, setCheckinNotice] = React13.useState(null);
+  const balanceForceAtRef = React13.useRef(/* @__PURE__ */ new Map());
+  const [showSettings, setShowSettings] = React13.useState(false);
+  const providerSwitchesReturnToSettingsRef = React13.useRef(false);
+  const pendingSettingsSectionRef = React13.useRef(null);
+  React13.useEffect(() => {
+    if (!showSettings || !pendingSettingsSectionRef.current) return;
+    const section = pendingSettingsSectionRef.current;
+    pendingSettingsSectionRef.current = null;
+    if (section === "network" && typeof document !== "undefined") {
+      document.getElementById("dim-jh-network-settings")?.scrollIntoView?.({ block: "start" });
+    }
+  }, [showSettings]);
+  const [loginAutoOpenOn, setLoginAutoOpenOnState] = React13.useState(() => loginAutoOpenEnabled());
+  const [loginAutoOpenBusy, setLoginAutoOpenBusy] = React13.useState(false);
+  const [loginAutoOpenFailed, setLoginAutoOpenFailedState] = React13.useState(
     () => loginAutoOpenReadFailed()
   );
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     const unsubscribe = subscribeLoginAutoOpen(() => {
       setLoginAutoOpenOnState(loginAutoOpenEnabled());
       setLoginAutoOpenFailedState(loginAutoOpenReadFailed());
@@ -18570,54 +19898,55 @@ function JetHubPage({ rpcCall }) {
     if (typeof rpcCall === "function") void loadLoginAutoOpen(rpcCall);
     return unsubscribe;
   }, [rpcCall]);
-  const [autoCheckin, setAutoCheckin] = React10.useState(null);
-  const [autoCheckinError, setAutoCheckinError] = React10.useState("");
-  const [autoCheckinBusy, setAutoCheckinBusy] = React10.useState(false);
-  const [doubaoCheckinBusy, setDoubaoCheckinBusy] = React10.useState(false);
-  const [timeDraft, setTimeDraft] = React10.useState(["09:00", "21:00"]);
-  const [jitterOn, setJitterOn] = React10.useState(false);
-  const [jitterMinutes, setJitterMinutes] = React10.useState(10);
-  const timeDraftRef = React10.useRef(timeDraft);
-  const jitterOnRef = React10.useRef(jitterOn);
-  const jitterMinutesRef = React10.useRef(jitterMinutes);
-  React10.useEffect(() => {
+  const [autoCheckin, setAutoCheckin] = React13.useState(null);
+  const [autoCheckinError, setAutoCheckinError] = React13.useState("");
+  const [autoCheckinBusy, setAutoCheckinBusy] = React13.useState(false);
+  const [doubaoCheckinBusy, setDoubaoCheckinBusy] = React13.useState(false);
+  const [timeDraft, setTimeDraft] = React13.useState(["09:00", "21:00"]);
+  const [jitterOn, setJitterOn] = React13.useState(false);
+  const [jitterMinutes, setJitterMinutes] = React13.useState(10);
+  const timeDraftRef = React13.useRef(timeDraft);
+  const jitterOnRef = React13.useRef(jitterOn);
+  const jitterMinutesRef = React13.useRef(jitterMinutes);
+  React13.useEffect(() => {
     timeDraftRef.current = timeDraft;
   }, [timeDraft]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     jitterOnRef.current = jitterOn;
   }, [jitterOn]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     jitterMinutesRef.current = jitterMinutes;
   }, [jitterMinutes]);
-  const autoCheckinRef = React10.useRef(autoCheckin);
-  React10.useEffect(() => {
+  const autoCheckinRef = React13.useRef(autoCheckin);
+  React13.useEffect(() => {
     autoCheckinRef.current = autoCheckin;
   }, [autoCheckin]);
-  const checkinSavingRef = React10.useRef(false);
-  const checkinSaveFailedRef = React10.useRef(false);
-  const checkinPendingCloseRef = React10.useRef(null);
-  const [providerStatuses, setProviderStatuses] = React10.useState(null);
-  const providerStatusSeqRef = React10.useRef(0);
-  const providerStatusEverLoadedRef = React10.useRef(false);
-  const [providerStatusFailed, setProviderStatusFailed] = React10.useState(false);
-  const [showProviderSwitches, setShowProviderSwitches] = React10.useState(false);
-  const [providerBusy, setProviderBusy] = React10.useState(() => /* @__PURE__ */ new Set());
-  const providerToggleInFlightRef = React10.useRef(/* @__PURE__ */ new Set());
-  const [providerOrder, setProviderOrder] = React10.useState(null);
-  const [providerReordering, setProviderReordering] = React10.useState(false);
-  const reorderLockRef = React10.useRef(false);
-  const [providerNotice, setProviderNotice] = React10.useState(null);
-  const [showGateway, setShowGateway] = React10.useState(false);
-  const [gatewayStatus, setGatewayStatus] = React10.useState(null);
-  const [gatewayBusy, setGatewayBusy] = React10.useState(false);
-  const [gatewayNotice, setGatewayNotice] = React10.useState(null);
-  const [showTokenLedger, setShowTokenLedger] = React10.useState(false);
-  const mounted = React10.useRef(true);
-  React10.useEffect(() => () => {
+  const checkinSavingRef = React13.useRef(false);
+  const checkinSaveFailedRef = React13.useRef(false);
+  const checkinPendingCloseRef = React13.useRef(null);
+  const [providerStatuses, setProviderStatuses] = React13.useState(null);
+  const providerStatusSeqRef = React13.useRef(0);
+  const providerStatusEverLoadedRef = React13.useRef(false);
+  const [providerStatusFailed, setProviderStatusFailed] = React13.useState(false);
+  const [showProviderSwitches, setShowProviderSwitches] = React13.useState(false);
+  const [providerBusy, setProviderBusy] = React13.useState(() => /* @__PURE__ */ new Set());
+  const providerToggleInFlightRef = React13.useRef(/* @__PURE__ */ new Set());
+  const [providerOrder, setProviderOrder] = React13.useState(null);
+  const [closedFollowsOrder, setClosedFollowsOrder] = React13.useState(false);
+  const [providerReordering, setProviderReordering] = React13.useState(false);
+  const reorderLockRef = React13.useRef(false);
+  const [providerNotice, setProviderNotice] = React13.useState(null);
+  const [showGateway, setShowGateway] = React13.useState(false);
+  const [gatewayStatus, setGatewayStatus] = React13.useState(null);
+  const [gatewayBusy, setGatewayBusy] = React13.useState(false);
+  const [gatewayNotice, setGatewayNotice] = React13.useState(null);
+  const [showTokenLedger, setShowTokenLedger] = React13.useState(false);
+  const mounted = React13.useRef(true);
+  React13.useEffect(() => () => {
     mounted.current = false;
   }, []);
-  const [globalStats, setGlobalStats] = React10.useState(null);
-  const loadGlobalStats = React10.useCallback(async () => {
+  const [globalStats, setGlobalStats] = React13.useState(null);
+  const loadGlobalStats = React13.useCallback(async () => {
     const targets = PROVIDERS.filter((p) => p.id !== "aggregate");
     const lists = await Promise.all(targets.map(async (p) => {
       try {
@@ -18677,7 +20006,7 @@ function JetHubPage({ rpcCall }) {
       totalUnknown
     });
   }, [rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void loadGlobalStats();
   }, [loadGlobalStats]);
   const renderGlobalStats = () => {
@@ -18715,11 +20044,11 @@ function JetHubPage({ rpcCall }) {
         title: "全部 provider 已保存的账号总数"
       }
     ];
-    return React10.createElement("div", {
+    return React13.createElement("div", {
       className: "dim-jh-globalStats",
       role: "group",
       "aria-label": "全局积分与账号统计"
-    }, cells.map((cell) => React10.createElement(
+    }, cells.map((cell) => React13.createElement(
       "div",
       {
         key: cell.key,
@@ -18727,16 +20056,16 @@ function JetHubPage({ rpcCall }) {
         "data-tone": cell.tone,
         title: cell.title
       },
-      React10.createElement("span", { className: "dim-jh-globalStatLabel" }, cell.label),
-      React10.createElement(
+      React13.createElement("span", { className: "dim-jh-globalStatLabel" }, cell.label),
+      React13.createElement(
         "span",
         { className: "dim-jh-globalStatValue" },
         cell.value,
-        cell.unit === "" ? null : React10.createElement("span", { className: "dim-jh-globalStatUnit" }, cell.unit)
+        cell.unit === "" ? null : React13.createElement("span", { className: "dim-jh-globalStatUnit" }, cell.unit)
       )
     )));
   };
-  const loadGatewayStatus = React10.useCallback(async () => {
+  const loadGatewayStatus = React13.useCallback(async () => {
     try {
       const res = await rpcCall("gateway.getEnabled", {});
       if (!mounted.current) return;
@@ -18748,10 +20077,10 @@ function JetHubPage({ rpcCall }) {
       setGatewayNotice({ tone: "error", text: "读取网关状态失败：" + (caught?.message || "未知错误") });
     }
   }, [rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void loadGatewayStatus();
   }, [loadGatewayStatus]);
-  const toggleGatewayAllowLan = React10.useCallback(async (nextAllowLan) => {
+  const toggleGatewayAllowLan = React13.useCallback(async (nextAllowLan) => {
     setGatewayBusy(true);
     setGatewayNotice(null);
     try {
@@ -18768,7 +20097,7 @@ function JetHubPage({ rpcCall }) {
       if (mounted.current) setGatewayBusy(false);
     }
   }, [rpcCall, loadGatewayStatus]);
-  const toggleGateway = React10.useCallback(async (nextEnabled) => {
+  const toggleGateway = React13.useCallback(async (nextEnabled) => {
     setGatewayBusy(true);
     setGatewayNotice(null);
     try {
@@ -18785,7 +20114,7 @@ function JetHubPage({ rpcCall }) {
       if (mounted.current) setGatewayBusy(false);
     }
   }, [rpcCall, loadGatewayStatus]);
-  const loadProviderStatuses = React10.useCallback(async () => {
+  const loadProviderStatuses = React13.useCallback(async () => {
     const seq = ++providerStatusSeqRef.current;
     try {
       const res = await rpcCall("provider.status", { providers: PROVIDERS.map((p) => p.id) });
@@ -18811,26 +20140,39 @@ function JetHubPage({ rpcCall }) {
       });
     }
   }, [rpcCall]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     mounted.current = true;
     void loadProviderStatuses();
   }, [loadProviderStatuses]);
-  const loadProviderOrder = React10.useCallback(async () => {
+  const loadProviderOrder = React13.useCallback(async () => {
     try {
       const res = await rpcCall("provider.getOrder", {});
       if (!mounted.current) return;
       setProviderOrder(Array.isArray(res?.order) && res.order.length > 0 ? res.order : null);
+      setClosedFollowsOrder(res?.closedFollowsOrder === true);
     } catch (caught) {
       console.error("[jet-hub] load provider order failed:", caught);
       if (!mounted.current) return;
       setProviderOrder(null);
+      setClosedFollowsOrder(false);
     }
   }, [rpcCall]);
-  React10.useEffect(() => {
+  const toggleClosedFollowsOrder = React13.useCallback(async (nextEnabled) => {
+    try {
+      const res = await rpcCall("provider.setClosedFollowsOrder", { enabled: nextEnabled });
+      if (!mounted.current) return;
+      setClosedFollowsOrder(res?.enabled === true);
+    } catch (caught) {
+      console.error("[jet-hub] toggle closed provider order failed:", caught);
+      if (!mounted.current) return;
+      await loadProviderOrder();
+    }
+  }, [rpcCall, loadProviderOrder]);
+  React13.useEffect(() => {
     void loadProviderOrder();
   }, [loadProviderOrder]);
-  const providerTouchedRef = React10.useRef(false);
-  React10.useEffect(() => {
+  const providerTouchedRef = React13.useRef(false);
+  React13.useEffect(() => {
     if (providerTouchedRef.current) return;
     if (!Array.isArray(providerOrder) || providerOrder.length === 0) return;
     const firstUsable = providerOrder.find((id) => providerStatuses === null || providerStatuses?.[id]?.closed !== true) ?? providerOrder[0];
@@ -18839,7 +20181,7 @@ function JetHubPage({ rpcCall }) {
       setVersion((v) => v + 1);
     }
   }, [providerOrder, providerStatuses, selected]);
-  const commitProviderOrder = React10.useCallback(async (next) => {
+  const commitProviderOrder = React13.useCallback(async (next) => {
     if (!Array.isArray(next)) return;
     if (reorderLockRef.current) return;
     reorderLockRef.current = true;
@@ -18919,7 +20261,7 @@ function JetHubPage({ rpcCall }) {
       }
     }
   };
-  const loadAutoCheckin = React10.useCallback(async () => {
+  const loadAutoCheckin = React13.useCallback(async () => {
     try {
       const res = await rpcCall("usage.autoCheckin", {});
       const next = res?.autoCheckin || null;
@@ -18983,6 +20325,47 @@ function JetHubPage({ rpcCall }) {
     setShowTokenLedger(false);
     void loadAutoCheckin();
   };
+  React13.useEffect(() => {
+    const openSection = (section) => {
+      pendingSettingsSectionRef.current = section || null;
+      setAutoCheckinError("");
+      checkinSaveFailedRef.current = false;
+      setShowSettings(true);
+      setShowProviderSwitches(false);
+      setShowGateway(false);
+      setShowTokenLedger(false);
+      void loadAutoCheckin();
+      if (section === "network" && typeof document !== "undefined") {
+        document.getElementById("dim-jh-network-settings")?.scrollIntoView?.({ block: "start" });
+      }
+    };
+    const eventTarget = typeof window !== "undefined" && typeof window.addEventListener === "function" ? window : null;
+    const onOpenSettings = (event) => {
+      openSection(event?.detail?.section || "network");
+    };
+    eventTarget?.addEventListener(NETWORK_OPEN_SETTINGS, onOpenSettings);
+    if (typeof window !== "undefined" && typeof window.location?.search === "string") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("openSettings") === "network") {
+        openSection("network");
+      }
+    }
+    return () => {
+      eventTarget?.removeEventListener(NETWORK_OPEN_SETTINGS, onOpenSettings);
+    };
+  }, [NETWORK_OPEN_SETTINGS]);
+  const closeProviderSwitches = () => {
+    setShowProviderSwitches(false);
+    if (providerSwitchesReturnToSettingsRef.current) {
+      providerSwitchesReturnToSettingsRef.current = false;
+      setAutoCheckinError("");
+      checkinSaveFailedRef.current = false;
+      setShowGateway(false);
+      setShowTokenLedger(false);
+      setShowSettings(true);
+      void loadAutoCheckin();
+    }
+  };
   const toggleAutoCheckin = async (enabled2) => {
     setAutoCheckinBusy(true);
     setAutoCheckinError("");
@@ -18993,6 +20376,20 @@ function JetHubPage({ rpcCall }) {
       if (Array.isArray(next?.times) && next.times.length === 2) setTimeDraft([...next.times]);
     } catch (error) {
       setAutoCheckinError(error?.message || "定时签到开关保存失败");
+    } finally {
+      setAutoCheckinBusy(false);
+    }
+  };
+  const toggleOnlyOpenProviders = async (enabled2) => {
+    setAutoCheckinBusy(true);
+    setAutoCheckinError("");
+    try {
+      const res = await rpcCall("usage.autoCheckin", { onlyOpenProviders: enabled2 });
+      const next = res?.autoCheckin || null;
+      setAutoCheckin(next);
+      if (Array.isArray(next?.times) && next.times.length === 2) setTimeDraft([...next.times]);
+    } catch (error) {
+      setAutoCheckinError(error?.message || "签到范围保存失败");
     } finally {
       setAutoCheckinBusy(false);
     }
@@ -19037,14 +20434,58 @@ function JetHubPage({ rpcCall }) {
       setAutoCheckinBusy(false);
     }
   };
+  const refreshClaimedBalances = async (targets, notes) => {
+    const nowMs = Date.now();
+    for (const { provider, label } of targets) {
+      const last = balanceForceAtRef.current.get(provider) ?? 0;
+      if (nowMs - last < CHECKIN_FORCE_MIN_INTERVAL_MS) continue;
+      balanceForceAtRef.current.set(provider, nowMs);
+      try {
+        const refreshed = await rpcCallWithTimeout(
+          rpcCall,
+          "credits.balances",
+          { provider, force: true, afterMutation: true },
+          CHECKIN_BALANCE_REFRESH_TIMEOUT_MS
+        );
+        const errors = (refreshed?.accounts || []).filter((item) => item.error);
+        if (errors.length > 0) {
+          notes.push(`${label}：${errors.length} 个账号余额刷新失败（${errors[0].error}）`);
+        }
+      } catch (error) {
+        notes.push(`${label}：余额刷新失败（${error?.message || "未知原因"}）`);
+      }
+      if (!mounted.current) return notes;
+    }
+    return notes;
+  };
   const checkinAll = async () => {
     setCheckinBusy(true);
     setCheckinNotice(null);
+    let providers;
+    try {
+      const target = await rpcCall("credits.claimTargets", { providers: checkinProviders() });
+      providers = Array.isArray(target?.providers) ? target.providers : [];
+      if (!mounted.current) return;
+    } catch (error) {
+      if (!mounted.current) return;
+      setCheckinNotice({ tone: "warn", text: error?.message || "读取可签到渠道失败", notes: [] });
+      setCheckinBusy(false);
+      setVersion((v) => v + 1);
+      return;
+    }
+    if (!mounted.current) return;
+    if (providers.length === 0) {
+      setCheckinNotice({ tone: "ok", text: "一键签到：没有已开启且存在启用账号的可签到渠道", notes: [] });
+      setCheckinBusy(false);
+      setVersion((v) => v + 1);
+      return;
+    }
     const parts = [];
     const notes = [];
+    const refreshTargets = [];
     const totalByUnit = { token: 0, credit: 0 };
     let failed = 0;
-    for (const provider of checkinProviders()) {
+    for (const provider of providers) {
       const label = PROVIDERS.find((p) => p.id === provider)?.label || provider;
       try {
         const res = await rpcCall("credits.claimAll", { provider });
@@ -19075,6 +20516,9 @@ function JetHubPage({ rpcCall }) {
           if (typeof msg !== "string" || msg.length === 0) continue;
           if (!notes.includes(msg)) notes.push(msg);
         }
+        if (Number(s.claimed) > 0 && supportsCreditBalance(provider)) {
+          refreshTargets.push({ provider, label });
+        }
       } catch (caught) {
         failed += 1;
         parts.push(`${label} 失败（${caught?.message || "未知原因"}）`);
@@ -19083,19 +20527,27 @@ function JetHubPage({ rpcCall }) {
     }
     if (!mounted.current) return;
     const totalAmount = formatClaimGains(totalByUnit);
-    setCheckinNotice({
+    const summaryNotice = {
       // 有待用户处理的提示时用 warn 色调，让那条提示更显眼
       tone: failed > 0 || notes.length > 0 ? "warn" : "ok",
       text: parts.length > 0 ? `一键签到：${parts.join("，")}${totalAmount === null ? "" : `（共 ${totalAmount}）`}` : "一键签到：没有可领取的渠道",
       notes
-    });
+    };
+    setCheckinNotice(summaryNotice);
     setCheckinBusy(false);
+    const notesBeforeRefresh = notes.length;
+    await refreshClaimedBalances(refreshTargets, notes);
+    if (!mounted.current) return;
+    if (notes.length > notesBeforeRefresh) {
+      setCheckinNotice({ ...summaryNotice, tone: "warn", notes: [...notes] });
+    }
     setVersion((v) => v + 1);
   };
   const renderProviderRow = (p) => {
     const closed = providerStatuses?.[p.id]?.closed === true;
     const pinned = isPinnedProvider(p.id);
-    return React10.createElement(
+    const proxyBadge = channelProxyBadge(networkState, p.id);
+    return React13.createElement(
       "div",
       {
         className: closed ? "dim-jh-providerRow dim-jh-providerRowClosed" : "dim-jh-providerRow",
@@ -19103,30 +20555,39 @@ function JetHubPage({ rpcCall }) {
         "data-provider": p.id,
         "data-pinned": pinned ? "true" : void 0
       },
-      React10.createElement(
+      React13.createElement(
         "button",
         {
           type: "button",
           role: "tab",
           className: pinned ? "dim-jh-provider dim-jh-provider--pinned" : "dim-jh-provider",
           "aria-selected": p.id === selected,
+          "aria-label": proxyBadge ? `${p.label}（${proxyBadge.tier === "global" ? "继承全局代理" : proxyBadge.tier === "channel" ? "渠道代理" : "直连"}）` : void 0,
+          "data-proxy-inherited": proxyBadge?.tier === "global" ? "true" : void 0,
+          "data-proxy-tier": proxyBadge ? proxyBadge.tier : void 0,
           // 标题带上关闭状态：行本身已经没有开关，用户得知道去哪儿打开它。
           // ⚠️ 按钮名是「供应商」（页头），文案要与它一致，否则用户找不到。
           title: closed ? `${p.label}（已关闭，可在页头「供应商」按钮里打开）` : p.label,
           onClick: () => selectProvider(p.id)
         },
-        React10.createElement(ProviderLogo, { provider: p.id }),
+        React13.createElement(ProviderLogo, { provider: p.id }),
         // ⚠️ 这里给 label 加了 `dim-jh-providerLabel` —— 该类在样式表里**早已定义**
         // （含 min-width: 0 与省略号），但此前从未被任何 JS 使用，故真实界面上长
         // 供应商名一直在**折行**。加上它可把折行改为单行省略号（实测：rail 243px 时
         // 只有 WorkBuddy 一行超宽 21px），且列表总高不变（384px）；若不加，行高会
         // 从 48px 被顶到 58px、总高 424px。这是一处左侧的可见变化，已在交付说明中注明。
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-providerLabel" },
-          React10.createElement("strong", null, p.label),
-          pinned ? React10.createElement("small", { className: "dim-jh-providerSub" }, "按额度跨渠道选号") : null
-        )
+          React13.createElement("strong", null, p.label),
+          pinned ? React13.createElement("small", { className: "dim-jh-providerSub" }, "按额度跨渠道选号") : null
+        ),
+        proxyBadge ? React13.createElement("span", {
+          className: "dim-jh-globalProxyMark",
+          "data-proxy-tier": proxyBadge.tier,
+          title: proxyBadge.title,
+          "aria-hidden": "true"
+        }, proxyBadge.label) : null
       )
     );
   };
@@ -19145,50 +20606,50 @@ function JetHubPage({ rpcCall }) {
       style: { flex: "none" }
     };
     if (kind === "checkin") {
-      return React10.createElement(
+      return React13.createElement(
         "svg",
         common,
-        React10.createElement("circle", { cx: 12, cy: 12, r: 10 }),
-        React10.createElement("path", { d: "M12 7v5l3 2" })
+        React13.createElement("circle", { cx: 12, cy: 12, r: 10 }),
+        React13.createElement("path", { d: "M12 7v5l3 2" })
       );
     }
     if (kind === "gateway") {
-      return React10.createElement(
+      return React13.createElement(
         "svg",
         common,
-        React10.createElement("circle", { cx: 12, cy: 12, r: 10 }),
-        React10.createElement("path", { d: "M2 12h20" }),
-        React10.createElement("path", { d: "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" })
+        React13.createElement("circle", { cx: 12, cy: 12, r: 10 }),
+        React13.createElement("path", { d: "M2 12h20" }),
+        React13.createElement("path", { d: "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" })
       );
     }
     if (kind === "usage") {
-      return React10.createElement(
+      return React13.createElement(
         "svg",
         common,
-        React10.createElement("path", { d: "M3 3v18h18" }),
-        React10.createElement("path", { d: "M8 17v-5" }),
-        React10.createElement("path", { d: "M13 17v-9" }),
-        React10.createElement("path", { d: "M18 17v-3" })
+        React13.createElement("path", { d: "M3 3v18h18" }),
+        React13.createElement("path", { d: "M8 17v-5" }),
+        React13.createElement("path", { d: "M13 17v-9" }),
+        React13.createElement("path", { d: "M18 17v-3" })
       );
     }
-    return React10.createElement(
+    return React13.createElement(
       "svg",
       common,
-      React10.createElement("circle", { cx: 12, cy: 12, r: 3 }),
-      React10.createElement("path", {
+      React13.createElement("circle", { cx: 12, cy: 12, r: 3 }),
+      React13.createElement("path", {
         d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
       })
     );
   }
   function renderRailActions() {
-    return React10.createElement(
+    return React13.createElement(
       "div",
       { className: "dim-jh-railActions" },
-      React10.createElement(
+      React13.createElement(
         "button",
         {
           className: "dim-jh-btn dim-jh-railAction",
-          title: "依次签到全部支持签到的渠道（CodeBuddy / LobsterAI / CodeArts / Qoder / TRAE）。串行执行以避免触发风控。",
+          title: (autoCheckin?.onlyOpenProviders === true ? "依次签到设置中已开启且存在启用账号的渠道。" : "依次签到全部支持签到的渠道（CodeBuddy / LobsterAI / CodeArts / Qoder / TRAE）。") + "串行执行以避免触发风控。",
           disabled: checkinBusy,
           onClick: () => void checkinAll(),
           // ⚠️ `aria-busy` 与文字分开：文字**恒为**「签到」两个字，否则
@@ -19200,9 +20661,9 @@ function JetHubPage({ rpcCall }) {
         //    两个分支逐字相同，是纯死三元（旧页头那版是 `签到中…`/`一键签到`，
         //    搬过来时把分支改同了却没删掉三元）。直接写常量，`aria-busy`
         //    仍然承担「正在跑」的可访问性语义。
-        React10.createElement("span", null, "签到")
+        React13.createElement("span", null, "签到")
       ),
-      React10.createElement(
+      React13.createElement(
         "button",
         {
           className: "dim-jh-btn dim-jh-railAction",
@@ -19224,9 +20685,9 @@ function JetHubPage({ rpcCall }) {
         //    搬到底部操作行时丢了，运行/停止的差别只剩 `title` 里的一句话。
         //    而 `openai-gateway-panel.spec.ts:66-73` 仍在测那个纯函数 ⇒
         //    所有测试全绿、圆点却不见了。必须走 `gatewayButtonLabel(status)`。
-        React10.createElement("span", null, gatewayButtonLabel(gatewayStatus))
+        React13.createElement("span", null, gatewayButtonLabel(gatewayStatus))
       ),
-      React10.createElement(
+      React13.createElement(
         "button",
         {
           className: "dim-jh-btn dim-jh-railAction",
@@ -19238,24 +20699,24 @@ function JetHubPage({ rpcCall }) {
           }
         },
         renderRailIcon("usage"),
-        React10.createElement("span", null, "用量")
+        React13.createElement("span", null, "用量")
       ),
-      React10.createElement(
+      React13.createElement(
         "button",
         {
           className: "dim-jh-btn dim-jh-railAction",
-          title: "设置：定时签到、备份与恢复、渠道原生搜索、供应商开关。",
+          title: "设置：网络与代理、定时签到、备份与恢复、渠道原生搜索、供应商开关。",
           "aria-haspopup": "dialog",
           "aria-expanded": showSettings ? "true" : "false",
           onClick: openSettings
         },
         renderRailIcon("settings"),
-        React10.createElement("span", null, "设置")
+        React13.createElement("span", null, "设置")
       )
     );
   }
   function renderSettingsPanel() {
-    return React10.createElement(
+    return React13.createElement(
       "div",
       {
         className: "dim-jh-modalOverlay",
@@ -19265,7 +20726,7 @@ function JetHubPage({ rpcCall }) {
           if (event.target === event.currentTarget) closeSettings();
         }
       },
-      React10.createElement(
+      React13.createElement(
         "div",
         {
           className: "dim-jh-modal dim-jh-settingsModal",
@@ -19273,11 +20734,11 @@ function JetHubPage({ rpcCall }) {
           "aria-modal": "true",
           "aria-label": "Jet Hub 设置"
         },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalHead" },
-          React10.createElement("div", { className: "dim-jh-modalTitle" }, "设置"),
-          React10.createElement("button", {
+          React13.createElement("div", { className: "dim-jh-modalTitle" }, "设置"),
+          React13.createElement("button", {
             className: "dim-jh-btn",
             // ⚠️⚠️ **必须包一层箭头函数**（2026-11-05 二审 P0）：直接传
             //    `closeSettings` 的话 React 会以 `(SyntheticEvent)` 调用它，
@@ -19286,29 +20747,30 @@ function JetHubPage({ rpcCall }) {
             onClick: () => closeSettings()
           }, "完成")
         ),
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-modalBody" },
           // ① 供应商
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-settingsSection" },
-            React10.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "供应商"),
-            React10.createElement(
+            React13.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "供应商"),
+            React13.createElement(
               "p",
               { className: "dim-jh-modalHint" },
               "逐个打开 / 关闭供应商。关闭一个供应商 = 关闭它的全部模型并停用它的全部账号。"
             ),
-            React10.createElement(
+            React13.createElement(
               "div",
               { className: "dim-jh-settingsSectionActions" },
-              React10.createElement("button", {
+              React13.createElement("button", {
                 className: "dim-jh-btn",
                 title: (providerSummary.known ? "供应商开关：逐个打开/关闭（已打开 " + String(providerSummary.open) + "、已关闭 " + String(providerSummary.closed) + "）。" : "供应商开关：逐个打开/关闭。") + "关闭一个供应商 = 关闭它的全部模型并停用它的全部账号。",
                 "aria-haspopup": "dialog",
                 "aria-expanded": showProviderSwitches ? "true" : "false",
                 onClick: () => {
                   closeSettings(() => {
+                    providerSwitchesReturnToSettingsRef.current = true;
                     setShowGateway(false);
                     setShowTokenLedger(false);
                     setShowProviderSwitches(true);
@@ -19317,8 +20779,14 @@ function JetHubPage({ rpcCall }) {
               }, "打开供应商开关")
             )
           ),
+          // ①b 网络与代理（原顶栏 /settings 页迁移至设置弹窗内）
+          React13.createElement(NetworkProxySettingsSection, {
+            rpcCall,
+            initialSettings: networkState,
+            onSaved: onNetworkSaved
+          }),
           /**
-           * ①b 登录授权（2026-11-23 用户功能）。
+           * ①c 登录授权（2026-11-23 用户功能）。
            *
            * 开（默认）= 点「+ 新建账号」后自动打开授权页（= 本功能上线前的行为）；
            * 关 = 不自动开窗，授权链接复制到剪贴板并显示在账号面板里。
@@ -19328,35 +20796,35 @@ function JetHubPage({ rpcCall }) {
            * ⚠️ 读 / 写失败时**不禁用**开关：一次抖动不该让用户失去「再切一次」
            *    这条自救路径（与「渠道原生搜索」同取向）。
            */
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-settingsSection" },
-            React10.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "登录授权"),
-            React10.createElement(
+            React13.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "登录授权"),
+            React13.createElement(
               "label",
               {
                 className: loginAutoOpenFailed ? "dim-jh-settingsToggleLine dim-jh-settingsToggleLineFailed" : "dim-jh-settingsToggleLine",
                 title: loginAutoOpenFailed ? "⚠️ 开关状态读取 / 保存失败（宿主可能仍在运行旧代码）。请重试；仍不行请完全退出并重新打开 DSH。" : "开（默认）：点「+ 新建账号」后自动打开授权页。关：不自动开窗；授权链接复制到剪贴板，并显示在账号面板里（带「复制链接」按钮）。"
               },
-              React10.createElement("input", {
+              React13.createElement("input", {
                 type: "checkbox",
                 className: "dim-jh-switch",
                 checked: loginAutoOpenOn,
                 disabled: loginAutoOpenBusy,
                 onChange: (event) => void toggleLoginAutoOpen(event.target.checked)
               }),
-              React10.createElement(
+              React13.createElement(
                 "span",
                 { className: "dim-jh-settingsToggleText" },
                 "新建账号时自动打开浏览器授权页；关闭则把授权链接复制到剪贴板"
               )
             ),
-            loginAutoOpenFailed ? React10.createElement(
+            loginAutoOpenFailed ? React13.createElement(
               "div",
               { className: "dim-jh-settingsInlineFail", role: "alert" },
               "⚠️ 开关状态读取 / 保存失败（宿主可能仍在运行旧代码）。请重试；仍不行请完全退出并重新打开 DSH。"
             ) : null,
-            React10.createElement(
+            React13.createElement(
               "p",
               { className: "dim-jh-settingsNote" },
               "开（默认）：点「+ 新建账号」后自动打开授权页，与现在的行为一致。关：不自动开窗；授权链接复制到剪贴板，并显示在账号面板里（带「复制链接」按钮）。"
@@ -19369,21 +20837,21 @@ function JetHubPage({ rpcCall }) {
           // ⚠️ 与「定时签到」分开成两段：一个是每天定时打上游，一个是**被动**
           //    等解禁时刻补一句「继续」，失败语义与调试路径都不同（那段还要列出
           //    当前挂着的待续跑记录）。
-          React10.createElement(RateLimitResumeSection, { rpcCall }),
+          React13.createElement(RateLimitResumeSection, { rpcCall }),
           // ③ 备份与恢复
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-settingsSection" },
-            React10.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "备份与恢复"),
-            React10.createElement(
+            React13.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "备份与恢复"),
+            React13.createElement(
               "p",
               { className: "dim-jh-modalHint" },
               "导出全部账号（含凭据）为备份文件；导入时可选「合并」或「替换」。"
             ),
-            React10.createElement(
+            React13.createElement(
               "div",
               { className: "dim-jh-settingsSectionActions" },
-              React10.createElement(BackupPanel, {
+              React13.createElement(BackupPanel, {
                 rpcCall,
                 // 导入成功会整体替换账号，ProviderPanel 只在挂载时拉列表；
                 // 递增版号强制重新挂载，让账号列表与模型目录立即反映新状态。
@@ -19392,17 +20860,17 @@ function JetHubPage({ rpcCall }) {
             )
           ),
           // ④ 渠道原生搜索
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-settingsSection" },
-            React10.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "渠道原生搜索"),
-            React10.createElement(
+            React13.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "渠道原生搜索"),
+            React13.createElement(
               "label",
               {
                 className: "dim-jh-settingsToggleLine",
                 title: nativeSearchFailed ? "⚠️ 开关状态读取失败，当前显示的是默认值（开启）。点击即可重新提交一次。" : "渠道原生搜索：为支持原生搜索的渠道（CodeBuddy / WorkBuddy）启用其自带搜索。关闭后所有渠道都改用 DeepSeek 官方搜索（需要 DEEPSEEK_API_KEY）。"
               },
-              React10.createElement("input", {
+              React13.createElement("input", {
                 type: "checkbox",
                 className: "dim-jh-switch",
                 checked: nativeSearchOn,
@@ -19413,15 +20881,44 @@ function JetHubPage({ rpcCall }) {
                 disabled: nativeSearchBusy,
                 onChange: (event) => void toggleNativeSearch(event.target.checked)
               }),
-              React10.createElement(
+              React13.createElement(
                 "span",
                 { className: "dim-jh-settingsToggleText" },
                 "为支持原生搜索的渠道（CodeBuddy / WorkBuddy）启用其自带搜索"
               )
             )
           ),
+          // ⑤ 已关闭供应商排序（opt-in，2026-12-09）
+          //
+          // ⚠️ 默认**关闭**：这是对既有展示顺序的扩大，默认打开会替所有老用户
+          //    改掉他们没要求过的顺序。文案必须把「开了是什么、关了是什么」
+          //    都写出来（与「思考强度」同一条理由）。
+          // ⚠️ 只管左侧 rail；「供应商开关」弹窗自 2026-10-26 起无条件跟随。
+          React13.createElement(
+            "div",
+            { className: "dim-jh-settingsSection" },
+            React13.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "供应商排序"),
+            React13.createElement(
+              "label",
+              {
+                className: "dim-jh-settingsToggleLine",
+                title: "左侧「已关闭」分组是否跟随「供应商开关」弹窗里保存的自定义顺序。关闭（默认）时已关闭供应商仍按默认顺序显示在最下面，与旧版一致；打开后它们和「已打开」分组一样按你拖拽的顺序排列。"
+              },
+              React13.createElement("input", {
+                type: "checkbox",
+                className: "dim-jh-switch",
+                checked: closedFollowsOrder,
+                onChange: (event) => void toggleClosedFollowsOrder(event.target.checked)
+              }),
+              React13.createElement(
+                "span",
+                { className: "dim-jh-settingsToggleText" },
+                "左侧「已关闭」分组也跟随自定义排序（默认关闭：仍按默认顺序沉底）"
+              )
+            )
+          ),
           /**
-           * ⑤ 思考强度（2026-11-11 用户要求「加一个开关，开了就是现在的效果，
+           * ⑥ 思考强度（2026-11-11 用户要求「加一个开关，开了就是现在的效果，
            * 关了就是原来的默认效果」）。
            *
            * ⚠️ **默认开**：本功能先于开关上线，默认开才与用户当时看到的、已经
@@ -19436,17 +20933,17 @@ function JetHubPage({ rpcCall }) {
            * 客户端 catch 后把开关**复原成默认开**，用户看到的就是「点了又弹回去、
            * 而且没有任何提示」。⇒ 这里给一条明确的失败提示 + 重启指引。
            */
-          React10.createElement(
+          React13.createElement(
             "div",
             { className: "dim-jh-settingsSection" },
-            React10.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "思考强度"),
-            React10.createElement(
+            React13.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "思考强度"),
+            React13.createElement(
               "label",
               {
                 className: reasoningDefaultFailed ? "dim-jh-settingsToggleLine dim-jh-settingsToggleLineFailed" : "dim-jh-settingsToggleLine",
                 title: reasoningDefaultFailed ? "⚠️ 开关状态读取失败（多为宿主还在运行旧代码），当前显示的是默认值（开启）。请完全退出并重新打开 DSH 后再试。" : "默认取最高档：选完模型后，思考强度自动落到该模型支持的最高档（如 Max / Extra High）。关闭后回到各渠道自己的默认档（多为 High）。两种模式下都可以在对话框的模型菜单里手动改档。"
               },
-              React10.createElement("input", {
+              React13.createElement("input", {
                 type: "checkbox",
                 className: "dim-jh-switch",
                 checked: reasoningDefaultOn,
@@ -19455,18 +20952,18 @@ function JetHubPage({ rpcCall }) {
                 disabled: reasoningDefaultBusy,
                 onChange: (event) => void toggleReasoningDefault(event.target.checked)
               }),
-              React10.createElement(
+              React13.createElement(
                 "span",
                 { className: "dim-jh-settingsToggleText" },
                 "选完模型后自动把思考强度调到最高档（如 Max / Extra High）；关闭则用各渠道自己的默认档"
               )
             ),
-            reasoningDefaultFailed ? React10.createElement(
+            reasoningDefaultFailed ? React13.createElement(
               "div",
               { className: "dim-jh-settingsInlineFail", role: "alert" },
               "⚠️ 读取不到开关状态（宿主可能仍在运行旧代码）。请完全退出并重新打开 DSH。"
             ) : null,
-            React10.createElement(
+            React13.createElement(
               "p",
               { className: "dim-jh-settingsNote" },
               "开启后思考更充分，但思考 token 计入输出、与正文共享额度，长回答更早触顶、首字更慢。感觉太慢可以关掉这一项。"
@@ -19478,19 +20975,19 @@ function JetHubPage({ rpcCall }) {
   }
   const renderRail = () => {
     const sections = buildRailSections(PROVIDERS, providerStatuses);
-    const pinnedBlock = sections.pinned.length > 0 ? React10.createElement(
+    const pinnedBlock = sections.pinned.length > 0 ? React13.createElement(
       "div",
       { className: "dim-jh-railPinned", key: "pinned" },
-      React10.createElement("div", { className: "dim-jh-railGroupTitle" }, "跨渠道"),
+      React13.createElement("div", { className: "dim-jh-railGroupTitle" }, "跨渠道"),
       sections.pinned.map((p) => renderProviderRow(p))
     ) : null;
     if (providerStatuses === null) {
       return [pinnedBlock, ...sections.channels.map((p) => renderProviderRow(p))];
     }
-    const group = (title, list, key) => React10.createElement(
+    const group = (title, list, key) => React13.createElement(
       "div",
       { className: "dim-jh-railGroup", key },
-      React10.createElement("div", { className: "dim-jh-railGroupTitle" }, title),
+      React13.createElement("div", { className: "dim-jh-railGroupTitle" }, title),
       list.map((p) => renderProviderRow(p))
     );
     return [
@@ -19504,14 +21001,26 @@ function JetHubPage({ rpcCall }) {
         sortOpenProvidersByOrder(sections.open, providerOrder, PROVIDERS.map((p) => p.id)),
         "open"
       ),
-      group(`已关闭 (${sections.closed.length})`, sections.closed, "closed")
+      // 「已关闭」组默认**不参与**自定义排序（2026-10-06 口径，与升级前逐字节
+      // 一致）；只有用户显式打开 `closedProviderFollowsOrder` 才跟随
+      // `providerOrder`（2026-12-09 opt-in）。判据在纯函数里，缺省返回同一引用。
+      group(
+        `已关闭 (${sections.closed.length})`,
+        closedProviderGroupRows(
+          sections.closed,
+          providerOrder,
+          PROVIDERS.map((p) => p.id),
+          closedFollowsOrder
+        ),
+        "closed"
+      )
     ];
   };
   const providerSummary = providerToggleSummary(PROVIDERS, providerStatuses);
-  const [nativeSearchOn, setNativeSearchOn] = React10.useState(true);
-  const [nativeSearchBusy, setNativeSearchBusy] = React10.useState(false);
-  const [nativeSearchFailed, setNativeSearchFailed] = React10.useState(false);
-  const loadNativeSearchStatus = React10.useCallback(async () => {
+  const [nativeSearchOn, setNativeSearchOn] = React13.useState(true);
+  const [nativeSearchBusy, setNativeSearchBusy] = React13.useState(false);
+  const [nativeSearchFailed, setNativeSearchFailed] = React13.useState(false);
+  const loadNativeSearchStatus = React13.useCallback(async () => {
     try {
       const res = await rpcCall("nativeSearch.getEnabled", {});
       if (!mounted.current) return;
@@ -19524,7 +21033,7 @@ function JetHubPage({ rpcCall }) {
       setNativeSearchFailed(true);
     }
   }, [rpcCall]);
-  const toggleNativeSearch = React10.useCallback(async (nextEnabled) => {
+  const toggleNativeSearch = React13.useCallback(async (nextEnabled) => {
     setNativeSearchBusy(true);
     try {
       const res = await rpcCall("nativeSearch.setEnabled", { enabled: nextEnabled });
@@ -19539,13 +21048,13 @@ function JetHubPage({ rpcCall }) {
       if (mounted.current) setNativeSearchBusy(false);
     }
   }, [rpcCall, loadNativeSearchStatus]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void loadNativeSearchStatus();
   }, [loadNativeSearchStatus]);
-  const [reasoningDefaultOn, setReasoningDefaultOn] = React10.useState(true);
-  const [reasoningDefaultBusy, setReasoningDefaultBusy] = React10.useState(false);
-  const [reasoningDefaultFailed, setReasoningDefaultFailed] = React10.useState(false);
-  const loadReasoningDefaultStatus = React10.useCallback(async () => {
+  const [reasoningDefaultOn, setReasoningDefaultOn] = React13.useState(true);
+  const [reasoningDefaultBusy, setReasoningDefaultBusy] = React13.useState(false);
+  const [reasoningDefaultFailed, setReasoningDefaultFailed] = React13.useState(false);
+  const loadReasoningDefaultStatus = React13.useCallback(async () => {
     try {
       const res = await rpcCall("reasoningDefault.getEnabled", {});
       if (!mounted.current) return;
@@ -19558,7 +21067,7 @@ function JetHubPage({ rpcCall }) {
       setReasoningDefaultFailed(true);
     }
   }, [rpcCall]);
-  const toggleReasoningDefault = React10.useCallback(async (nextEnabled) => {
+  const toggleReasoningDefault = React13.useCallback(async (nextEnabled) => {
     setReasoningDefaultBusy(true);
     try {
       const res = await rpcCall("reasoningDefault.setEnabled", { enabled: nextEnabled });
@@ -19573,10 +21082,10 @@ function JetHubPage({ rpcCall }) {
       if (mounted.current) setReasoningDefaultBusy(false);
     }
   }, [rpcCall, loadReasoningDefaultStatus]);
-  React10.useEffect(() => {
+  React13.useEffect(() => {
     void loadReasoningDefaultStatus();
   }, [loadReasoningDefaultStatus]);
-  const toggleLoginAutoOpen = React10.useCallback(async (nextEnabled) => {
+  const toggleLoginAutoOpen = React13.useCallback(async (nextEnabled) => {
     if (typeof rpcCall !== "function") return;
     setLoginAutoOpenBusy(true);
     try {
@@ -19594,7 +21103,7 @@ function JetHubPage({ rpcCall }) {
   function renderCheckinSection() {
     const a = autoCheckin;
     const busy = autoCheckinBusy;
-    return React10.createElement(
+    return React13.createElement(
       "div",
       {
         className: "dim-jh-settingsSection"
@@ -19602,8 +21111,8 @@ function JetHubPage({ rpcCall }) {
         //    ⇒ 去掉 `role="dialog"`（弹窗本体才是 dialog，嵌套 dialog 会让读屏
         //    软件报两次「进入对话框」）与「阻止冒泡」（遮罩层自己处理点击关闭）。
       },
-      React10.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "定时签到"),
-      React10.createElement(
+      React13.createElement("div", { className: "dim-jh-settingsSectionTitle" }, "定时签到"),
+      React13.createElement(
         "p",
         { className: "dim-jh-modalHint" },
         "每天自动执行两次签到；改完点「完成」自动保存。"
@@ -19613,13 +21122,13 @@ function JetHubPage({ rpcCall }) {
       //    命中区，用户点行尾空白也会把开关切走。
       //    修法：容器改 `div`，只有**开关 + 紧邻文字**包在 label 里。
       //    ⚠️ 也不能干脆不要 label：那样键盘 Tab 到 checkbox 时没有可读的关联文字。
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-checkinRow" },
-        React10.createElement(
+        React13.createElement(
           "label",
           { className: "dim-jh-checkinToggle" },
-          React10.createElement("input", {
+          React13.createElement("input", {
             type: "checkbox",
             className: "dim-jh-switch",
             checked: a?.enabled === true,
@@ -19628,14 +21137,14 @@ function JetHubPage({ rpcCall }) {
             disabled: busy,
             onChange: (event) => void toggleAutoCheckin(event.target.checked)
           }),
-          React10.createElement("span", null, "每天自动签到（两次）")
+          React13.createElement("span", null, "每天自动签到（两次）")
         )
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-checkinRow" },
-        React10.createElement("label", null, "执行时刻"),
-        timeDraft.map((value, index) => React10.createElement("input", {
+        React13.createElement("label", null, "执行时刻"),
+        timeDraft.map((value, index) => React13.createElement("input", {
           key: `t-${index}`,
           type: "time",
           className: "dim-jh-checkinTime",
@@ -19656,13 +21165,13 @@ function JetHubPage({ rpcCall }) {
       // ⚠️ 同「每天自动签到」那行：`label` **只**包开关 + 紧邻文字，
       //    数字框与「分钟」在 label 外面 —— 否则点数字框附近也会切换开关
       //    （用户 2026-10-31：「按钮范围有点大啊」）。
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-checkinRow" },
-        React10.createElement(
+        React13.createElement(
           "label",
           { className: "dim-jh-checkinToggle" },
-          React10.createElement("input", {
+          React13.createElement("input", {
             type: "checkbox",
             className: "dim-jh-switch",
             checked: jitterOn,
@@ -19672,9 +21181,9 @@ function JetHubPage({ rpcCall }) {
               setJitterOn(event.target.checked);
             }
           }),
-          React10.createElement("span", null, "随机浮动")
+          React13.createElement("span", null, "随机浮动")
         ),
-        React10.createElement("input", {
+        React13.createElement("input", {
           type: "number",
           className: "dim-jh-checkinJitter",
           min: 0,
@@ -19688,9 +21197,9 @@ function JetHubPage({ rpcCall }) {
             setJitterMinutes(Number(event.target.value));
           }
         }),
-        React10.createElement("span", null, "分钟")
+        React13.createElement("span", null, "分钟")
       ),
-      React10.createElement(
+      React13.createElement(
         "div",
         { className: "dim-jh-checkinHint" },
         jitterOn ? "每个时刻会在 ±" + String(jitterMinutes) + " 分钟内随机偏移（两个时刻挨得近时，幅度会被夹到间隔的一半），避免固定时刻被识别为脚本；改完关闭面板自动保存。" : "固定时刻执行；改完关闭面板自动保存。"
@@ -19701,13 +21210,13 @@ function JetHubPage({ rpcCall }) {
       // （插件已热替换、进程还是旧代码）没有这个字段，渲染出来只会是一个永远
       // 勾不上/关不掉的假开关；不渲染比渲染错的好排查。
       // ⚠️ 勾选态**照抄宿主**（三态的结果值已在宿主算好），客户端不重算 registry 默认。
-      typeof a?.doubaoCheckinEnabled === "boolean" ? React10.createElement(
+      typeof a?.doubaoCheckinEnabled === "boolean" ? React13.createElement(
         "div",
         { className: "dim-jh-checkinRow" },
-        React10.createElement(
+        React13.createElement(
           "label",
           { className: "dim-jh-checkinToggle" },
-          React10.createElement("input", {
+          React13.createElement("input", {
             type: "checkbox",
             className: "dim-jh-switch",
             checked: a.doubaoCheckinEnabled,
@@ -19715,44 +21224,66 @@ function JetHubPage({ rpcCall }) {
             disabled: doubaoCheckinBusy,
             onChange: (event) => void toggleDoubaoCheckin(event.target.checked)
           }),
-          React10.createElement("span", null, "豆包自动签到")
+          React13.createElement("span", null, "豆包自动签到")
         ),
-        React10.createElement(
+        React13.createElement(
           "span",
           { className: "dim-jh-checkinHint" },
           "关掉后豆包不参与每天两次的自动签到；仍可在账号卡片上手动点「一键领取积分」。"
         )
       ) : null,
+      // ★ 全部签到范围开关（opt-in）：旧宿主字段缺席时不渲染，避免假开关。
+      typeof a?.onlyOpenProviders === "boolean" ? React13.createElement(
+        "div",
+        { className: "dim-jh-checkinRow" },
+        React13.createElement(
+          "label",
+          { className: "dim-jh-checkinToggle" },
+          React13.createElement("input", {
+            type: "checkbox",
+            className: "dim-jh-switch",
+            checked: a.onlyOpenProviders,
+            disabled: busy,
+            onChange: (event) => void toggleOnlyOpenProviders(event.target.checked)
+          }),
+          React13.createElement("span", null, "全部签到只包含已开启供应商")
+        ),
+        React13.createElement(
+          "span",
+          { className: "dim-jh-checkinHint" },
+          "开启后要求供应商未关闭且至少一个启用账号；关闭时保留原行为。"
+        )
+      ) : null,
       renderCheckinStatus(a),
-      autoCheckinError === "" ? null : React10.createElement("div", { className: "dim-jh-checkinHint", role: "alert", style: { color: "var(--dsw-alias-state-error-primary, #d93025)" } }, autoCheckinError)
+      autoCheckinError === "" ? null : React13.createElement("div", { className: "dim-jh-checkinHint", role: "alert", style: { color: "var(--dsw-alias-state-error-primary, #d93025)" } }, autoCheckinError)
     );
   }
   function renderCheckinStatus(a) {
     if (a === null) {
-      return React10.createElement("div", {
+      return React13.createElement("div", {
         className: "dim-jh-checkinStatus dim-jh-checkinStatusLoading",
         "aria-hidden": "true"
       });
     }
     if (needsHostRestartNotice(a)) {
-      return React10.createElement(
+      return React13.createElement(
         "div",
         { className: "dim-jh-checkinStatus", role: "alert" },
         "⚠️ 宿主仍在运行旧代码（没有定时签到接口）。请完全退出并重新打开 DSH，之后这里才会显示「下次执行」时间。"
       );
     }
-    return React10.createElement(
+    return React13.createElement(
       "div",
       { className: "dim-jh-checkinStatus" },
-      React10.createElement("div", null, `下次执行：${formatNextRunAt(a.nextRunAt, Date.now())}`),
+      React13.createElement("div", null, `下次执行：${formatNextRunAt(a.nextRunAt, Date.now())}`),
       // ★ 逐渠道水位线：这个时段还有渠道没领到（典型：10:00 才刷新额度的渠道）。
       //   宿主会按退避重试它们，界面必须说出来 —— 否则用户只看到「下次执行 21:00」
       //   却不知道 10:00 那批还要再过一会儿才会领到。
-      typeof a.pendingSlot === "string" && a.pendingSlot !== "" ? React10.createElement("div", null, `有渠道待补（${a.pendingSlot.slice(11, 16)} 那一轮），正在自动重试`) : null,
-      a.lastResult === "" ? null : React10.createElement("div", null, `上次：${a.lastResult}`)
+      typeof a.pendingSlot === "string" && a.pendingSlot !== "" ? React13.createElement("div", null, `有渠道待补（${a.pendingSlot.slice(11, 16)} 那一轮），正在自动重试`) : null,
+      a.lastResult === "" ? null : React13.createElement("div", null, `上次：${a.lastResult}`)
     );
   }
-  return React10.createElement(
+  return React13.createElement(
     "section",
     { className: "dim-jh-page", "aria-label": "Jet Hub Provider 设置" },
     // ⚠️⚠️ **整个页头已删除**（用户 2026-11-06 要求：「将顶部的按钮功能移动
@@ -19780,7 +21311,7 @@ function JetHubPage({ rpcCall }) {
     //
     // ⚠️ `flex: none` 仍是必需的 —— `dim-jh-page` 是 column flex 且
     //    `dim-jh-layout` 带 `flex: 1`，不锁住的话提示条会被压扁（与 modal 内同款做法）。
-    checkinNotice ? React10.createElement(
+    checkinNotice ? React13.createElement(
       "div",
       {
         className: "dim-jh-probeNotice",
@@ -19788,51 +21319,51 @@ function JetHubPage({ rpcCall }) {
         role: checkinNotice.tone === "error" ? "alert" : "status",
         style: { flex: "none", margin: "12px 24px 0" }
       },
-      React10.createElement("div", null, checkinNotice.text),
+      React13.createElement("div", null, checkinNotice.text),
       // 需要用户操作的提示单列成列表（如「请先用 Qoder 官方客户端登录一次」）。
       // 复用既有的 `dim-jh-probeDetails` 样式，不引入新样式。
-      (checkinNotice.notes || []).length > 0 ? React10.createElement(
+      (checkinNotice.notes || []).length > 0 ? React13.createElement(
         "ul",
         { className: "dim-jh-probeDetails" },
-        checkinNotice.notes.map((note, index) => React10.createElement("li", { key: index }, note))
+        checkinNotice.notes.map((note, index) => React13.createElement("li", { key: index }, note))
       ) : null
     ) : null,
     // ⚠️ `inModal` 的提示交给弹窗自己渲染（见 ProviderSwitchPanel）—— 重复渲染
     // 会让同一条错误在遮罩内外各出现一次。
-    providerNotice && !providerNotice.inModal ? React10.createElement("div", {
+    providerNotice && !providerNotice.inModal ? React13.createElement("div", {
       className: "dim-jh-probeNotice",
       "data-tone": providerNotice.tone,
       role: providerNotice.tone === "error" ? "alert" : "status",
       style: { flex: "none", margin: "12px 24px 0" }
-    }, React10.createElement("div", null, providerNotice.text)) : null,
+    }, React13.createElement("div", null, providerNotice.text)) : null,
     // 全局统计带：与上面两条提示同位置（页头之后、layout 之前），
     // 所以左右边距、`flex: none` 防压扁的写法也一致。读数是异步的，
     // 首帧不渲染（见 renderGlobalStats 的 `null` 判断），避免布局先跳一次。
     renderGlobalStats(),
-    React10.createElement(
+    React13.createElement(
       "div",
       { className: "dim-jh-layout" },
       // ⚠️ 侧边栏分成「可滚动的开关列表」+「固定的底部操作行」两段：
       //    `.dim-jh-rail` 本身是 `display: grid`（每个 tab 一个格子、gap 8px），
       //    直接塞操作行会让它变成「又一个 tab」。包一层 flex 列之后，列表
       //    自己滚、操作行永远贴在底部。
-      React10.createElement(
+      React13.createElement(
         "nav",
         { className: "dim-jh-rail", role: "tablist", "aria-label": "Provider 导航" },
-        React10.createElement(
+        React13.createElement(
           "div",
           { className: "dim-jh-railScroll" },
           renderRail()
         ),
         renderRailActions()
       ),
-      React10.createElement(
+      React13.createElement(
         "main",
         {
           className: "dim-jh-panel",
           role: "tabpanel"
         },
-        PROVIDERS.map((p) => p.id === selected ? p.id === "aggregate" ? React10.createElement(AggregatePanel, {
+        PROVIDERS.map((p) => p.id === selected ? p.id === "aggregate" ? React13.createElement(AggregatePanel, {
           key: p.id + "-" + version,
           rpcCall,
           // 聚合页头也要「启用/关闭」开关（2026-11-20 用户要求），
@@ -19840,10 +21371,12 @@ function JetHubPage({ rpcCall }) {
           providerStatuses,
           providerBusy,
           onToggleProvider: toggleProvider2
-        }) : React10.createElement(ProviderPanel, {
+        }) : React13.createElement(ProviderPanel, {
           key: p.id + "-" + version,
           provider: p.id,
           rpcCall,
+          networkState,
+          onNetworkSaved,
           // 标题行右侧的「供应商开关」：状态从页面级 `providerStatuses` 取，
           // 点击走页面级 `toggleProvider`（带 confirm + 重拉状态 + 重挂载面板）。
           providerStatuses,
@@ -19854,14 +21387,14 @@ function JetHubPage({ rpcCall }) {
     ),
     // 「供应商开关」以 modal 渲染：它是覆盖层，放在布局之后只是组件树的书写顺序
     // （与账号面板里的模型列表同款做法）。关闭即不挂载，避免常驻一份开关列表。
-    showProviderSwitches ? React10.createElement(ProviderSwitchPanel, {
+    showProviderSwitches ? React13.createElement(ProviderSwitchPanel, {
       providers: PROVIDERS,
       statuses: providerStatuses,
       statusFailed: providerStatusFailed,
       busyIds: providerBusy,
       onToggle: toggleProvider2,
       onReload: loadProviderStatuses,
-      onClose: () => setShowProviderSwitches(false),
+      onClose: closeProviderSwitches,
       order: providerOrder,
       onCommitOrder: commitProviderOrder,
       reordering: providerReordering,
@@ -19874,7 +21407,7 @@ function JetHubPage({ rpcCall }) {
     }) : null,
     // 同款做法：网关开关也是覆盖层，且与「供应商开关」互斥 —— 两者都是
     // `position: fixed` 的全屏弹窗，同时打开会叠在一起、ESC 只关掉后挂载的那个。
-    showGateway ? React10.createElement(GatewayPanel, {
+    showGateway ? React13.createElement(GatewayPanel, {
       status: gatewayStatus,
       busy: gatewayBusy,
       notice: gatewayNotice,
@@ -19886,7 +21419,7 @@ function JetHubPage({ rpcCall }) {
     }) : null,
     // 「Token 用量」弹窗：同样是覆盖层（createElement 形式 —— 与其它弹窗
     // 同一理由，见 OpencodeProxyModal 上方的 hook 计数事故注释）。
-    showTokenLedger ? React10.createElement(TokenLedgerPanel, {
+    showTokenLedger ? React13.createElement(TokenLedgerPanel, {
       rpcCall,
       onClose: () => setShowTokenLedger(false)
     }) : null,
@@ -20390,7 +21923,7 @@ function startCarrierContribution(options = {}) {
 }
 
 // plugin-src/client/usage-badge.js
-var React11 = __toESM(require("react"), 1);
+var React14 = __toESM(require("react"), 1);
 var import_react_dom = require("react-dom");
 
 // plugin-src/client/badge-model.js
@@ -20641,6 +22174,8 @@ function sumAvailableCredits(accounts, opts) {
   if (opts?.locked !== true) return null;
   const rows = Array.isArray(accounts) ? accounts : [];
   if (rows.length === 0) return null;
+  const imminentFloor = Number.isFinite(opts.imminentFloor) ? opts.imminentFloor : 0;
+  const expiringFloor = Number.isFinite(opts.expiringFloor) ? opts.expiringFloor : 0;
   let total = 0;
   let seen = false;
   for (const row of rows) {
@@ -20648,9 +22183,12 @@ function sumAvailableCredits(accounts, opts) {
     if (!Array.isArray(packages)) continue;
     const unit = packages.find((pkg) => pkg && pkg.unit)?.unit;
     if (unit === QUOTA_UNIT) return null;
-    const split = splitCreditsByExpiry(packages, opts.windowDays, void 0, opts.imminentDays);
+    const split = splitCreditsByExpiry(packages, opts.windowDays, opts?.now, opts.imminentDays);
     if (split == null) continue;
-    total += (split.shortTerm ?? 0) + (split.imminent ?? 0);
+    const countsImminent = (split.imminent ?? 0) > imminentFloor;
+    const countsShortTerm = (split.shortTerm ?? 0) > expiringFloor;
+    if (countsShortTerm) total += split.shortTerm ?? 0;
+    if (countsImminent) total += split.imminent ?? 0;
     seen = true;
   }
   return seen ? total : null;
@@ -20658,11 +22196,14 @@ function sumAvailableCredits(accounts, opts) {
 function backendOrderTierIsUsable(tier) {
   return tier !== CREDIT_ORDER_TIER.none;
 }
-function backendOrderTier(split, allowPermanent) {
+function backendOrderTier(split, allowPermanent, imminentFloor = 0, expiringFloor = 0) {
   if (split == null) return CREDIT_ORDER_TIER.none;
   const positive = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
-  if (positive(split.imminent) > 0) return CREDIT_ORDER_TIER.imminent;
-  if (positive(split.expiring) > 0) return CREDIT_ORDER_TIER.expiring;
+  const floor = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+  const imminent = positive(split.imminent);
+  const pureShortTerm = Math.max(0, positive(split.expiring) - imminent);
+  if (imminent > floor(imminentFloor)) return CREDIT_ORDER_TIER.imminent;
+  if (pureShortTerm > floor(expiringFloor)) return CREDIT_ORDER_TIER.expiring;
   if (allowPermanent === false) return CREDIT_ORDER_TIER.none;
   if (positive(split.permanent) > 0 || positive(split.longTerm) > 0) return CREDIT_ORDER_TIER.permanent;
   return CREDIT_ORDER_TIER.none;
@@ -20775,6 +22316,8 @@ function creditOrderOptionsOf(input) {
   };
   if (Number.isFinite(source.windowDays)) options.windowDays = source.windowDays;
   if (Number.isFinite(source.imminentDays)) options.imminentDays = source.imminentDays;
+  if (Number.isFinite(source.imminentFloor)) options.imminentFloor = source.imminentFloor;
+  if (Number.isFinite(source.expiringFloor)) options.expiringFloor = source.expiringFloor;
   return { ...options, ...rotationOrderOptionsOf(source.rotationState) };
 }
 function orderCreditRows(rows, options = {}) {
@@ -20786,13 +22329,15 @@ function orderCreditRows(rows, options = {}) {
   const windowDays = Number.isFinite(options.windowDays) ? options.windowDays : void 0;
   const imminentDays = Number.isFinite(options.imminentDays) ? options.imminentDays : void 0;
   const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const imminentFloor = Number.isFinite(options.imminentFloor) ? options.imminentFloor : 0;
+  const expiringFloor = Number.isFinite(options.expiringFloor) ? options.expiringFloor : 0;
   const tierOf = (row) => {
     const packages = row?.balance?.packages;
     if (!Array.isArray(packages)) return CREDIT_ORDER_TIER.none;
     const unit = packages.find((pkg) => pkg && pkg.unit)?.unit;
     if (unit === QUOTA_UNIT) return CREDIT_ORDER_TIER.none;
     const split = splitCreditsByExpiry(packages, windowDays, now, imminentDays);
-    return backendOrderTier(split, allowPermanent);
+    return backendOrderTier(split, allowPermanent, imminentFloor, expiringFloor);
   };
   const decorated = copy.map((row, index) => ({
     row,
@@ -20807,7 +22352,7 @@ function orderCreditRows(rows, options = {}) {
     const unit = packages.find((pkg) => pkg && pkg.unit)?.unit;
     if (unit === QUOTA_UNIT) return CREDIT_ORDER_TIER.none;
     const split = splitCreditsByExpiry(packages, windowDays, now, imminentDays);
-    return backendOrderTier(split, true);
+    return backendOrderTier(split, true, imminentFloor, expiringFloor);
   };
   const enabledAccountIds = Array.isArray(options.enabledAccountIds) ? options.enabledAccountIds : [];
   const ordered = typeof startId === "string" && startId.length > 0 ? rotateRows(
@@ -20939,6 +22484,39 @@ function formatUpdatedAt(ms) {
   return `${at.getFullYear()}/${at.getMonth() + 1}/${at.getDate()} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
 }
 
+// plugin-src/client/credit-floor-pure.js
+function floorOf(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+function numOf(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function expiringUsableOf(packages, params, now) {
+  if (!Array.isArray(packages)) return void 0;
+  const split = splitCreditsByExpiry(packages, params.windowDays, now, params.imminentDays);
+  if (split == null) return void 0;
+  const imminent = numOf(split.imminent);
+  const expiring = numOf(split.expiring);
+  const pureShortTerm = Math.max(0, expiring - imminent);
+  const countsImminent = imminent > floorOf(params.imminentFloor);
+  const countsShortTerm = pureShortTerm > floorOf(params.expiringFloor);
+  return countsImminent || countsShortTerm ? expiring : 0;
+}
+function startTierOf(packages, params, allowPermanent, now) {
+  if (!Array.isArray(packages)) return null;
+  const unit = packages.find((pkg) => pkg && pkg.unit)?.unit;
+  if (unit === QUOTA_UNIT) return null;
+  const split = splitCreditsByExpiry(packages, params.windowDays, now, params.imminentDays);
+  if (split == null) return CREDIT_ORDER_TIER.none;
+  return backendOrderTier(
+    split,
+    allowPermanent,
+    floorOf(params.imminentFloor),
+    floorOf(params.expiringFloor)
+  );
+}
+
 // plugin-src/client/usage-badge.js
 var POPOVER_ANCHOR_STYLE = Object.freeze({
   position: "absolute",
@@ -21025,11 +22603,11 @@ var ROTATION_TIP_SELECT = "选择从哪个账号开始轮换（仅当前会话�
 var RESOLVE_RETRY_DELAYS = [300, 700, 1500, 2e3];
 function UsageBadge(props) {
   const resolveDirectory = props.resolveDirectory;
-  const [directory, setDirectory] = React11.useState(null);
-  const resolvedRef = React11.useRef(false);
-  const [closed, setClosed] = React11.useState(false);
-  const snapshotErrorRef = React11.useRef(false);
-  React11.useEffect(() => {
+  const [directory, setDirectory] = React14.useState(null);
+  const resolvedRef = React14.useRef(false);
+  const [closed, setClosed] = React14.useState(false);
+  const snapshotErrorRef = React14.useRef(false);
+  React14.useEffect(() => {
     if (typeof resolveDirectory !== "function") return void 0;
     if (resolvedRef.current) return void 0;
     let alive = true;
@@ -21079,7 +22657,7 @@ function UsageBadge(props) {
       return void 0;
     }
   };
-  const state = React11.useSyncExternalStore(
+  const state = React14.useSyncExternalStore(
     // ⚠️ 订阅要**真的转发 onChange**（用户切模型时徽标跟着更新）；
     // try/catch 只为把「订阅时才发现抛错」这一类也收进徽标内部。
     (onChange) => {
@@ -21099,9 +22677,9 @@ function UsageBadge(props) {
   let provider = rawProvider;
   const modelId = state?.current?.model;
   const readActiveProvider = props.readActiveProvider;
-  const [activeProvider, setActiveProvider] = React11.useState(null);
+  const [activeProvider, setActiveProvider] = React14.useState(null);
   const isAggregate = provider === AGGREGATE_PROVIDER_ID;
-  React11.useEffect(() => {
+  React14.useEffect(() => {
     if (!isAggregate || typeof readActiveProvider !== "function") return void 0;
     let alive = true;
     let timer = null;
@@ -21120,7 +22698,7 @@ function UsageBadge(props) {
       if (timer !== null) clearInterval(timer);
     };
   }, [isAggregate, readActiveProvider, modelId]);
-  React11.useEffect(() => {
+  React14.useEffect(() => {
     const readProviderClosed = props.readProviderClosed;
     if (typeof readProviderClosed !== "function") {
       setClosed(false);
@@ -21149,61 +22727,61 @@ function UsageBadge(props) {
     provider = resolveBadgeProvider(provider, activeProvider === null ? null : { provider: activeProvider });
   }
   if (isAggregate && provider === null) {
-    return React11.createElement("span", {
+    return React14.createElement("span", {
       className: "dim-jh-badgePending",
       role: "status",
       title: "聚合（跨渠道）：尚未发出过请求，还不知道会走哪个渠道。发送一条消息后这里会显示实际使用的渠道与积分。"
     }, [
-      React11.createElement("span", { key: "dot", className: "dim-jh-badgeDot", "data-tone": "muted" }),
-      React11.createElement("span", { key: "text" }, "聚合 · 待首次请求")
+      React14.createElement("span", { key: "dot", className: "dim-jh-badgeDot", "data-tone": "muted" }),
+      React14.createElement("span", { key: "text" }, "聚合 · 待首次请求")
     ]);
   }
   if (typeof provider !== "string" || provider.length === 0) return null;
   if (provider === AUTO_PROVIDER_ID) {
-    return React11.createElement(UsageBadgeActive, { ...props, provider });
+    return React14.createElement(UsageBadgeActive, { ...props, provider });
   }
   if (!supportsCreditBalance(provider)) return null;
   if (closed) return null;
-  return React11.createElement(UsageBadgeActive, { ...props, provider });
+  return React14.createElement(UsageBadgeActive, { ...props, provider });
 }
 function UsageBadgeActive(props) {
-  const { provider, providerLabel: providerLabel2, readBadge, writePreference, setAutoCheckin, dismissAutoCheckin, claimCredits } = props;
+  const { provider, providerLabel: providerLabel2, readBadge, writePreference, setAutoCheckin, dismissAutoCheckin, claimCredits, readCheckinTargets } = props;
   const { sessionId, readRotation, writeRotation } = props;
   const readStrictManualOrder = props.readStrictManualOrder;
   const label = providerLabel2(provider);
-  const [snapshot, setSnapshot] = React11.useState(null);
-  const [failed, setFailed] = React11.useState(false);
-  const [readError, setReadError] = React11.useState("");
-  const [busy, setBusy] = React11.useState(false);
-  const [open, setOpen] = React11.useState(false);
-  const [preference, setPreference] = React11.useState(null);
-  const [prefError, setPrefError] = React11.useState("");
-  const [rotationState, setRotationState] = React11.useState(null);
-  const [modelInfo, setModelInfo] = React11.useState(null);
-  const [strictManualOrder, setStrictManualOrder] = React11.useState(false);
-  const [rotationError, setRotationError] = React11.useState("");
-  const [rotationBusy, setRotationBusy] = React11.useState(false);
-  const [autoError, setAutoError] = React11.useState("");
-  const [claiming, setClaiming] = React11.useState(null);
-  const [claimProgress, setClaimProgress] = React11.useState(null);
-  const [claimNotice, setClaimNotice] = React11.useState(null);
-  const [creditsExpanded, setCreditsExpanded] = React11.useState(false);
-  const [activeTab, setActiveTab] = React11.useState("credits");
-  const root = React11.useRef(null);
-  const popRef = React11.useRef(null);
-  const creditsPaneHeightRef = React11.useRef(0);
-  const creditsPanelRef = React11.useRef(null);
-  React11.useLayoutEffect(() => {
+  const [snapshot, setSnapshot] = React14.useState(null);
+  const [failed, setFailed] = React14.useState(false);
+  const [readError, setReadError] = React14.useState("");
+  const [busy, setBusy] = React14.useState(false);
+  const [open, setOpen] = React14.useState(false);
+  const [preference, setPreference] = React14.useState(null);
+  const [prefError, setPrefError] = React14.useState("");
+  const [rotationState, setRotationState] = React14.useState(null);
+  const [modelInfo, setModelInfo] = React14.useState(null);
+  const [strictManualOrder, setStrictManualOrder] = React14.useState(false);
+  const [rotationError, setRotationError] = React14.useState("");
+  const [rotationBusy, setRotationBusy] = React14.useState(false);
+  const [autoError, setAutoError] = React14.useState("");
+  const [claiming, setClaiming] = React14.useState(null);
+  const [claimProgress, setClaimProgress] = React14.useState(null);
+  const [claimNotice, setClaimNotice] = React14.useState(null);
+  const [creditsExpanded, setCreditsExpanded] = React14.useState(false);
+  const [activeTab, setActiveTab] = React14.useState("credits");
+  const root = React14.useRef(null);
+  const popRef = React14.useRef(null);
+  const creditsPaneHeightRef = React14.useRef(0);
+  const creditsPanelRef = React14.useRef(null);
+  React14.useLayoutEffect(() => {
     if (activeTab !== "credits") return;
     const node = creditsPanelRef.current;
     if (node === null) return;
     const height = Math.round(node.getBoundingClientRect().height);
     if (height > 0) creditsPaneHeightRef.current = height;
   });
-  const read = React11.useRef(() => {
+  const read = React14.useRef(() => {
   });
-  const claimInFlightRef = React11.useRef(false);
-  React11.useEffect(() => {
+  const claimInFlightRef = React14.useRef(false);
+  React14.useEffect(() => {
     ensureJetHubStyles();
     if (!open) return;
     const element = popRef.current;
@@ -21213,7 +22791,7 @@ function UsageBadgeActive(props) {
       console.warn(`[jet-hub] 浮层定位异常（position=${position}）：会撑高输入区（检查 POPOVER_ANCHOR_STYLE / NARROW_POPOVER_STYLE 是否被改坏）`);
     }
   }, [open]);
-  React11.useLayoutEffect(() => {
+  React14.useLayoutEffect(() => {
     if (!open) return;
     if (isNarrowViewport()) return;
     const element = popRef.current;
@@ -21228,7 +22806,7 @@ function UsageBadgeActive(props) {
     }
     element.style.transform = shift > 0 ? `translateX(calc(-50% - ${shift}px))` : "translateX(-50%)";
   });
-  React11.useEffect(() => {
+  React14.useEffect(() => {
     setSnapshot(null);
     setFailed(false);
     setClaimNotice(null);
@@ -21239,7 +22817,7 @@ function UsageBadgeActive(props) {
     setRotationError("");
     void loadRotation();
   }, [provider]);
-  React11.useEffect(() => {
+  React14.useEffect(() => {
     let alive = true;
     let inFlight = false;
     const load = async (options = {}) => {
@@ -21284,7 +22862,7 @@ function UsageBadgeActive(props) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [provider, readBadge]);
-  React11.useEffect(() => {
+  React14.useEffect(() => {
     if (!open) return void 0;
     const onDown = (event) => {
       if (!(event.target instanceof Node)) return;
@@ -21302,7 +22880,7 @@ function UsageBadgeActive(props) {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  React11.useEffect(() => {
+  React14.useEffect(() => {
     if (claimNotice === null) return void 0;
     const ms = claimNotice.tone === "warn" ? CLAIM_NOTICE_WARN_MS : CLAIM_NOTICE_MS;
     const timer = setTimeout(() => setClaimNotice(null), ms);
@@ -21331,7 +22909,13 @@ function UsageBadgeActive(props) {
     const total = sumAvailableCredits(value?.accounts, {
       locked: value?.locked,
       windowDays: value?.windowDays,
-      imminentDays: value?.imminentDays
+      imminentDays: value?.imminentDays,
+      /**
+       * ★ **阈值也要传**（2026-11-27 上游审计 D5）。
+       * 不传 ⇒ 「可用积分」把已降档的部分也算进去 ⇒ 徽标数字骗人。
+       */
+      imminentFloor: value?.imminentFloor,
+      expiringFloor: value?.expiringFloor
     });
     return total === null ? null : formatUnits(total, creditGroup.unit);
   })();
@@ -21362,7 +22946,8 @@ function UsageBadgeActive(props) {
     const slots = Array.isArray(auto?.times) && auto.times.length === 2 ? auto.times.join(" / ") : "设定时刻";
     if (auto === void 0) return `${what}：状态读取中…`;
     if (auto.enabled !== true) {
-      return `${what}（当前：关闭）—— 点击开启后，每天 ${slots} 会自动为全部渠道签到`;
+      const scope = auto?.onlyOpenProviders === true ? "已开启且有启用账号的渠道" : "全部渠道";
+      return `${what}（当前：关闭）—— 点击开启后，每天 ${slots} 会自动为${scope}签到`;
     }
     if (auto.running === true) return `${what}（当前：开启，正在执行）—— 串行遍历有账号的渠道，请稍候`;
     const last = auto.lastResult === "" ? "" : `；上次：${auto.lastResult}`;
@@ -21415,7 +23000,18 @@ function UsageBadgeActive(props) {
     }
     claimInFlightRef.current = true;
     try {
-      const providers = checkinProviders();
+      let providers;
+      try {
+        const target = await readCheckinTargets();
+        providers = Array.isArray(target?.providers) ? target.providers : [];
+      } catch (error) {
+        setClaimNotice({ tone: "warn", text: error?.message || "读取可签到渠道失败", notes: [] });
+        return;
+      }
+      if (providers.length === 0) {
+        setClaimNotice({ tone: "ok", text: "全部渠道：没有已开启且存在启用账号的可签到渠道", notes: [] });
+        return;
+      }
       setClaiming("all");
       setClaimNotice(null);
       setClaimProgress({ done: 0, total: providers.length });
@@ -21476,12 +23072,12 @@ function UsageBadgeActive(props) {
   const tone = failed && snapshot === null ? "error" : view.tone;
   const title = [view.text, view.incompleteNote, view.failureReason].filter((part) => part !== "").join("\n");
   const ariaLabel = `${label} 用量：${view.text}${view.incompleteNote === "" ? "" : `（${view.incompleteNote}）`}`;
-  const collapsed = React11.createElement("span", { key: "text", className: "dim-jh-badgeText" }, [
-    React11.createElement("span", { key: "name", className: "dim-jh-badgeName" }, view.name),
-    React11.createElement("span", { key: "sep", className: "dim-jh-badgeSep" }, "•"),
+  const collapsed = React14.createElement("span", { key: "text", className: "dim-jh-badgeText" }, [
+    React14.createElement("span", { key: "name", className: "dim-jh-badgeName" }, view.name),
+    React14.createElement("span", { key: "sep", className: "dim-jh-badgeSep" }, "•"),
     // 空串时**不渲染**该节点：留一个空 span 会白吃一个 5px 的 gap
     //（.dim-jh-badgeText 用的是 .dim-jh-badgeBtn 的 gap）。只有套餐模式有中段。
-    view.detail === "" ? null : React11.createElement("span", { key: "detail", className: "dim-jh-badgeDetail" }, view.detail),
+    view.detail === "" ? null : React14.createElement("span", { key: "detail", className: "dim-jh-badgeDetail" }, view.detail),
     // ⚠️ 类名是 Reading 而**不是** Value：.dim-jh-badgeValue 已被弹窗里的读数占用
     //（那条规则带 font-weight:600，且排在样式表更后面 —— 同名会让胶囊里的数字
     // 被静默加粗、并拿到 flex:none 而无法收缩）。
@@ -21505,7 +23101,7 @@ function UsageBadgeActive(props) {
      * ⚠️ 胶囊的 `title` 已经用于「三段拼接」（读数→不完整说明→失败原因），
      *    故这里**不能覆盖**它 —— 而是把可用说明**插到最前面**再拼原有的。
      */
-    availableReadingText === null ? React11.createElement("span", { key: "value", className: "dim-jh-badgeReading" }, view.reading) : React11.createElement("span", {
+    availableReadingText === null ? React14.createElement("span", { key: "value", className: "dim-jh-badgeReading" }, view.reading) : React14.createElement("span", {
       key: "value",
       className: "dim-jh-badgeReading",
       title: [
@@ -21515,13 +23111,13 @@ function UsageBadgeActive(props) {
         "未锁定时可用即等于总计，故不单独显示"
       ].join("\n")
     }, [
-      React11.createElement(
+      React14.createElement(
         "span",
         { key: "av", className: "dim-jh-badgeAvail" },
         `可用 ${availableReadingText}积分`
       ),
-      React11.createElement("span", { key: "sl", className: "dim-jh-badgeReadingSlash" }, "/"),
-      React11.createElement("span", { key: "tot" }, view.reading)
+      React14.createElement("span", { key: "sl", className: "dim-jh-badgeReadingSlash" }, "/"),
+      React14.createElement("span", { key: "tot" }, view.reading)
     ]),
     /**
      * 「这个数字不完整」的标记（用户 2026-10-03 要求）。
@@ -21535,7 +23131,7 @@ function UsageBadgeActive(props) {
      * ⚠️ `aria-hidden` 是**故意**的：同一句话已经并进按钮的 `aria-label`，
      * 不隐藏会被读屏念两遍。鼠标用户的解释走 `title`。
      */
-    view.incompleteNote === "" ? null : React11.createElement("span", {
+    view.incompleteNote === "" ? null : React14.createElement("span", {
       key: "incomplete",
       className: "dim-jh-badgeWarn",
       title: view.incompleteNote,
@@ -21557,12 +23153,12 @@ function UsageBadgeActive(props) {
      * ⚠️ 账号数为 0 时不渲染（「共 0 帐号」是噪音，弹窗里已有更明确的空态文案）。
      * ⚠️ `aria-hidden`：同样的信息已在 `title` 里，读屏念两遍是噪音。
      */
-    rotationState === null || rotationState.selectedPosition === null ? React11.createElement("span", {
+    rotationState === null || rotationState.selectedPosition === null ? React14.createElement("span", {
       key: "pos",
       className: "dim-jh-badgeCount",
       title: "当前轮换起点：默认（不指定）",
       "aria-hidden": "true"
-    }, "默认") : React11.createElement("span", {
+    }, "默认") : React14.createElement("span", {
       key: "pos",
       className: "dim-jh-badgeCount",
       /**
@@ -21583,7 +23179,7 @@ function UsageBadgeActive(props) {
       title: rotationState.selectedAccountName === null || rotationState.selectedAccountName === void 0 ? `当前轮换起点：位次 ${rotationState.selectedPosition}` : `当前轮换起点：位次 ${rotationState.selectedPosition} · ${rotationState.selectedAccountName}`,
       "aria-hidden": "true"
     }, rotationState.selectedAccountName === null || rotationState.selectedAccountName === void 0 ? `位次 ${rotationState.selectedPosition}` : `位次 ${rotationState.selectedPosition} · ${rotationState.selectedAccountName}`),
-    view.accountCount > 0 ? React11.createElement("span", {
+    view.accountCount > 0 ? React14.createElement("span", {
       key: "cnt",
       className: "dim-jh-badgeCount",
       title: `该渠道账号池共 ${view.accountCount} 个账号`,
@@ -21591,13 +23187,13 @@ function UsageBadgeActive(props) {
     }, `· 共 ${view.accountCount} 帐号`) : null
   ]);
   const isSubagentBadge = rotationState !== null && rotationState.selectedAccountName !== null;
-  const modelPill = isSubagentBadge && modelInfo !== null ? React11.createElement("span", {
+  const modelPill = isSubagentBadge && modelInfo !== null ? React14.createElement("span", {
     key: "model",
     className: "dim-jh-badgeModelPill",
     title: modelInfo.effort === null ? `子代理当前模型：${modelInfo.model}` : `子代理当前模型：${modelInfo.model}（思考强度 ${modelInfo.effort}）`,
     "aria-hidden": "true"
   }, [
-    React11.createElement(
+    React14.createElement(
       "span",
       { key: "m", className: "dim-jh-badgeModelName" },
       /**
@@ -21606,10 +23202,10 @@ function UsageBadgeActive(props) {
        */
       rotationState?.modelName ?? modelInfo.model
     ),
-    modelInfo.effort === null ? null : React11.createElement("span", { key: "e", className: "dim-jh-badgeModelEffort" }, modelInfo.effort)
+    modelInfo.effort === null ? null : React14.createElement("span", { key: "e", className: "dim-jh-badgeModelEffort" }, modelInfo.effort)
   ]) : null;
-  return React11.createElement("div", { className: "dim-jh-badge", ref: root }, [
-    React11.createElement("button", {
+  return React14.createElement("div", { className: "dim-jh-badge", ref: root }, [
+    React14.createElement("button", {
       key: "btn",
       type: "button",
       className: "dim-jh-badgeBtn",
@@ -21618,7 +23214,7 @@ function UsageBadgeActive(props) {
       title,
       onClick: () => setOpen((was) => !was)
     }, [
-      React11.createElement("span", { key: "dot", className: "dim-jh-badgeDot", "data-tone": tone }),
+      React14.createElement("span", { key: "dot", className: "dim-jh-badgeDot", "data-tone": tone }),
       collapsed
     ]),
     open ? renderPopover() : null,
@@ -21627,9 +23223,9 @@ function UsageBadgeActive(props) {
   function renderPopover() {
     const stamp = snapshot === null ? "" : formatUpdatedAt(value?.generatedAt ?? snapshot.at);
     const children = [
-      React11.createElement("div", { key: "head", className: "dim-jh-badgeHead" }, [
-        React11.createElement("span", { key: "dot", className: "dim-jh-badgeDot", "data-tone": tone }),
-        React11.createElement("span", { key: "title", className: "dim-jh-badgeTitle" }, label),
+      React14.createElement("div", { key: "head", className: "dim-jh-badgeHead" }, [
+        React14.createElement("span", { key: "dot", className: "dim-jh-badgeDot", "data-tone": tone }),
+        React14.createElement("span", { key: "title", className: "dim-jh-badgeTitle" }, label),
         /**
          * ★ **页签切换器**（用户 2026-11-18 指定的位置：标题右侧、自动按钮左侧）。
          *
@@ -21637,12 +23233,12 @@ function UsageBadgeActive(props) {
          * 由 CSS 的 `.dim-jh-badgeAt` 承担），故页签紧跟标题即可，无需额外定位。
          */
         renderTabs(),
-        React11.createElement(
+        React14.createElement(
           "span",
           { key: "at", className: "dim-jh-badgeAt" },
           snapshot === null ? "读取中…" : `${stamp === "" ? "已读取" : stamp}${value?.cached === true ? " · 缓存" : ""}`
         ),
-        React11.createElement("button", {
+        React14.createElement("button", {
           key: "auto",
           type: "button",
           className: "dim-jh-badgeAuto",
@@ -21654,8 +23250,8 @@ function UsageBadgeActive(props) {
           onClick: () => {
             void onToggleAutoCheckin();
           }
-        }, auto?.running === true ? "…" : React11.createElement("span", { className: "dim-jh-badgeAutoDot" })),
-        React11.createElement("button", {
+        }, auto?.running === true ? "…" : React14.createElement("span", { className: "dim-jh-badgeAutoDot" })),
+        React14.createElement("button", {
           key: "refresh",
           type: "button",
           className: "dim-jh-badgeRefresh",
@@ -21667,7 +23263,7 @@ function UsageBadgeActive(props) {
       ]),
       // 开关写入失败时单独一行说明：它属于设置写入，混进偏好那行会让人以为
       // 是「显示偏好」没保存。
-      autoError === "" ? null : React11.createElement("div", { key: "autoErr", className: "dim-jh-badgeFail", role: "alert" }, autoError)
+      autoError === "" ? null : React14.createElement("div", { key: "autoErr", className: "dim-jh-badgeFail", role: "alert" }, autoError)
       /**
        * ★ **工具行：轮换起点 + 三个显示偏好页签，同一行**（2026-11-18 用户要求）。
        *
@@ -21695,7 +23291,7 @@ function UsageBadgeActive(props) {
        */
     ];
     if (snapshot === null) {
-      children.push(React11.createElement("div", {
+      children.push(React14.createElement("div", {
         key: "placeholder",
         className: failed ? "dim-jh-badgeFail" : "dim-jh-badgeNote",
         role: failed ? "alert" : void 0
@@ -21709,14 +23305,14 @@ function UsageBadgeActive(props) {
   function renderTabContent() {
     if (activeTab === "claim") {
       const minH = creditsPaneHeightRef.current;
-      return React11.createElement("div", {
+      return React14.createElement("div", {
         key: "tabClaim",
         className: "dim-jh-badgeTabPanel",
         role: "tabpanel",
         ...minH > 0 ? { style: { minHeight: `${minH}px` } } : {}
       }, [renderClaim()]);
     }
-    return React11.createElement("div", {
+    return React14.createElement("div", {
       key: "tabCredits",
       className: "dim-jh-badgeTabPanel",
       role: "tabpanel",
@@ -21748,7 +23344,7 @@ function UsageBadgeActive(props) {
       const next = TABS[(idx + delta + TABS.length) % TABS.length][0];
       setActiveTab(next);
     };
-    return React11.createElement("div", {
+    return React14.createElement("div", {
       key: "tabs",
       className: "dim-jh-badgeTabs",
       role: "tablist",
@@ -21763,7 +23359,7 @@ function UsageBadgeActive(props) {
           move(1);
         }
       }
-    }, TABS.map(([key, label2]) => React11.createElement("button", {
+    }, TABS.map(([key, label2]) => React14.createElement("button", {
       key,
       type: "button",
       className: "dim-jh-badgeTab",
@@ -21777,7 +23373,7 @@ function UsageBadgeActive(props) {
   function wrapPopover(children) {
     const narrow = isNarrowViewport();
     if (!narrow) {
-      return React11.createElement("div", {
+      return React14.createElement("div", {
         className: "dim-jh-badgePop",
         style: POPOVER_ANCHOR_STYLE,
         ref: popRef
@@ -21790,7 +23386,7 @@ function UsageBadgeActive(props) {
       // 直接用 CSS 变量名作 key。
       "--dsh-composer-height": `${composerHeight}px`
     };
-    const node = React11.createElement("div", {
+    const node = React14.createElement("div", {
       className: "dim-jh-badgePop",
       style,
       ref: popRef
@@ -21891,12 +23487,8 @@ function UsageBadgeActive(props) {
   function tierAtSelectionOf(accountId) {
     const row = (Array.isArray(value?.accounts) ? value.accounts : []).find((r) => r?.accountId === accountId || r?.id === accountId);
     const packages = row?.balance?.packages;
-    if (!Array.isArray(packages)) return void 0;
-    const unit = packages.find((pkg) => pkg && pkg.unit)?.unit;
-    if (unit === QUOTA_UNIT) return void 0;
-    const split = splitCreditsByExpiry(packages, value?.windowDays, Date.now(), value?.imminentDays);
-    if (split === null || split === void 0) return void 0;
-    const tier = backendOrderTier(split, true);
+    const tier = startTierOf(packages, value ?? {}, true, Date.now());
+    if (tier === null) return void 0;
     if (tier === CREDIT_ORDER_TIER.imminent) return "imminent";
     if (tier === CREDIT_ORDER_TIER.expiring) return "expiring";
     if (tier === CREDIT_ORDER_TIER.permanent) return "permanent";
@@ -21936,9 +23528,7 @@ function UsageBadgeActive(props) {
     if (row === void 0) return void 0;
     const packages = row?.balance?.packages;
     if (!Array.isArray(packages)) return void 0;
-    const split = splitCreditsByExpiry(packages, value?.windowDays, void 0, value?.imminentDays);
-    if (split == null) return void 0;
-    return split.expiring;
+    return expiringUsableOf(packages, value ?? {}, void 0);
   }
   function reasonSuffix(reason) {
     switch (reason) {
@@ -21976,37 +23566,37 @@ function UsageBadgeActive(props) {
   function renderRotation() {
     if (!supportsRotation(provider)) return null;
     if (typeof sessionId !== "string" || sessionId.length === 0) {
-      return React11.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
-        React11.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
-        React11.createElement("span", { key: "e", className: "dim-jh-badgeNote" }, "本会话未拿到会话标识，暂不可用")
+      return React14.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
+        React14.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
+        React14.createElement("span", { key: "e", className: "dim-jh-badgeNote" }, "本会话未拿到会话标识，暂不可用")
       ]);
     }
     if (rotationError !== "") {
-      return React11.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
-        React11.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
-        React11.createElement("span", { key: "e", className: "dim-jh-badgeFail" }, rotationError)
+      return React14.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
+        React14.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
+        React14.createElement("span", { key: "e", className: "dim-jh-badgeFail" }, rotationError)
       ]);
     }
     if (rotationState === null) {
-      return React11.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
-        React11.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
-        React11.createElement("span", { key: "e", className: "dim-jh-badgeRotationHint" }, "读取中…")
+      return React14.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
+        React14.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
+        React14.createElement("span", { key: "e", className: "dim-jh-badgeRotationHint" }, "读取中…")
       ]);
     }
     const accounts = rotationState.accounts;
     if (accounts.length === 0) {
-      return React11.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
-        React11.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
-        React11.createElement("span", { key: "e", className: "dim-jh-badgeNote" }, "该渠道还没有账号")
+      return React14.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
+        React14.createElement("span", { key: "l", className: "dim-jh-badgeRotationLabel" }, "轮换起点"),
+        React14.createElement("span", { key: "e", className: "dim-jh-badgeNote" }, "该渠道还没有账号")
       ]);
     }
     const selected = rotationState.selectedPosition === null || rotationState.selectedPosition === void 0 ? "" : String(rotationState.selectedPosition);
     const options = [
-      React11.createElement("option", { key: "__default__", value: "" }, "默认. 不指定，保持默认"),
+      React14.createElement("option", { key: "__default__", value: "" }, "默认. 不指定，保持默认"),
       ...accounts.map((account) => {
         const reason = reasonOf(account);
         const positionValue = String(account.position);
-        return React11.createElement("option", {
+        return React14.createElement("option", {
           key: account.id,
           value: positionValue,
           // ⚠️ 禁用项仍要能被 `select` 显示为当前值（若用户之前选过、而它现在不可用）
@@ -22024,19 +23614,13 @@ function UsageBadgeActive(props) {
     const creditRowTierOf = (accountId) => {
       const row = (Array.isArray(value?.accounts) ? value.accounts : []).find((r) => r?.accountId === accountId || r?.id === accountId);
       const packages = row?.balance?.packages;
-      if (!Array.isArray(packages)) return null;
-      const unit = packages.find((pkg) => pkg && pkg.unit)?.unit;
-      if (unit === QUOTA_UNIT) return null;
-      return backendOrderTier(
-        splitCreditsByExpiry(packages, value?.windowDays, Date.now(), value?.imminentDays),
-        value?.locked !== true
-      );
+      return startTierOf(packages, value ?? {}, value?.locked !== true, Date.now());
     };
     const startTier = currentAccount === void 0 || currentReason !== null ? null : creditRowTierOf(currentAccount.id);
     const startHint = rotationStartHint(startTier);
     const tierShiftHint = rotationTierShiftHint(rotationState.tierAtSelection, startTier);
-    return React11.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
-      React11.createElement("span", {
+    return React14.createElement("div", { key: "rotation", className: "dim-jh-badgeRotation" }, [
+      React14.createElement("span", {
         key: "l",
         className: "dim-jh-badgeRotationLabel",
         // 完整说明挂在**标签**上：`<select>` 的 `title` 在下拉展开时浏览器不显示，
@@ -22051,14 +23635,14 @@ function UsageBadgeActive(props) {
        * ⚠️ 刻意**不加 `onClick`** —— 点了没反应比没有图标更困惑（本仓记过这条）。
        * `role="img"` + `aria-label` 让读屏也能拿到说明。
        */
-      React11.createElement("span", {
+      React14.createElement("span", {
         key: "info",
         className: "dim-jh-badgeRotationInfo",
         role: "img",
         "aria-label": ROTATION_TIP_LABEL,
         title: ROTATION_TIP_LABEL
       }, "ⓘ"),
-      React11.createElement("select", {
+      React14.createElement("select", {
         key: "sel",
         className: "dim-jh-badgeSelect",
         value: selected,
@@ -22069,8 +23653,8 @@ function UsageBadgeActive(props) {
           void onPickRotation(event.target.value);
         }
       }, options),
-      rotationState.stale ? React11.createElement("span", { key: "stale", className: "dim-jh-badgeFail" }, "已失效，请重选") : null,
-      currentReason === null || rotationState.stale ? null : React11.createElement(
+      rotationState.stale ? React14.createElement("span", { key: "stale", className: "dim-jh-badgeFail" }, "已失效，请重选") : null,
+      currentReason === null || rotationState.stale ? null : React14.createElement(
         "div",
         { key: "hint", className: "dim-jh-badgeNote" },
         `账号当前不可用${reasonSuffix(currentReason)}，已自动从下一个开始`
@@ -22113,7 +23697,7 @@ function UsageBadgeActive(props) {
        * ⚠️ 依赖 `tierShiftHint` 的声明顺序（它在下方 `=== null` 之前已求值）——
        *    两者都是**同步纯函数**，顺序无副作用。
        */
-      startHint === null || tierShiftHint !== null ? null : React11.createElement("div", {
+      startHint === null || tierShiftHint !== null ? null : React14.createElement("div", {
         key: "tierHint",
         className: "dim-jh-badgeRotationTierHint"
       }, startHint),
@@ -22127,24 +23711,24 @@ function UsageBadgeActive(props) {
        * 行内只保留三个关键事实（哪档用完 / 现剩哪档 / 已交回队列），
        * 完整规则移进 `title`（悬停可见）。
        */
-      tierShiftHint === null ? null : React11.createElement("div", {
+      tierShiftHint === null ? null : React14.createElement("div", {
         key: "tierShiftHint",
         className: "dim-jh-badgeRotationTierHint",
         // tooltip 补充完整规则（用户要求「有必要的地方加 tooltip」）
         title: "轮换起点规则：起点还持有选定那一档积分时，先烧它的；那一档用完后自动交回轮换队列 —— 按档位优先（临期→短期→永久）从起点往后轮流消耗其他账号，绕一圈后才再轮到它。"
       }, tierShiftHint),
-      rotationError === "" ? null : React11.createElement("span", { key: "err", className: "dim-jh-badgeFail" }, rotationError)
+      rotationError === "" ? null : React14.createElement("span", { key: "err", className: "dim-jh-badgeFail" }, rotationError)
     ]);
   }
   function renderPreference() {
-    return React11.createElement("div", {
+    return React14.createElement("div", {
       key: "pref",
       className: "dim-jh-badgePref",
       // ⚠️ 三档的差别必须写清：auto 与 credits 在**有订阅时**表现不同
       //（auto 会回落，credits 不回落到订阅）—— 只说「优先显示哪个」会让人以为两档一样。
       title: "显示偏好：「自动」= 优先显示一共能用的余额（没有余额读数才显示订阅窗口/套餐）；「优先订阅」= 只看窗口与套餐；「只看积分」= 强制只显示余额，也是套餐判定不准时的兜底"
     }, [
-      ...BADGE_PREFERENCES.map((item) => React11.createElement("button", {
+      ...BADGE_PREFERENCES.map((item) => React14.createElement("button", {
         key: item,
         type: "button",
         className: "dim-jh-badgePrefBtn",
@@ -22153,18 +23737,18 @@ function UsageBadgeActive(props) {
           void onPickPreference(item);
         }
       }, BADGE_PREFERENCE_LABELS[item])),
-      prefError === "" ? null : React11.createElement("span", { key: "err", className: "dim-jh-badgeFail" }, prefError)
+      prefError === "" ? null : React14.createElement("span", { key: "err", className: "dim-jh-badgeFail" }, prefError)
     ]);
   }
   function renderToolbar() {
     const rotation = renderRotation();
     const pref = renderPreference();
     if (rotation === null && pref === null) return null;
-    return React11.createElement("div", { key: "toolbar", className: "dim-jh-badgeToolbar" }, [
+    return React14.createElement("div", { key: "toolbar", className: "dim-jh-badgeToolbar" }, [
       // 轮换：外层这层 span 负责「吃掉中间空间」，内层仍是原来的黄框
-      React11.createElement("span", { key: "rot", className: "dim-jh-badgeToolbarRot" }, rotation),
+      React14.createElement("span", { key: "rot", className: "dim-jh-badgeToolbarRot" }, rotation),
       // 页签：贴最右，不参与 flex 增长
-      React11.createElement("span", { key: "pref", className: "dim-jh-badgeToolbarPref" }, pref)
+      React14.createElement("span", { key: "pref", className: "dim-jh-badgeToolbarPref" }, pref)
     ]);
   }
   function renderSubscription() {
@@ -22174,47 +23758,47 @@ function UsageBadgeActive(props) {
       const rows = Array.isArray(subscription.accounts) ? subscription.accounts : [];
       const account = rows.find((row) => row?.ok === true) ?? rows[0];
       const windows = account === void 0 ? [] : quotaWindowsOf(account.windows ?? []);
-      return React11.createElement("div", { key: "sub", className: "dim-jh-badgeSection" }, [
-        React11.createElement("div", { key: "title", className: "dim-jh-badgeSectionTitle" }, "订阅额度"),
-        ...windows.length === 0 ? [React11.createElement(
+      return React14.createElement("div", { key: "sub", className: "dim-jh-badgeSection" }, [
+        React14.createElement("div", { key: "title", className: "dim-jh-badgeSectionTitle" }, "订阅额度"),
+        ...windows.length === 0 ? [React14.createElement(
           "div",
           { key: "empty", className: "dim-jh-badgeNote" },
           account?.ok === true ? "该账号没有额度窗口" : account?.error || "订阅额度不可用"
-        )] : [React11.createElement(
+        )] : [React14.createElement(
           "div",
           { key: "wins", className: "dim-jh-badgeWins" },
           windows.map(([type, windowLabel, win]) => {
             const percent = quotaPercentValue(win?.percentUsed);
             const left = quotaResetsIn(win?.resetsAt);
-            return React11.createElement("div", { key: type, className: "dim-jh-badgeWin" }, [
-              React11.createElement("span", { key: "l", className: "dim-jh-badgeWinLabel" }, windowLabel),
-              React11.createElement(
+            return React14.createElement("div", { key: type, className: "dim-jh-badgeWin" }, [
+              React14.createElement("span", { key: "l", className: "dim-jh-badgeWinLabel" }, windowLabel),
+              React14.createElement(
                 "div",
                 { key: "bar", className: "dim-jh-quotaBar" },
-                React11.createElement("div", {
+                React14.createElement("div", {
                   key: "fill",
                   className: "dim-jh-quotaBarFill",
                   "data-tone": quotaTone(percent),
                   style: { width: `${percent}%` }
                 })
               ),
-              React11.createElement("span", { key: "v", className: "dim-jh-badgeValue" }, formatQuotaPercent(percent)),
-              left === "" ? null : React11.createElement("span", { key: "r", className: "dim-jh-badgeWinReset", title: left }, left)
+              React14.createElement("span", { key: "v", className: "dim-jh-badgeValue" }, formatQuotaPercent(percent)),
+              left === "" ? null : React14.createElement("span", { key: "r", className: "dim-jh-badgeWinReset", title: left }, left)
             ]);
           })
         )]
       ]);
     }
     const groups = view.planGroups;
-    return React11.createElement("div", { key: "sub", className: "dim-jh-badgeSection" }, [
-      React11.createElement("div", { key: "title", className: "dim-jh-badgeSectionTitle" }, "订阅套餐"),
-      ...groups.length === 0 ? [React11.createElement("div", { key: "empty", className: "dim-jh-badgeNote" }, "没有可用的套餐包")] : groups.map((group) => React11.createElement("div", {
+    return React14.createElement("div", { key: "sub", className: "dim-jh-badgeSection" }, [
+      React14.createElement("div", { key: "title", className: "dim-jh-badgeSectionTitle" }, "订阅套餐"),
+      ...groups.length === 0 ? [React14.createElement("div", { key: "empty", className: "dim-jh-badgeNote" }, "没有可用的套餐包")] : groups.map((group) => React14.createElement("div", {
         key: `${group.name}\0${group.unit}`,
         className: "dim-jh-badgeRow"
       }, [
-        React11.createElement("div", { key: "head", className: "dim-jh-badgeRowHead" }, [
-          React11.createElement("span", { key: "l", className: "dim-jh-badgeRowName", title: group.name }, group.name),
-          React11.createElement(
+        React14.createElement("div", { key: "head", className: "dim-jh-badgeRowHead" }, [
+          React14.createElement("span", { key: "l", className: "dim-jh-badgeRowName", title: group.name }, group.name),
+          React14.createElement(
             "span",
             { key: "v", className: "dim-jh-badgeValue" },
             // ⚠️ 数值与单位之间**不留空格**（`100.00M / 200.00MToken`）：
@@ -22227,7 +23811,7 @@ function UsageBadgeActive(props) {
             `${formatUnits(group.remaining, group.unit) ?? "?"}${group.totalKnown === false ? "" : ` / ${formatUnits(group.total, group.unit) ?? "?"}`}${group.label}`
           )
         ]),
-        React11.createElement(
+        React14.createElement(
           "div",
           { key: "note", className: "dim-jh-badgeRowNote" },
           [
@@ -22245,7 +23829,9 @@ function UsageBadgeActive(props) {
     const availableCreditsTotal = sumAvailableCredits(accounts, {
       locked: value?.locked,
       windowDays: value?.windowDays,
-      imminentDays: value?.imminentDays
+      imminentDays: value?.imminentDays,
+      imminentFloor: value?.imminentFloor,
+      expiringFloor: value?.expiringFloor
     });
     const quotaGroup = view.groups.find((group) => group.unit === QUOTA_UNIT);
     const availableGroup = view.groups.find((group) => group.unit !== QUOTA_UNIT);
@@ -22259,12 +23845,23 @@ function UsageBadgeActive(props) {
       locked: value?.locked === true,
       windowDays,
       imminentDays,
+      /**
+       * ★★★ **两个积分阈值必须传**（2026-11-27 上游审计 D5）。
+       *
+       * 不传 ⇒ `orderCreditRows` 的排序 / 分组按 `> 0` 判档 ⇒
+       * 弹窗列表顺序与后端真实选号**分叉**（用户看到第 1 个、请求发给第 3 个）。
+       *
+       * ⚠️ 服务端已在 4 处 usage 载荷回传这两个字段（见 `jet-hub-rpc.ts`），
+       *   故这里 `value?.imminentFloor` 是真的有值 —— 不是死代码。
+       */
+      imminentFloor: value?.imminentFloor,
+      expiringFloor: value?.expiringFloor,
       now: Date.now(),
       rotationState
     }));
-    return React11.createElement("div", { key: "credits", className: "dim-jh-badgeSection" }, [
+    return React14.createElement("div", { key: "credits", className: "dim-jh-badgeSection" }, [
       // 合计放进节标题右侧，省掉一整行
-      React11.createElement("div", { key: "title", className: "dim-jh-badgeSectionTitle" }, [
+      React14.createElement("div", { key: "title", className: "dim-jh-badgeSectionTitle" }, [
         /**
          * ★ 左侧改为**账号总数**（用户 2026-11-18 要求）：
          *   「左侧为：帐号总数：7个，右侧为合计xx积分」
@@ -22281,8 +23878,8 @@ function UsageBadgeActive(props) {
          *    原写法 `quotaGroup === undefined ? '积分' : ...` 曾把 token 渲染成
          *    「积分 … 94.54MToken」自相矛盾的一屏（2026-10-05 真实缺陷）。
          */
-        accounts.length === 0 ? React11.createElement("span", { key: "l" }, creditSectionLabel(view.groups)) : React11.createElement("span", { key: "l", className: "dim-jh-badgeCountLine" }, [
-          React11.createElement("span", { key: "cnt" }, `帐号总数：${view.accountCount} 个`),
+        accounts.length === 0 ? React14.createElement("span", { key: "l" }, creditSectionLabel(view.groups)) : React14.createElement("span", { key: "l", className: "dim-jh-badgeCountLine" }, [
+          React14.createElement("span", { key: "cnt" }, `帐号总数：${view.accountCount} 个`),
           /**
            * ★★ **当前排序说明**（用户 2026-11-18 要求：
            * 「在弹窗中的帐号总数：7个后面加一个当前排序的说明，
@@ -22298,7 +23895,7 @@ function UsageBadgeActive(props) {
            * ⚠️ 标签必须**如实反映当前口径**：列表顺序现在 = 真实选号顺序，
            *    用户据此判断「下一发用谁」；标签说谎会让该判断失真。
            */
-          React11.createElement("span", {
+          React14.createElement("span", {
             key: "order",
             className: "dim-jh-badgeSortHint",
             "data-order": strictManualOrder ? "manual" : rotationState?.selected == null ? "tier" : "start",
@@ -22318,7 +23915,7 @@ function UsageBadgeActive(props) {
             hasTiered: quotaGroup === void 0
           }))
         ]),
-        accounts.length === 0 || sum === "" ? null : React11.createElement(
+        accounts.length === 0 || sum === "" ? null : React14.createElement(
           "span",
           {
             key: "sum",
@@ -22331,17 +23928,17 @@ function UsageBadgeActive(props) {
             ].join("\n")
           },
           availableText === null ? quotaGroup === void 0 ? `合计 ${sum}` : sum : [
-            React11.createElement(
+            React14.createElement(
               "span",
               { key: "av", className: "dim-jh-badgeSumAvail" },
               `可用 ${availableText}积分`
             ),
-            React11.createElement("span", { key: "sl", className: "dim-jh-badgeSumSlash" }, " / "),
-            React11.createElement("span", { key: "tot" }, `总 ${sum}`)
+            React14.createElement("span", { key: "sl", className: "dim-jh-badgeSumSlash" }, " / "),
+            React14.createElement("span", { key: "tot" }, `总 ${sum}`)
           ]
         )
       ]),
-      ...accounts.length === 0 ? [React11.createElement(
+      ...accounts.length === 0 ? [React14.createElement(
         "div",
         { key: "empty", className: "dim-jh-badgeNote" },
         value?.disabledCount > 0 ? "该渠道的账号全部已停用" : "该渠道还没有账号（可在 Jet Hub 设置页添加）"
@@ -22351,12 +23948,12 @@ function UsageBadgeActive(props) {
         const reason = meta === null ? null : reasonOf(meta);
         const rowParts = meta === null ? null : accountRowParts(meta, reason);
         const disabled = reason !== null;
-        return React11.createElement("div", {
+        return React14.createElement("div", {
           key: row.accountId,
           className: "dim-jh-badgeRow dim-jh-badgeRowInline"
         }, [
           // ① 合并列：位次 + 账号名 + 原因后缀（**与下拉框同款格式**）
-          React11.createElement("span", {
+          React14.createElement("span", {
             key: "id",
             className: "dim-jh-badgeColId",
             "data-disabled": disabled ? "true" : "false",
@@ -22369,11 +23966,11 @@ function UsageBadgeActive(props) {
            * 中文字体下仍会读成「134****59 7464.50」黏成一串。
            * ⇒ 补一个中点，与三档之间的分隔符同款（视觉一致）。
            */
-          React11.createElement("span", {
+          React14.createElement("span", {
             key: "l-sep",
             className: "dim-jh-badgeNoteSep"
           }, "·"),
-          React11.createElement("span", {
+          React14.createElement("span", {
             key: "v",
             className: "dim-jh-badgeValue",
             "data-tone": row.balance === null ? "warn" : "ok",
@@ -22406,11 +24003,11 @@ function UsageBadgeActive(props) {
            * ⚠️ 这个点号是**条件渲染**的：查不到余额时 splitNote 为 null，
            *    此时不能留一个孤零零的点和后面空无一物 ⇒ 一起不渲染。
            */
-          splitNote === null ? null : React11.createElement("span", { key: "v-sep", className: "dim-jh-badgeNoteSep" }, "·"),
-          splitNote === null ? null : React11.createElement("span", { key: "note-inline", className: "dim-jh-badgeNoteInlineWrap" }, splitNote)
+          splitNote === null ? null : React14.createElement("span", { key: "v-sep", className: "dim-jh-badgeNoteSep" }, "·"),
+          splitNote === null ? null : React14.createElement("span", { key: "note-inline", className: "dim-jh-badgeNoteInlineWrap" }, splitNote)
         ]);
       }),
-      hidden === 0 ? null : React11.createElement("button", {
+      hidden === 0 ? null : React14.createElement("button", {
         key: "more",
         type: "button",
         className: "dim-jh-badgeMore",
@@ -22421,7 +24018,7 @@ function UsageBadgeActive(props) {
   }
   function renderNote(text) {
     if (typeof text !== "string" || text.length === 0) return null;
-    return React11.createElement("div", { key: "note", className: "dim-jh-badgeRowNote" }, text);
+    return React14.createElement("div", { key: "note", className: "dim-jh-badgeRowNote" }, text);
   }
   function renderSplitNote(parts) {
     if (!Array.isArray(parts) || parts.length === 0) return null;
@@ -22429,7 +24026,7 @@ function UsageBadgeActive(props) {
     const SHORT_PREFIX = { longTerm: "长", shortTerm: "短", expiring: "临" };
     parts.forEach((part, index) => {
       if (index > 0) {
-        children.push(React11.createElement("span", {
+        children.push(React14.createElement("span", {
           key: `sep-${part.key}`,
           className: "dim-jh-badgeNoteSep"
         }, "·"));
@@ -22468,14 +24065,14 @@ function UsageBadgeActive(props) {
       const earliestIsPartial = isImminent && isEarliestPartial(part.amount, part.earliestAmount);
       const hasBracket = isImminent && compactLeft !== "" && (earliestIsPartial ? earliestText !== "" : true);
       const bracketText = earliestIsPartial ? `${earliestText} ${compactLeft}` : compactLeft;
-      children.push(React11.createElement("span", {
+      children.push(React14.createElement("span", {
         key: part.key,
         className: "dim-jh-badgeNotePart",
         "data-tone": part.tone,
         ...tip === void 0 ? {} : { title: tip }
       }, hasBracket ? `${text}（${bracketText}）` : text));
     });
-    return React11.createElement("div", {
+    return React14.createElement("div", {
       key: "note",
       className: "dim-jh-badgeRowNote dim-jh-badgeRowNoteInline",
       // 整行兜底：窄屏截断后仍能悬停读到全文（各段自己的 tooltip 优先）。
@@ -22485,9 +24082,9 @@ function UsageBadgeActive(props) {
   function renderClaim() {
     const canClaimCurrent = supportsDailyCheckin(provider);
     const allBusy = claiming === "all";
-    return React11.createElement("div", { key: "claim", className: "dim-jh-badgeSection dim-jh-badgeClaim" }, [
-      React11.createElement("div", { key: "row", className: "dim-jh-badgeClaimRow" }, [
-        canClaimCurrent ? React11.createElement("button", {
+    return React14.createElement("div", { key: "claim", className: "dim-jh-badgeSection dim-jh-badgeClaim" }, [
+      React14.createElement("div", { key: "row", className: "dim-jh-badgeClaimRow" }, [
+        canClaimCurrent ? React14.createElement("button", {
           key: "cur",
           type: "button",
           className: "dim-jh-badgeAction",
@@ -22502,7 +24099,7 @@ function UsageBadgeActive(props) {
             void onClaim();
           }
         }, claiming === "current" ? "领取中…" : "签到（本渠道）") : null,
-        React11.createElement("button", {
+        React14.createElement("button", {
           key: "all",
           type: "button",
           className: "dim-jh-badgeAction",
@@ -22514,7 +24111,7 @@ function UsageBadgeActive(props) {
           // —— 硬编码必然腐坏，改成 `checkinProviders().length` 现算（该函数本文件已 import）。
           // 2026-11-01 三审（本分支）：自动签到的语义已从「每天首次启动」改成「每天两个时段」，
           // 文案必须跟着改，否则与面板「下次执行：21:00」自相矛盾。
-          title: `串行签到全部支持签到的渠道（${checkinProviders().length} 个；Cline 后端没有签到接口）${auto?.enabled === true ? "；自动签到已开启，每天按设定时刻自动执行" : ""}`,
+          title: `${auto?.onlyOpenProviders === true ? "串行签到设置中已开启且存在启用账号的渠道" : `串行签到全部支持签到的渠道（${checkinProviders().length} 个；Cline 后端没有签到接口）`}${auto?.enabled === true ? "；自动签到已开启，每天按设定时刻自动执行" : ""}`,
           onClick: () => {
             void onClaimAll();
           }
@@ -22529,19 +24126,19 @@ function UsageBadgeActive(props) {
        * ⚠️ WorkBuddy 国际版（PR #87，签到端点与国内版逐字同形）与 Raccoon
        * （PR #88，办公端 `setting_info` 结算）均已加入可签到名单 —— 别按旧注释去猜。
        */
-      canClaimCurrent ? null : React11.createElement(
+      canClaimCurrent ? null : React14.createElement(
         "div",
         { key: "nocount", className: "dim-jh-badgeNote" },
         "该渠道没有签到接口，签到请用「全部渠道签到」"
       ),
-      claimNotice === null ? null : React11.createElement("div", {
+      claimNotice === null ? null : React14.createElement("div", {
         key: "notice",
         className: "dim-jh-badgeNotice",
         "data-tone": claimNotice.tone
       }, claimNotice.text),
       // 「需要用户操作」的提示单独列出（后端显式字段 actionRequired），
       // 混进计数行会被读漏，而它的价值就在于被看到。
-      ...(claimNotice?.notes || []).map((message, index) => React11.createElement("div", {
+      ...(claimNotice?.notes || []).map((message, index) => React14.createElement("div", {
         key: `note-${index}`,
         className: "dim-jh-badgeNotice",
         "data-tone": "warn"
@@ -22555,12 +24152,12 @@ function UsageBadgeActive(props) {
     const running = auto.running === true;
     if (!running && channels.length === 0) return null;
     const stamp = running ? "" : formatUpdatedAt(auto.lastAt);
-    return React11.createElement("div", { key: "autostatus", className: "dim-jh-badgeAutoStatus" }, [
+    return React14.createElement("div", { key: "autostatus", className: "dim-jh-badgeAutoStatus" }, [
       // 小关闭按钮在**文字上方**（用户：「在文字上方放个小按钮，点击直接关闭」）。
-      React11.createElement(
+      React14.createElement(
         "div",
         { key: "closerow", className: "dim-jh-badgeAutoCloseRow" },
-        React11.createElement("button", {
+        React14.createElement("button", {
           key: "close",
           type: "button",
           className: "dim-jh-badgeAutoClose",
@@ -22571,15 +24168,15 @@ function UsageBadgeActive(props) {
           }
         }, "×")
       ),
-      React11.createElement(
+      React14.createElement(
         "div",
         { key: "head", className: "dim-jh-badgeAutoStatusHead" },
         running ? "自动签到 · 进行中…" : `自动签到${stamp === "" ? "" : ` · ${stamp}`}：${auto.lastResult}`
       ),
-      channels.length === 0 ? null : React11.createElement(
+      channels.length === 0 ? null : React14.createElement(
         "div",
         { key: "channels", className: "dim-jh-badgeAutoChannels" },
-        channels.map((entry2, index) => React11.createElement("span", {
+        channels.map((entry2, index) => React14.createElement("span", {
           key: `${entry2.provider}-${index}`,
           className: "dim-jh-badgeAutoChannel"
         }, `${providerLabel2(entry2.provider)} ${entry2.text}`))
@@ -22592,7 +24189,7 @@ function UsageBadgeActive(props) {
     if (view.failedCount > 0) parts.push(view.incompleteNote === "" ? `${view.failedCount} 个账号读取失败` : view.incompleteNote);
     if (failed && snapshot !== null) parts.push("本次刷新失败，显示的是上一次读数");
     if (parts.length === 0) return null;
-    return React11.createElement("div", { key: "foot", className: "dim-jh-badgeFoot" }, parts.join(" · "));
+    return React14.createElement("div", { key: "foot", className: "dim-jh-badgeFoot" }, parts.join(" · "));
   }
 }
 function totalCreditsText(balance) {
@@ -22663,10 +24260,10 @@ function summarizeClaim(result) {
 }
 
 // plugin-src/client/panel-entry.js
-var React13 = __toESM(require("react"), 1);
+var React16 = __toESM(require("react"), 1);
 
 // plugin-src/client/error-boundary.js
-var React12 = __toESM(require("react"), 1);
+var React15 = __toESM(require("react"), 1);
 var NO_ERROR = Symbol("jet-hub:no-error");
 function describeThrown(error) {
   try {
@@ -22683,7 +24280,7 @@ function describeThrown(error) {
 }
 function withErrorBoundary(Inner, options) {
   const label = options !== null && typeof options === "object" && typeof options.label === "string" && options.label.length > 0 ? options.label : "这个面板";
-  class PanelErrorBoundary extends React12.Component {
+  class PanelErrorBoundary extends React15.Component {
     constructor(props) {
       super(props);
       this.state = { error: NO_ERROR };
@@ -22696,9 +24293,9 @@ function withErrorBoundary(Inner, options) {
     }
     render() {
       const error = this.state.error;
-      if (error === NO_ERROR) return React12.createElement(Inner, this.props);
+      if (error === NO_ERROR) return React15.createElement(Inner, this.props);
       const message = describeThrown(error);
-      return React12.createElement(
+      return React15.createElement(
         "div",
         {
           className: "dim-jh-probeNotice",
@@ -22706,8 +24303,8 @@ function withErrorBoundary(Inner, options) {
           role: "alert",
           style: { margin: "16px" }
         },
-        React12.createElement("div", null, `${label}渲染失败，已拦住 —— 其余页面仍可正常使用，不必重启。`),
-        React12.createElement("div", { style: { marginTop: "6px", fontFamily: "monospace", fontSize: "12px" } }, message),
+        React15.createElement("div", null, `${label}渲染失败，已拦住 —— 其余页面仍可正常使用，不必重启。`),
+        React15.createElement("div", { style: { marginTop: "6px", fontFamily: "monospace", fontSize: "12px" } }, message),
         // ⚠️ **必须给出可自我恢复的出路**（2026-10-25 审计 A3-2）。
         //
         // 本 fallback 是**粘性**的：没有 `key`、也没有 `componentDidUpdate`
@@ -22720,23 +24317,23 @@ function withErrorBoundary(Inner, options) {
         //
         // ⇒ 两件事：①给一个**就地重试**（`setState` 回 `NO_ERROR`，子树随即重挂载，
         // 比让用户摸索「关掉再打开」快得多）；②把那条路径**写出来**当兜底。
-        React12.createElement(
+        React15.createElement(
           "div",
           { style: { marginTop: "8px" } },
-          React12.createElement("button", {
+          React15.createElement("button", {
             type: "button",
             className: "dim-jh-btn",
             onClick: () => {
               this.setState({ error: NO_ERROR });
             }
           }, "重试"),
-          React12.createElement(
+          React15.createElement(
             "span",
             { style: { marginLeft: "8px", opacity: 0.75 } },
             "也可以关掉这一节再重新打开（或切到别的页面再切回来）来恢复。"
           )
         ),
-        React12.createElement(
+        React15.createElement(
           "div",
           { style: { marginTop: "6px" } },
           "这是插件的缺陷，不是你操作错了。把上面这行报错连同「当时点了什么」一起反馈即可。"
@@ -22864,7 +24461,7 @@ var JetHubPageForSettings = withErrorBoundary(JetHubPage, { label: "Jet Hub 设�
 var JetHubPageForMain = withErrorBoundary(JetHubPage, { label: "Jet Hub 面板" });
 function JetHubSidebarIcon({ size }) {
   const px = typeof size === "number" && size > 0 ? size : 16;
-  return React13.createElement(
+  return React16.createElement(
     "svg",
     {
       width: px,
@@ -22874,21 +24471,21 @@ function JetHubSidebarIcon({ size }) {
       xmlns: "http://www.w3.org/2000/svg",
       "aria-hidden": "true"
     },
-    React13.createElement("path", {
+    React16.createElement("path", {
       d: "M8 1.7 13.5 4.85v6.3L8 14.3 2.5 11.15v-6.3z",
       stroke: "currentColor",
       strokeWidth: 1.35,
       strokeLinejoin: "round"
     }),
-    React13.createElement("circle", { cx: 8, cy: 8, r: 1.7, fill: "currentColor" })
+    React16.createElement("circle", { cx: 8, cy: 8, r: 1.7, fill: "currentColor" })
   );
 }
 function JetHubMainPanel({ rpcCall }) {
   if (typeof rpcCall !== "function") return null;
-  return React13.createElement(
+  return React16.createElement(
     "div",
     { className: "dim-jh-panelHost", "data-plugin": "dsh-providers-hub" },
-    React13.createElement(JetHubPageForMain, { rpcCall })
+    React16.createElement(JetHubPageForMain, { rpcCall })
   );
 }
 function registerJetHubPanelEntries(ctx, rpcCall) {
@@ -22985,7 +24582,7 @@ function registerJetHubPanelEntries(ctx, rpcCall) {
 }
 
 // plugin-src/client/ledger-tab.js
-var React14 = __toESM(require("react"), 1);
+var React17 = __toESM(require("react"), 1);
 var LEDGER_TAB_ID = "dsh-providers-hub/ledger";
 var LEDGER_TAB_KIND = "jet-hub-ledger";
 var LEDGER_TAB_ORDER = 40;
@@ -22995,7 +24592,7 @@ var TAB_TITLE = "Token 用量";
 var LedgerTabBody = withErrorBoundary(
   function LedgerTabBody2({ rpcCall }) {
     if (typeof rpcCall !== "function") return null;
-    return React14.createElement(__tokenLedgerPanelForTest, { rpcCall, chrome: "pane" });
+    return React17.createElement(__tokenLedgerPanelForTest, { rpcCall, chrome: "pane" });
   },
   { label: "Token 用量侧栏页" }
 );
@@ -23042,7 +24639,7 @@ function registerJetHubLedgerTab(ctx, rpcCall) {
 }
 
 // plugin-src/client/settings-card.js
-var React15 = __toESM(require("react"), 1);
+var React18 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var OPTIONS = [
   { id: "sidebar", label: "仅侧栏" },
@@ -23056,17 +24653,17 @@ function currentEntry() {
   return panelEntry() ?? "sidebar";
 }
 function JetHubPanelEntryCard({ rpcCall }) {
-  const [entry2, setEntry] = React15.useState(currentEntry);
-  const [open, setOpen] = React15.useState(false);
-  const [busy, setBusy] = React15.useState(false);
-  const [readFailed3, setReadFailed] = React15.useState(() => panelEntryReadFailed());
-  const [writeFailed, setWriteFailed] = React15.useState(false);
-  const busyRef = React15.useRef(false);
-  React15.useEffect(() => subscribePanelEntry(() => {
+  const [entry2, setEntry] = React18.useState(currentEntry);
+  const [open, setOpen] = React18.useState(false);
+  const [busy, setBusy] = React18.useState(false);
+  const [readFailed3, setReadFailed] = React18.useState(() => panelEntryReadFailed());
+  const [writeFailed, setWriteFailed] = React18.useState(false);
+  const busyRef = React18.useRef(false);
+  React18.useEffect(() => subscribePanelEntry(() => {
     setEntry(currentEntry());
     setReadFailed(panelEntryReadFailed());
   }), []);
-  React15.useEffect(() => {
+  React18.useEffect(() => {
     if (typeof rpcCall !== "function") return;
     void loadPanelEntry(rpcCall).then(() => {
       setEntry(currentEntry());
@@ -23074,7 +24671,7 @@ function JetHubPanelEntryCard({ rpcCall }) {
     });
   }, [rpcCall]);
   const selectedLabel = OPTIONS.find((option) => option.id === entry2)?.label ?? OPTIONS[0].label;
-  const choose = React15.useCallback(async (next) => {
+  const choose = React18.useCallback(async (next) => {
     if (typeof rpcCall !== "function") return;
     if (busyRef.current) return;
     busyRef.current = true;
@@ -23091,24 +24688,24 @@ function JetHubPanelEntryCard({ rpcCall }) {
       setBusy(false);
     }
   }, [rpcCall]);
-  return React15.createElement(
+  return React18.createElement(
     "div",
     { className: "dim-jh-cardStack" },
-    React15.createElement(
+    React18.createElement(
       "div",
       { className: "dim-jh-cardRow" },
-      React15.createElement(
+      React18.createElement(
         "div",
         { className: "dim-jh-cardRowText" },
-        React15.createElement("div", { className: "dim-jh-cardTitle" }, CARD_TITLE),
-        React15.createElement(
+        React18.createElement("div", { className: "dim-jh-cardTitle" }, CARD_TITLE),
+        React18.createElement(
           "div",
           { className: "dim-jh-cardDesc" },
           // 两种失败各有各的说法：读失败说「读到的是默认值」，写失败说「刚才那次没存上」。
           writeFailed ? CARD_DESC_WRITE_FAILED : readFailed3 ? CARD_DESC_READ_FAILED : CARD_DESC
         )
       ),
-      React15.createElement(import_dsh_client_ui_primitives.Menu, {
+      React18.createElement(import_dsh_client_ui_primitives.Menu, {
         open,
         onClose: () => setOpen(false),
         items: OPTIONS.map((option) => ({ id: option.id, label: option.label })),
@@ -23121,7 +24718,7 @@ function JetHubPanelEntryCard({ rpcCall }) {
         // ⚠️ **必须开**：卡片在插件页的滚动 detail 列里，就地展开的列表会被
         //    overflow 裁剪（两个参考实现都踩过并留了这条注释）。
         portal: true,
-        anchor: React15.createElement(
+        anchor: React18.createElement(
           "button",
           {
             type: "button",
@@ -23132,7 +24729,7 @@ function JetHubPanelEntryCard({ rpcCall }) {
             onClick: () => setOpen((value) => !value)
           },
           selectedLabel,
-          React15.createElement(import_dsh_client_ui_primitives.IconChevronDownOutlineRegular, { className: "dim-jh-cardChevron" })
+          React18.createElement(import_dsh_client_ui_primitives.IconChevronDownOutlineRegular, { className: "dim-jh-cardChevron" })
         )
       })
     )
@@ -23140,7 +24737,7 @@ function JetHubPanelEntryCard({ rpcCall }) {
 }
 
 // plugin-src/client/model-label.js
-var React16 = __toESM(require("react"), 1);
+var React19 = __toESM(require("react"), 1);
 
 // src/model-promotions.ts
 function clockMinute(value, role) {
@@ -23414,9 +25011,9 @@ function ModelLabel(props) {
   const provider = props.provider;
   const model = props.model;
   const rpcCall = props.rpcCall;
-  const [, setTick] = React16.useState(0);
-  React16.useEffect(() => subscribeTick(() => setTick((n) => n + 1)), []);
-  React16.useEffect(() => {
+  const [, setTick] = React19.useState(0);
+  React19.useEffect(() => subscribeTick(() => setTick((n) => n + 1)), []);
+  React19.useEffect(() => {
     if (typeof rpcCall === "function") void loadCandidates(rpcCall);
   }, [rpcCall]);
   const language = promotionReaderLanguage();
@@ -23430,11 +25027,11 @@ function ModelLabel(props) {
     const label = promotionBadgeLabel(selected, language);
     const tooltip = promotionTooltip(selected, language);
     const color = promotionChipColor(selected);
-    return React16.createElement(
+    return React19.createElement(
       "span",
       { className: "dim-jh-modelLabel" },
-      React16.createElement("span", { className: "dim-jh-modelLabelName" }, String(model.name ?? "")),
-      React16.createElement("span", {
+      React19.createElement("span", { className: "dim-jh-modelLabelName" }, String(model.name ?? "")),
+      React19.createElement("span", {
         className: "dim-jh-modelPromoChip",
         "data-tone": "upstream",
         ...tooltip.length > 0 ? { title: tooltip } : {},
@@ -23444,11 +25041,11 @@ function ModelLabel(props) {
   }
   const badge = weOwnThisRow || model === null || typeof model !== "object" ? void 0 : model.badge;
   const hostText = badge === null || typeof badge !== "object" ? void 0 : resolveHostBadgeText(badge.text);
-  if (hostText === void 0) return React16.createElement("span", null, String(model.name ?? ""));
-  return React16.createElement("span", { className: "dim-jh-modelLabel" }, ...orderBadgeParts(
+  if (hostText === void 0) return React19.createElement("span", null, String(model.name ?? ""));
+  return React19.createElement("span", { className: "dim-jh-modelLabel" }, ...orderBadgeParts(
     props.placement,
-    React16.createElement("span", { className: "dim-jh-modelLabelName" }, String(model.name ?? "")),
-    React16.createElement("span", { className: "dim-jh-modelPromoChip", "data-tone": hostBadgeToneOf(badge.tone), title: hostText }, hostText)
+    React19.createElement("span", { className: "dim-jh-modelLabelName" }, String(model.name ?? "")),
+    React19.createElement("span", { className: "dim-jh-modelPromoChip", "data-tone": hostBadgeToneOf(badge.tone), title: hostText }, hostText)
   ));
 }
 function orderBadgeParts(placement, nameNode, chipNode) {
@@ -23540,6 +25137,13 @@ function apply(ctx) {
       // 两者缺一不可：只给 store 不 load → current 为 null；
       // 只给实例不 load 也不 store → getSnapshot 不存在。
       resolveDirectory: () => {
+        const subagentUnavailable = typeof ctx.sessions?.subagentAddress === "function" && ctx.sessions.subagentAddress(sessionId) !== void 0;
+        if (subagentUnavailable) {
+          return {
+            store: void 0,
+            load: () => Promise.resolve()
+          };
+        }
         const directory = ctx.modelDirectories.directoryFor(sessionId);
         return {
           store: directory.store,
@@ -23618,6 +25222,7 @@ function apply(ctx) {
       // 全串行，默认开启等于每次开机自动打几十个上游请求。
       // budgetMs 缺省由宿主取 10 分钟；传 0 或负数表示不限时。
       claimCredits: (provider, runTasks, budgetMs) => rpcCall("credits.claimAll", { provider, runTasks, budgetMs }),
+      readCheckinTargets: () => rpcCall("credits.claimTargets", { providers: checkinProviders() }),
       /**
        * ★ 读「严格手动顺序」开关（2026-11-18 加）。
        *

@@ -33,8 +33,8 @@
  * （无 body 也有 `invalid_request` 400），所以「拿到 HTTP 状态码」即证明
  * TCP + TLS + 代理握手全通 —— 不需要真凭据。
  */
+import { evictAccountTransports, getChannelFetcher } from './channel-http-client.js';
 import { normalizeProxy } from './gemini-proxy.js';
-import { proxyFetch } from './opencode-proxy.js';
 import { describeFetchError } from './opencode-rpc.js';
 /** 探测连接用的超时（测试按钮不能无限等）。 */
 const TEST_TIMEOUT_MS = 15_000;
@@ -63,33 +63,46 @@ export async function handleGeminiRpc(_ctx, pool, method, payload) {
                 if (typeof req?.accountId !== 'string' || req.accountId.length === 0) {
                     return fail('缺少 accountId');
                 }
-                const raw = typeof req.proxy === 'string' ? req.proxy : '';
-                if (raw.trim().length === 0) {
-                    // 空串 = 清除：账号回到直连。
+                const raw = typeof req.proxy === 'string' ? req.proxy.trim() : '';
+                if (raw.length === 0) {
+                    // 空串 = 清除：回到继承渠道默认（未配渠道代理则直连）。
                     await pool.setGeminiProxy(req.accountId, '');
-                    return done({ proxy: '', label: '直连（本机出口）' });
+                    await evictAccountTransports('gemini', req.accountId);
+                    return done({ proxy: '', label: '继承渠道默认（未配则直连）' });
+                }
+                if (raw.toLowerCase() === 'direct') {
+                    await pool.setGeminiProxy(req.accountId, 'direct');
+                    await evictAccountTransports('gemini', req.accountId);
+                    return done({ proxy: 'direct', label: 'direct（强制直连）' });
                 }
                 const normalized = normalizeProxy(raw);
                 if (!normalized.ok)
                     return fail(normalized.reason);
                 await pool.setGeminiProxy(req.accountId, normalized.proxy.url);
+                await evictAccountTransports('gemini', req.accountId);
                 return done({ proxy: normalized.proxy.url, label: normalized.proxy.label });
             }
             case 'gemini.testProxy': {
                 const req = payload;
-                const normalized = normalizeProxy(typeof req?.proxy === 'string' ? req.proxy : '');
-                if (!normalized.ok)
-                    return fail(normalized.reason);
+                const rawTest = typeof req?.proxy === 'string' ? req.proxy.trim() : '';
+                const isDirectTest = rawTest.toLowerCase() === 'direct';
+                let testProxyValue = 'direct';
+                if (!isDirectTest) {
+                    const normalized = normalizeProxy(rawTest);
+                    if (!normalized.ok)
+                        return fail(normalized.reason);
+                    testProxyValue = normalized.proxy.url;
+                }
                 const startedAt = Date.now();
                 const controller = new AbortController();
                 const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
+                const testAccountId = '__gemini_test_proxy__';
                 try {
-                    // ⚠️ 必须走 `proxyFetch`（与 dispatcher 同源的 fetch）：用全局 fetch
-                    // 会在 Node 22/24 上恒抛 `UND_ERR_INVALID_ARG`（缺陷 IKK4BY）。
-                    const response = await proxyFetch(PROBE_URL, {
+                    const fetcher = getChannelFetcher('gemini', testAccountId, { poolAccountProxy: testProxyValue });
+                    const response = await fetcher(PROBE_URL, {
                         method: 'POST',
                         signal: controller.signal,
-                    }, normalized.proxy);
+                    });
                     // ⚠️ **不判 `response.ok`**：`400 invalid_request` 同样证明链路通，
                     // 把它当失败会让「测试连接」在正确配置下报红。
                     return done({
@@ -105,6 +118,7 @@ export async function handleGeminiRpc(_ctx, pool, method, payload) {
                 }
                 finally {
                     clearTimeout(timer);
+                    await evictAccountTransports('gemini', testAccountId, 500).catch(() => { });
                 }
             }
             default:

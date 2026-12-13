@@ -151,12 +151,84 @@ export function accioHeaders(options) {
     const headers = {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
+        /**
+         * ★★★ **User-Agent 必须伪装成官方客户端**（GitHub issue #223：反代检测）。
+         *
+         * ## 为什么这条是真缺陷
+         *
+         * 我们此前**不发** `User-Agent` ⇒ Node 的 `fetch` 会带上默认值（`node`）。
+         * 而官方客户端是 `OneChat` 桌面/应用端 —— 一个请求自称 `node`、其余头却全是
+         * `appKey: OneChat` / `version` / `utdid`，这本身就是**最显眼的反代特征**
+         * （报障者：登录后「很快」就被判反代并封号）。
+         *
+         * ## 为什么用 `OneChat/${appVersion}`
+         *
+         * 不是随手编的：这两个值**本来就是官方客户端的标识**（`ACCIO.appKey = 'OneChat'`、
+         * `appVersion = '0.34.4'`，从官方 SDK 的 `~/.accio` 数据与请求头对齐得来），
+         * 用它们拼 UA 比 `node` 更接近真实，也不引入**未实测**的新头。
+         *
+         * ⚠️ 但这仍是**推断**（我们没抓到官方 UA 原文）：若上游校验 UA 与 TLS 指纹/其它头
+         * 的一致性，单改 UA 可能不足，也可能需要更精确的串。如实告知用户，不承诺治本。
+         */
+        'User-Agent': `OneChat/${ACCIO.appVersion}`,
         utdid: options.utdid,
         version: ACCIO.appVersion,
         appKey: ACCIO.appKey,
     };
     if (typeof options.sgcookie === 'string' && options.sgcookie !== '') {
         headers.sgcookie = options.sgcookie;
+    }
+    /**
+     * ⚠️⚠️ **团队身份必须逐请求注入**（issue #177）。
+     *
+     * 判据用 `trim() !== ''` 而不是 `!== undefined`：上游对**空串头值**的处理未实测，
+     * 而官方客户端自己会删掉空值 ⇒ 我们也不发（保守且与其一致）。
+     */
+    if (typeof options.teamId === 'string' && options.teamId.trim() !== '') {
+        headers['x-team-id'] = options.teamId.trim();
+    }
+    if (typeof options.routeRegion === 'string' && options.routeRegion.trim() !== '') {
+        headers['x-accio-route-region'] = options.routeRegion.trim();
+    }
+    /**
+     * ★★★ **`x-package-region`**（issue #177 作者实测，2026-11-27）。
+     *
+     * ## 这是**另一条独立缺陷**，而且**确实有效**
+     *
+     * 实测结论（作者原话）：
+     * > 「企业账号目录有 GPT 吗？**取决于 `x-package-region: GLOBAL` 头**，与团队身份无关；
+     * >  带上后 **30 个可见模型含 9 个 GPT**。」
+     *
+     * 与 `x-team-id` 的区别很重要：`x-team-id` 对**团队额度无效**（空间是服务端会话状态，
+     * 见下方 `x-team-id` 注释的更正），但 `x-package-region` 对**模型可见性有效**。
+     *
+     * ⚠️ **只对 `global` 区域加**：作者是在**国际站**实测的，`cn` 未实测 ⇒
+     *   不给国内站发未验证的头（本仓「未实测的组合是单向下注」的既有纪律）。
+     *   若将来确认 `cn` 也需要，再放开这一格。
+     */
+    if (options.region === 'global') {
+        headers['x-package-region'] = 'GLOBAL';
+    }
+    else if (options.region === 'cn') {
+        /**
+         * ★★★ **`cn` 也要发 `CN`**（2026-11-27 从官方 `app.asar` 静态取证）。
+         *
+         * 我第一版只对 `global` 发、`cn` 不发 —— **那是错的**。官方实现（`app.asar` 内）：
+         *
+         * ```js
+         * function aa(e){ let t=e?.trim().toLowerCase()
+         *   return t==='cn'||t?.endsWith(':cn') ? 'CN'
+         *        : t==='global'||t?.endsWith(':global') ? 'GLOBAL' : 'unknown' }
+         * ```
+         *
+         * 且 `getPackageRegionState()` 在**每个出站请求上都会调用**；
+         * 值的最终来源是磁盘 `appInstall.jsonl`，白名单正是 **`CN` | `GLOBAL`**；
+         * `unresolved`（盘上无值）才**不下发**该头
+         * （`app.asar` 内 `AppTracker` 的「packageRegion 解析降级」事件描述逐字如此）。
+         *
+         * ⇒ 只要知道区域，官方**两个站都发**。跟着发才对齐。
+         */
+        headers['x-package-region'] = 'CN';
     }
     return headers;
 }

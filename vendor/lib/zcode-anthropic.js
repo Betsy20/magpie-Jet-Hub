@@ -35,7 +35,8 @@
  * ⚠ 两个最容易踩的：`tool_use.input` 是**对象**（不是 JSON 字符串）；
  * 工具结果必须包成 `role:'user'` 里的 `tool_result` 块（不是独立的 `tool` 角色）。
  */
-import { LlmError, ToolCallId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import { readCacheTokenCount } from './cache-token-count.js';
 import { createDsmlMarkerNormalizer, fixDsmlMarkers, readWithIdleTimeout } from './sse.js';
 /** 把 JSON 字符串安全解析成对象（Anthropic 要对象，不要字符串）。 */

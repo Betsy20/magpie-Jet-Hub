@@ -38,8 +38,8 @@
  *   schema 是 `{path}`、客户端 `read` 要 `{file_path}`，猜错就是执行一个模型没打算
  *   调的工具；剔除的代价只是这一次调用没发生（有 warn 留痕）。
  */
-import { LlmError } from '@deepseek-ai/dsh-llm';
 import { ALIAS_PREFIX } from './opencode-messages.js';
+import { LlmError } from './llm-error-compat.js';
 import { RESERVED_BUILTIN_TOOL_NAMES } from './opencode-official-tools.js';
 function record(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined;

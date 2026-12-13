@@ -20,6 +20,7 @@
  * 判定以响应体 code 为准 —— 不能只看 HTTP 状态。
  */
 import { BUDDY_DEPLOYMENT_TYPE, HTTP_HEADER_DOMAIN, HTTP_HEADER_PRODUCT, HTTP_HEADER_PRODUCT_CODE, } from './buddy.js';
+import { getChannelFetcher } from './channel-http-client.js';
 /** 签到状态查询端点（权威状态源）。 */
 export const CHECKIN_ACTIVITY_STATUS_PATH = '/v2/billing/meter/checkin-activity-status';
 /** 每日签到领取端点。 */
@@ -268,7 +269,7 @@ function describeNonJsonResponse(status, text) {
  * 使用 checkin-activity-status（权威源，非 checkin-status）。
  * 网络失败、响应非法或业务码非 0 时返回 null。
  */
-export async function fetchCheckinStatus(credential, product, fetcher = fetch) {
+export async function fetchCheckinStatus(credential, product, fetcher = getChannelFetcher(product.id)) {
     const result = await postJson(CHECKIN_ACTIVITY_STATUS_PATH, credential, product, fetcher);
     if (!result.ok)
         return null;
@@ -300,7 +301,7 @@ export async function fetchCheckinStatus(credential, product, fetcher = fetch) {
  * 再看是否成功，最后归为 failed。判定以响应体 code 为准（重复领取是 HTTP 400，
  * 只看状态码会把幂等情况误报为失败）。
  */
-export async function claimDailyCheckin(credential, product, fetcher = fetch) {
+export async function claimDailyCheckin(credential, product, fetcher = getChannelFetcher(product.id)) {
     const result = await postJson(DAILY_CHECKIN_PATH, credential, product, fetcher);
     if (!result.ok) {
         return { kind: 'failed', code: -1, message: result.message };
@@ -419,7 +420,7 @@ function parseCreditPackage(entry) {
  * 注意 `data` 是**双层嵌套**：`data.Response.Data.Accounts[]`。这与签到端点的
  * 单层 `data` 结构不同，是本接口最容易解析错的地方。
  */
-export async function fetchCreditBalance(credential, product, fetcher = fetch) {
+export async function fetchCreditBalance(credential, product, fetcher = getChannelFetcher(product.id)) {
     const result = await postJson(USER_RESOURCE_PATH, credential, product, fetcher);
     if (!result.ok)
         return null;

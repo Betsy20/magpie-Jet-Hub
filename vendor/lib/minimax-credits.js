@@ -23,6 +23,7 @@
  */
 import { MINIMAX, MINIMAX_CREDIT_DETAILS_PATH, MINIMAX_REQUEST_TIMEOUT_MS, MINIMAX_SIGNIN_CLAIM_PATH, MINIMAX_SIGNIN_STATUS_PATH, } from './minimax-product.js';
 import { describeMinimaxGeoRoute, minimaxFetch, minimaxHeadersFor } from './minimax.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { roundCredits } from './credits.js';
 /** 单日状态（asar `SigninDayStatus`）。 */
 export const MINIMAX_SIGNIN_STATUS = Object.freeze({
@@ -449,7 +450,7 @@ function withTimezone(base, path, timezoneId) {
  * 写死的「余额查询失败」。要拿到原因请用 {@link fetchMinimaxSigninStatusDetailed}。
  * 保留本签名是为了不破坏既有调用点与 `ProviderCredits.fetchStatus` 契约。
  */
-export async function fetchMinimaxSigninStatus(credential, fetcher = fetch, product = MINIMAX, xff) {
+export async function fetchMinimaxSigninStatus(credential, fetcher, product = MINIMAX, xff) {
     const detailed = await fetchMinimaxSigninStatusDetailed(credential, fetcher, product, xff);
     return detailed.status;
 }
@@ -470,9 +471,10 @@ export async function fetchMinimaxSigninStatus(credential, fetcher = fetch, prod
  * 本仓库既有先例：`fetchBalanceDetailed`（codearts / gemini / clio 那一批）
  * 就是为「失败原因必须区分」而存在的。这里照同一模式补两个 Detailed 变体。
  */
-export async function fetchMinimaxSigninStatusDetailed(credential, fetcher = fetch, product = MINIMAX, xff) {
+export async function fetchMinimaxSigninStatusDetailed(credential, fetcher, product = MINIMAX, xff) {
     const url = withTimezone(product.apiHost, MINIMAX_SIGNIN_STATUS_PATH, resolveMinimaxTimezoneId());
-    const result = await requestEnvelope(url, credential, { method: 'GET' }, fetcher, product, xff);
+    const effectiveFetcher = fetcher ?? getChannelFetcher(product.id);
+    const result = await requestEnvelope(url, credential, { method: 'GET' }, effectiveFetcher, product, xff);
     if (!result.ok)
         return { status: null, error: result.message };
     const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload));
@@ -489,9 +491,10 @@ export async function fetchMinimaxSigninStatusDetailed(credential, fetcher = fet
  *
  * ⚠️ 本函数**不抛错**（失败也返回 `failed`），保证批量领取不因单账号中断。
  */
-export async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = MINIMAX, xff) {
+export async function claimMinimaxDailyCheckin(credential, fetcher, product = MINIMAX, xff) {
     const url = withTimezone(product.apiHost, MINIMAX_SIGNIN_CLAIM_PATH, resolveMinimaxTimezoneId());
-    const result = await requestEnvelope(url, credential, { method: 'POST', body: '{}' }, fetcher, product, xff);
+    const effectiveFetcher = fetcher ?? getChannelFetcher(product.id);
+    const result = await requestEnvelope(url, credential, { method: 'POST', body: '{}' }, effectiveFetcher, product, xff);
     if (!result.ok) {
         return { kind: 'failed', code: result.code, message: result.message };
     }
@@ -573,7 +576,7 @@ export async function claimMinimaxDailyCheckin(credential, fetcher = fetch, prod
  *   若将来它开始回过期条目，**必须**改用 `expire_at_ms > Date.now()` 判定
  *   （已在该处留注释）。
  */
-export async function fetchMinimaxCreditBalance(credential, fetcher = fetch, product = MINIMAX, xff) {
+export async function fetchMinimaxCreditBalance(credential, fetcher, product = MINIMAX, xff) {
     const detailed = await fetchMinimaxCreditBalanceDetailed(credential, fetcher, product, xff);
     return detailed.balance;
 }
@@ -585,7 +588,7 @@ export async function fetchMinimaxCreditBalance(credential, fetcher = fetch, pro
  * 「余额查询失败」—— 于是用户永远不知道是地理分流、凭据失效还是网关签名。
  * 本函数把它透出来，供 `fetchBalanceDetailed` 通道使用。
  */
-export async function fetchMinimaxCreditBalanceDetailed(credential, fetcher = fetch, product = MINIMAX, xff) {
+export async function fetchMinimaxCreditBalanceDetailed(credential, fetcher, product = MINIMAX, xff) {
     /**
      * ★★★ **必须带 `page_size`**（issue #141，2026-11-23 用户报障）。
      *
@@ -612,14 +615,33 @@ export async function fetchMinimaxCreditBalanceDetailed(credential, fetcher = fe
      *
      * ## 为什么取 1000
      *
-     * 作者实测 `page_size=50` 已能拿全 23/24 条；取 **1000** 是为了让**长期用户**
-     * 也不会撞上第二次截断（每天一个包 ⇒ 1000 天 ≈ 2.7 年）。
-     * ⚠️ 若上游哪天真的超过 1000 条，本函数仍会**静默少算** —— 这个残余风险
-     * 已如实登记，根治要循环分页（`page` 参数**未实测**，猜错会死循环，
-     * 故本轮不猜；`total_count` 是可用的自检点，见下方注释）。
+     * ## ⚠️ 为什么是 **100** 而不是 1000（GitHub issue #162，2026-11-25 用户报障）
+     *
+     * `d12448ae`（#141 的修复）取的是 **1000**，理由是「每天一个包 ⇒ 1000 天 ≈ 2.7 年
+     * 长期用户也不撞第二次截断」。**这个论证是错的**：
+     *
+     * - 该积分包有**有效期**，实测 **29.07–30.00 天**（15 个不同取值）；
+     * - **服务端只回未过期的包**（本函数下方注释已写）；
+     * - ⇒ **活包数量天然被封在 30 个上下**，与「用户用了多久」无关。
+     *
+     * ⇒ **100 相对活包数有 3 倍以上余量，1000 换不来任何额外能力**，
+     *   只换来一次确定的 **400**：
+     *
+     * | `page_size` | 结果 |
+     * |---|---|
+     * | `50` | 200（作者真机实测 23/24 条）|
+     * | **`100`** | **200，全量** |
+     * | `1000` | **400** |
+     *
+     * ⚠️ **`1000` 从未实测过** —— 原注释（本段之前）自己就写着这句话，
+     *   而我却还是用了它。这是本次报障的直接原因。
+     *   **往上调在这条端点上恰好是反直觉的：调大只会让整次余额查询失败。**
+     *
+     * 残余风险（若上游哪天活包真超过 100）：`total_count` 是自检点，
+     * 见下方注释；根治要循环分页（`page` 参数**未实测**，猜错会死循环，不猜）。
      */
     const bareUrl = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}`;
-    const sizedUrl = `${bareUrl}?page_size=1000`;
+    const sizedUrl = `${bareUrl}?page_size=100`;
     /**
      * ⚠️⚠️ **带 `page_size` 失败必须回退到不带参数**（2026-11-23 对抗审计 P1-3）。
      *
@@ -633,9 +655,10 @@ export async function fetchMinimaxCreditBalanceDetailed(credential, fetcher = fe
      * ⇒ 先按大窗口取；**失败才退**回裸请求（拿到 20 条 = 旧行为，至少能用）。
      *    这样最坏情况退化成修复前的样子，不会比修复前更差。
      */
-    let result = await requestEnvelope(sizedUrl, credential, { method: 'GET' }, fetcher, product, xff);
+    const effectiveFetcher = fetcher ?? getChannelFetcher(product.id);
+    let result = await requestEnvelope(sizedUrl, credential, { method: 'GET' }, effectiveFetcher, product, xff);
     if (!result.ok) {
-        result = await requestEnvelope(bareUrl, credential, { method: 'GET' }, fetcher, product, xff);
+        result = await requestEnvelope(bareUrl, credential, { method: 'GET' }, effectiveFetcher, product, xff);
     }
     if (!result.ok)
         return { balance: null, error: result.message };
@@ -653,8 +676,14 @@ export async function fetchMinimaxCreditBalanceDetailed(credential, fetcher = fe
      * 但它恰好是**截断的自检点**：`details.length < total_count` 说明这次仍被截断。
      *
      * 本轮**刻意不动返回值**（余额仍是有意义的，弹错会让一次上游改版把整块变红），
-     * 只把它写进注释并登记为残余风险 —— 若哪天真的超过 `page_size=1000`，
+     * 只把它写进注释并登记为残余风险 —— 若哪天真的超过 `page_size=100`，
      * 这里就是复发点，届时改用循环分页（`page` 参数未实测，猜错会死循环）。
+     *
+     * ⚠️ **已知残留（issue #162 提出）**：带参数失败回退到裸请求时**静默**——
+     *   用户只会看到「余额少算了」而不知道退化了。当前不改返回值（契约风险），
+     *   但**活包天然 ≤30**（29.07–30.00 天有效期），100 有 3 倍余量，
+     *   所以这条残留的现实触发概率很低。若将来 `total_count` 真的超过 `details.length`，
+     *   那说明活包数变了，此时才值得动返回值（加一个 `truncated` 标记）。
      */
     // ⚠️ 余额 = 各包 `remaining_amount` 之和；缺失 `details` ⇒ 0（真的为 0）。
     let total = 0;

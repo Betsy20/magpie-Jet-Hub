@@ -66,6 +66,7 @@
  * 活动状态是**每日 10:00（UTC+8）刷新**的（响应里
  * `description: "每日 10:00（UTC+8）刷新，领取后 30 天有效"`）。
  */
+import { getChannelFetcher } from './channel-http-client.js';
 import { roundCredits } from './credits.js';
 import { QODER_BILLING_UTC_OFFSET_MS } from './model-queue.js';
 import { networkBlockedHint } from './network-hint.js';
@@ -326,8 +327,8 @@ export function isQoderNotActivated(campaigns, machineHeadersPresent = false) {
  * ⚠️ **两个头都必需，缺一都会让服务端不下发「可领取」的活动**：
  *
  * 1. `Cosy-ClientType` = `sashClientType`（`'10'` = 桌面 app 身份）。
- *    用 `clientMetadata.client_type`（`'5'` = CLI）时 `/sash/api/v1/me/campaigns`
- *    恒返回 `campaigns:[]`。
+ *    `/sash` 不得复用 `/algo` 的默认 CLI `clientMetadata` 或 app-only `appClientMetadata`；
+ *    此端点仍必须按其独立契约使用 `sashClientType`。
  * 2. `Cosy-MachineToken` + `Cosy-MachineType`（**必须成对**，见
  *    `qoder-machine.ts`）。只用 `'10'` 时服务端只回一条 `VIEW_DETAILS`，
  *    **没有** `CLAIM_BENEFIT/CLAIMABLE` → 插件误判「今天已领」。
@@ -556,7 +557,7 @@ function toPackage(name, quota, options = {}) {
  *   额度数字在 `qoderUsage.orgResourcePackage`，由 `parseQoderUsage` 正常解析，
  *   **不**落本函数的企业分支。
  */
-export async function fetchQoderCreditBalance(credential, product, fetcher = fetch) {
+export async function fetchQoderCreditBalance(credential, product, fetcher = getChannelFetcher(product.id)) {
     const detailed = await fetchQoderBalanceDetailed(credential, product, { fetcher });
     return detailed.balance;
 }
@@ -593,7 +594,7 @@ export async function fetchQoderCreditBalance(credential, product, fetcher = fet
  *   `error` 只影响文案 —— 见 `provider-runtime.ts` 的 `ProviderBalanceDetail`）。
  */
 export async function fetchQoderBalanceDetailed(credential, product, options = {}) {
-    const fetcher = options.fetcher ?? fetch;
+    const fetcher = options.fetcher ?? getChannelFetcher(product.id);
     const timeoutMs = options.timeoutMs ?? QODER_CREDITS_TIMEOUT_MS;
     const url = `${product.openApiBase}${QODER_USAGE_PATH}`;
     /**
@@ -653,8 +654,22 @@ export async function fetchQoderBalanceDetailed(credential, product, options = {
              *    保留「换网络 / HTTPS_PROXY」作为**全局**出路仍正确（它们确实都能用），
              *    但不得再声称「没有按账号代理入口」。
              */
-            remedy: '插件进程不走系统代理；请在能直接访问该地址的网络下使用，'
-                + '或为插件进程配置出口代理后在启动 DSH 前导出 HTTPS_PROXY。',
+            /**
+             * ⚠️ **PR #205 起「导出 HTTPS_PROXY」这条出路已失效**（必须改文案）。
+             *
+             * PR #205 的 `src/network-config.ts` / `channel-http-client.ts` **刻意不读**
+             * 进程级 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` /
+             * `NODE_USE_ENV_PROXY`（README §8.3 已逐字写明「严禁也不读取」），
+             * 目的是不让本可直连的国内渠道误走代理、也不让跨渠道共用连接池。
+             *
+             * ⇒ 文案若还叫用户「启动前导出 HTTPS_PROXY」，用户照做**什么也不会发生**
+             *   —— 这是本仓明令禁止的「把可操作的原因换成一句无从下手的猜测」的镜像：
+             *   给了条**无效**的操作指引。
+             * ⇒ 改为指向**现在真的有效**的入口：账号卡片「代理」/ 设置「网络与代理」。
+             */
+            remedy: '插件进程不走系统代理、也不读取 HTTPS_PROXY 等环境变量；'
+                + '请在能直接访问该地址的网络下使用，或在 Jet Hub 里配置出口代理'
+                + '（Qoder 账号卡片 →「代理」，或 设置 →「网络与代理」）。',
         });
         if (hint !== undefined)
             return { balance: null, error: hint };
@@ -904,7 +919,7 @@ async function loadCampaigns(credential, product, fetcher) {
  *   **不可逆**的方向上。刷新前一律判 `false`（见 `hasQoderCampaignRefreshedToday`）。
  * - `dailyCredit`：可领活动声明的 `benefit.amount`（实测 100）。
  */
-export async function fetchQoderCheckinStatus(credential, product, fetcher = fetch, nowMs = Date.now()) {
+export async function fetchQoderCheckinStatus(credential, product, fetcher = getChannelFetcher(product.id), nowMs = Date.now()) {
     const loaded = await loadCampaigns(credential, product, fetcher);
     if (loaded === undefined)
         return null;
@@ -987,7 +1002,7 @@ function claimExpiresAtMs(root) {
  *
  * ⚠️ **请求体必须是空串**（抓包实测 `content-length: 0`）。
  */
-export async function claimQoderCampaign(credential, product, campaignId, fetcher = fetch) {
+export async function claimQoderCampaign(credential, product, campaignId, fetcher = getChannelFetcher(product.id)) {
     const url = `${product.openApiBase}${QODER_CAMPAIGNS_PATH}/${encodeURIComponent(campaignId)}/claim`;
     let response;
     try {
@@ -1066,7 +1081,7 @@ function describeNonJson(status, text) {
  * 界面就显示「今天已领取」，与 IDE 的「可领取」直接矛盾。
  * 二者语义完全不同：`inactive` = 没东西可领；`already-claimed` = 领过了。
  */
-export async function claimQoderDailyCheckin(credential, product, fetcher = fetch, nowMs = Date.now()) {
+export async function claimQoderDailyCheckin(credential, product, fetcher = getChannelFetcher(product.id), nowMs = Date.now()) {
     const loaded = await loadCampaigns(credential, product, fetcher);
     if (loaded === undefined) {
         return { kind: 'failed', code: -1, message: '活动列表查询失败' };

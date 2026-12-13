@@ -64,43 +64,27 @@ export const MODELSCOPE = {
     balanceTimeoutMs: 15_000,
     defaultCredentialRef: 'MODELSCOPE_ACCESS_TOKEN',
 };
+/** 国内站（历史默认值）。 */
+export const MODELSCOPE_CN_SITE = {
+    baseUrl: 'https://api-inference.modelscope.cn/v1',
+    balanceUrl: 'https://www.modelscope.cn/openapi/v1/magicubes/balance',
+    siteBase: 'https://www.modelscope.cn',
+};
+/** 国际站（`modelscope.ai`，2026-12-04 真机实测与国内站同构）。 */
+export const MODELSCOPE_INTL_SITE = {
+    baseUrl: 'https://api-inference.modelscope.ai/v1',
+    balanceUrl: 'https://www.modelscope.ai/openapi/v1/magicubes/balance',
+    siteBase: 'https://www.modelscope.ai',
+};
 /**
- * 兜底模型表。
+ * 按账号的站点选择解析站点入口。
  *
- * ## 它解决什么（2026-10-17 实测后大幅扩表）
- *
- * 魔搭的 `/v1/models` **只下发 4 个字段**（实测：`id` / `object` / `owned_by` /
- * `created`）—— **既没有 `context_window`，也没有 `modalities.input`**：
- *
- *     远端条目的全部字段: id, object, owned_by, created
- *     窗口相关字段: （无 —— 远端不下发任何窗口信息）
- *
- * ⇒ 原先只登记 2 个模型的后果是：**其余 34 个模型的 `contextWindow` 全落成 0**
- * （0 是「不知道」哨兵，`resolveModel` 判 `> 0` 才下发 `context`）
- * ⇒ 用户看到 34 个模型「没有上下文窗口信息」，而 DSH 的自动压缩阈值算不出来。
- * ⇒ 故按 2026-10-17 用户指示扩表到**远端实测的 36 个**。
- *
- * ## ⚠️⚠️ 每个窗口值的**出处分两类**（不许混为一谈）
- *
- * | 类别 | 取值 | 依据 |
- * |---|---|---|
- * | **① 仓库已有实测** | `1_048_576` / `1_000_000` | 本仓库其它渠道对**同一模型**的实测结论（见各项注释里的出处） |
- * | **② 无先例** | `512_000` | **未实测**的保守占位（用户 2026-10-17 指示） |
- *
- * ⚠️ **②类不是实测值**：魔搭上游不返回窗口字段，而逐个实测 17 个模型的真实
- * 上限成本过高（用户明示「没实测也不用测了」）⇒ 取一个**偏保守**的中间值，
- * 宁可低估窗口（提前触发压缩）也不要高估（DSH 以为能装 1M、实际被上游截断）。
- *
- * ⚠️ **实测旁证（仅对 V4.1 Flash）**：喂约 **100 万 tokens** 输入返回 200
- * （`finish_reason: length` 只是**输出**被截断，不是输入超限）⇒ 原来的
- * `128_000` 明显偏保守。⚠️ 但这**不是**「服务端声明的官方上限」，只是
- * 「这个量级能用」。
- *
- * ## 远端可用时**完全采信远端**
- *
- * 不做 Buddy 那样的「以兜底表为准」裁剪 —— 魔搭的模型池由平台侧随时增删，
- * 本地表必然滞后。⚠️ 本表只在**远端拉取失败**时生效。
+ * ⚠️ **缺省必须是国内站**：存量账号的凭据里没有 `region` 字段，
+ * 若缺省成国际站，升级后所有老账号会立刻打到 `.ai` 并认证失败（静默变成 401）。
  */
+export function modelscopeSiteOf(region) {
+    return region === 'intl' ? MODELSCOPE_INTL_SITE : MODELSCOPE_CN_SITE;
+}
 export const MODELSCOPE_FALLBACK_MODELS = [
     // ── DeepSeek 系（仓库实测 1_048_576：officeace-product.ts 的 deepseek-v4.1-flash
     //    与 loomy-product.ts 的 deepseek-v4-flash-0731 均为该值）──

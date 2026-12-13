@@ -33,28 +33,8 @@ declare module '@deepseek-ai/dsh-llm' {
         };
     }
 }
-/**
- * 造一个网关自用的**工具结果包裹块**。
- *
- * ⚠️⚠️ `'tool-result'` 是 ≤0.1.6 的历史块形状，**0.2.0 的 `ContentBlockMap`
- * 已把它删除**（工具结果改为一等 `role:'tool'` 消息）。但网关**刻意继续产出
- * 这个包裹形状**，因为它正是本插件内部的规范形状：`message-shape.ts` 的
- * `normalizeHarnessMessages` 会把一等 `tool` 消息**降级**成它，五个适配器
- * （`llm-adapter` / `openai-compat` / `buddy` / `lobsterai` / `trae`）都按
- * `type === 'tool-result'` 识别工具结果。网关按同一形状产出，归一化因此是
- * **零成本透传**；而包裹块的 `content` 正是工具结果内嵌图片的挂载点
- * （`collectImages` / `userContentParts`）。
- *
- * ⇒ 升级前后**行为完全一致**，变的只是类型可见性（该块不再在全局块表里）。
- * 故把断言集中在**这一处**并写明理由，而不是把全局 `ContentBlockMap` 改回去
- * —— 那会让所有生产者（含 `stream()` 的 chunk）都能产出它，并顺手掩盖
- * `gemini-messages.ts` / `minimax-messages.ts` 里真实的类型收窄。
- *
- * @param toolCallId - 该结果回答的工具调用 id。
- * @param content - 结果的内层块（可含图片）。
- * @returns 可按 `ContentBlock` 使用的包裹块。
- */
-export declare function gatewayToolResultBlock(toolCallId: string, content: readonly ContentBlock[]): ContentBlock;
+/** 由宿主构造其版本支持的工具结果消息，并保留文本和图片块。 */
+export declare function createGatewayToolResultMessage(toolCallId: string, content: readonly ContentBlock[]): Message;
 export interface OpenAiChatMessage {
     role?: unknown;
     content?: unknown;

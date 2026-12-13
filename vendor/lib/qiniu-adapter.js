@@ -45,7 +45,8 @@
  *
  * @module src/qiniu-adapter.ts
  */
-import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, LlmError, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { createModelCatalog } from './model-catalog.js';
 import { QINIU, QINIU_FALLBACK_MODELS, classifyQiniuError, } from './qiniu-product.js';
 import { qiniuChatUrl, qiniuHeaders, normalizeQiniuModelId } from './qiniu.js';

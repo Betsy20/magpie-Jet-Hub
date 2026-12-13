@@ -66,7 +66,8 @@ export interface AstudioApiKeyPick {
     /** 命中判据的那条 `data[]` 的 `model`（证明取的是哪个模型行的 key）。 */
     model: string;
     /** 命中方式；`none` = 一条 api_key 都没有。 */
-    via: 'is_current' | 'is_default' | 'first' | 'none';
+    /** `disk` = 直接采用磁盘 `modelBearerToken`（不请求 configs，见 #190 实测）。 */
+    via: 'disk' | 'is_current' | 'is_default' | 'first' | 'none';
     /** 是否**终态**（账号后端明确没有可用凭据 ⇒ 要人工重登）。 */
     terminal: boolean;
     /** 失败/终态的可读原因（成功时为空串）。 */

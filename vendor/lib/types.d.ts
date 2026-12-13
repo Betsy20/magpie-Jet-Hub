@@ -361,7 +361,23 @@ export interface RpcCreateAccountRequest {
      * ⚠️ 来自客户端自报的 RPC 载荷（无 schema 校验）⇒ 读取侧按字面量白名单判，
      * 未登记的值一律当作缺省路径（**不报错、不静默改变语义**）。
      */
-    mode?: 'local-browser' | 'browser' | 'magpie-import';
+    /**
+     * `'cookie'`（**仅豆包**，2026-11-26）：用户从自己浏览器登录豆包后把
+     * `Cookie` 请求头整段粘进来，宿主解析 `sessionid` 落库。
+     *
+     * ⚠️ 为什么要有这条路：豆包扫码在「扫码后」强制要 SDK 现场算的
+     * `sign/qs/a_bogus`（绑定当次 query，纯 HTTP 造不出来），扫码登录在
+     * 无浏览器环境下必然卡在 `2156 服务繁忙`。粘 cookie 不经过 passport 的
+     * 强校验，是等价且稳定的入口。
+     */
+    mode?: 'local-browser' | 'browser' | 'magpie-import' | 'cookie';
+    /**
+     * 粘贴的豆包 cookie 串（**仅 `mode: 'cookie'`**）。
+     *
+     * 允许整段 `Cookie: a=1; b=2` 头，也允许只给 `sessionid=…`；解析时统一
+     * 归一化。凭据里只存这份 cookie 与由 `sessionid` 派生的设备身份。
+     */
+    cookie?: string;
     /**
      * 手机号（**仅 Loomy 需要**）。
      *
@@ -1017,6 +1033,12 @@ export interface RpcCreditsBalancesRequest {
      * @see BalanceCache.readStale 的 `force` 语义（`force` 下**不兼顶**）
      */
     force?: boolean;
+    /**
+     * 写操作完成后的补读，与 force: true 一起使用。先等待目标账号在共享缓存中
+     * 已在途的查询结束，再强刷；防止领取前启动的旧查询满足领取后的读取。
+     * 省略时保留普通读取与 force 的在途去重语义。
+     */
+    afterMutation?: boolean;
 }
 /**
  * RPC: Loomy「锁定永久积分」开关的读写请求。
@@ -1129,6 +1151,19 @@ export interface RpcCreditsBalanceExtra {
 /** RPC: 查询积分余额响应 */
 export interface RpcCreditsBalancesResponse {
     accounts: RpcCreditsBalanceAccount[];
+    /**
+     * ★★★ **两个积分阈值**（2026-11-27 正向审计挖出）。
+     *
+     * ⚠️ 这对字段**此前完全不存在** ⇒ `src/usage-badge.ts` 透传时读不到 ⇒
+     * 客户端 `value?.imminentFloor` **恒 `undefined`** ⇒ 整条「按阈值降档」的
+     * 客户端链路是**死接线**（胶囊可用积分、弹窗排序全按 0 跑，与服务端选号分叉）。
+     *
+     * ⚠️ 它靠「对象 spread」逃过 tsc：读不存在的属性得到 `undefined` 是合法 TS。
+     * ⇒ **类型缺字段 = 运行时静默失效**。
+     */
+    imminentFloor?: number;
+    /** ★ 纯短期下限（`expiring - imminent` ≤ 它 ⇒ 按永久排队）。 */
+    expiringFloor?: number;
     /**
      * ★★★ **本次读数是否来自磁盘缓存**（2026-11-21，仅供客户端**内部**判断）。
      *
@@ -1993,6 +2028,13 @@ export interface RpcProviderSetEnabledResponse {
  */
 export interface RpcGetProviderOrderResponse {
     order: string[];
+    /**
+     * 左侧 rail 的「已关闭」组是否跟随 `order`（opt-in，缺省关闭）。
+     *
+     * 与 `order` 同一次读取返回，避免第二个往返。「供应商开关」弹窗自
+     * 2026-10-26 起**无条件**跟随 `order`，不受本字段影响。
+     */
+    closedFollowsOrder: boolean;
 }
 /**
  * RPC: 写入供应商自定义显示顺序。
@@ -2003,6 +2045,19 @@ export interface RpcGetProviderOrderResponse {
  */
 export interface RpcSetProviderOrderRequest {
     order: string[];
+}
+/**
+ * RPC: 打开/关闭「已关闭供应商跟随手动排序」（opt-in，缺省关闭）。
+ *
+ * 只影响左侧 rail 的「已关闭」组展示顺序；不改任何供应商的开关状态、
+ * 分组判据或持久化的 `providerOrder` 本身。
+ */
+export interface RpcSetClosedProviderFollowsOrderRequest {
+    enabled: boolean;
+}
+/** RPC: 该开关的最新落盘值（客户端以它为准，不做乐观更新）。 */
+export interface RpcSetClosedProviderFollowsOrderResponse {
+    enabled: boolean;
 }
 /**
  * RPC: 本机 OpenAI 网关状态。
@@ -2340,6 +2395,17 @@ export interface RpcCreditWindowResponse {
      * 静默改写会让用户以为保存失败或行为异常。
      */
     clamped: boolean;
+    /**
+     * ★★★ **临期档的积分下限**（2026-11-27 用户需求）。
+     *
+     * `0` = 关闭（不降级）。
+     *
+     * ⚠️⚠️ **必须回传**（上游审计 D2）：不回传 ⇒ 面板回填恒空 ⇒
+     * 用户看不到自己设过的阈值，而且**清不掉它**（清除判据依赖这个值）。
+     */
+    imminentFloor?: number;
+    /** ★★★ **短期档的积分下限**（同上）。`0` = 关闭。 */
+    expiringFloor?: number;
 }
 /**
  * RPC: per-provider 积分分档窗口的**写入**请求。
@@ -2408,6 +2474,24 @@ export interface RpcCreditWindowSetRequest {
     provider: string;
     windowDays?: number;
     imminentDays?: number;
+    /**
+     * ★★★ **临期档的积分下限**（2026-11-27 用户需求）。
+     *
+     * 临期剩余 **≤ 该值** ⇒ 不算临期 ⇒ 降级按「短期」排队。
+     *
+     * | 传入 | 行为 |
+     * |---|---|
+     * | `undefined`（不传该键）| **不动**（合并语义，与 `windowDays` 一致）|
+     * | **`0`** | **关掉阈值**（用户主动清除）|
+     * | `> 0` | 设该下限 |
+     *
+     * ⚠️⚠️ **`0` 与「不传」是两件事**：前者是用户的清除意图，后者是「这次没提它」。
+     *   若把 `0` 也当成「不传」，用户**永远关不掉已设的阈值**
+     *   （面板空着、实际还在降级）—— 这是「保存了但没生效」的经典形态。
+     */
+    imminentFloor?: number;
+    /** ★★★ **短期档的积分下限**（同上）。语义逐字相同。 */
+    expiringFloor?: number;
     /**
      * ★ 子代理专属设置（2026-11-23）。
      *
@@ -2969,6 +3053,11 @@ export interface RpcUsageAutoCheckinState {
      */
     enabled: boolean;
     /**
+     * 「全部签到只包含已开启供应商」的生效值；true 时还要求至少一个启用账号。
+     * 默认 false，保留旧行为。旧宿主字段缺席时客户端不渲染该开关。
+     */
+    onlyOpenProviders: boolean;
+    /**
      * 每天两个执行时刻（`HH:MM`，UTC+8，升序）。
      *
      * 用户 2026-10-18：「每天几点自动启动…一天两次实现无遗漏」—— 用**两个时段**
@@ -3061,6 +3150,8 @@ export interface RpcUsageAutoCheckinState {
  */
 export interface RpcUsageAutoCheckinRequest {
     enabled?: boolean;
+    /** opt-in：全部签到只包含已开启且至少有一个启用账号的供应商。 */
+    onlyOpenProviders?: boolean;
     /**
      * 改写两个执行时刻（`HH:MM`，UTC+8）。
      *

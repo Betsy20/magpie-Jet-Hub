@@ -28,7 +28,8 @@
  *    `resolveCredentialForAccount`（按 id，不检查 enabled），而非
  *    `getAvailableAccount`（自动选择，只认启用账号）。
  */
-import { createUserMessage, LlmError } from '@deepseek-ai/dsh-llm';
+import { createUserMessage } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { creditExhaustedResetAtMs, explicitRateResetAtMs, isCreditExhausted, isRateLimited, parseRateLimitError, } from './llm-adapter.js';
 import { runtimeOf } from './provider-runtime.js';
 /** 探测请求的提示语（与 e2e 探针保持一致，最大化可比性）。 */

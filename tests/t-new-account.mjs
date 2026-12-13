@@ -1209,8 +1209,15 @@ console.log('\noauth 方法形状：')
       // 家里 `doubao` 有兜底条目、但没有快照；`agnescode` / `agnescodeintl` 连兜底都
       // 没有（上游 `AGNESCODE_FALLBACK_MODELS` 是空数组，见 plugin.mjs 的注释）
       // ⇒ 它们根本不在 `expectProvs` 里，无需白名单。
+      //
+      // 2026-12-13：同步上游 `6e40c8e`（0.3.0-rc.1，接 QuWork / Today 两站）同样
+      // **没有**重跑快照（需要加载新 vendor 的宿主，本轮只换产物）。三家都有兜底条目
+      // ⇒ 都进白名单，等拿到对应凭据后重跑 `scripts/snapshot-models.mjs` 再删。
       const SNAPSHOT_MISSING = new Map([
         ['jet-hub-doubao', '本轮没跑快照（只换 vendor），等下次拿豆包凭据重跑'],
+        ['jet-hub-qurwork', '2026-12-13 同步 6e40c8e 新增，本轮没跑快照（只换 vendor）'],
+        ['jet-hub-today', '2026-12-13 同步 6e40c8e 新增，本轮没跑快照（只换 vendor）'],
+        ['jet-hub-todayintl', '2026-12-13 同步 6e40c8e 新增，本轮没跑快照（只换 vendor）'],
       ])
       const expectProvs = [...new Set(fbIds.map((id) => `jet-hub-${id.split('/')[0]}`))]
       ok(expectProvs.length >= 20, `FALLBACK 应覆盖 20+ 家，实际 ${expectProvs.length}`)
@@ -1262,8 +1269,8 @@ console.log('\noauth 方法形状：')
         ok(rawRows === snapNames.size,
           `scripts/snapshot-models.mjs 的 NAMES 有重复键（原始 ${rawRows} 行 / 去重后 ${snapNames.size} 个）`)
       }
-      ok(pluginNames.size === 32, `src/plugin.mjs 的 NAMES 应正好 32 家，实际 ${pluginNames.size}`)
-      ok(snapNames.size === 32, `scripts/snapshot-models.mjs 的 NAMES 应正好 32 家，实际 ${snapNames.size}`)
+      ok(pluginNames.size === 35, `src/plugin.mjs 的 NAMES 应正好 35 家，实际 ${pluginNames.size}`)
+      ok(snapNames.size === 35, `scripts/snapshot-models.mjs 的 NAMES 应正好 35 家，实际 ${snapNames.size}`)
       const nameDrift = []
       for (const [dsh, want] of pluginNames) {
         const magpieId = dsh === 'jet-hub-auto' ? 'jet-hub' : `jet-hub-${dsh}`

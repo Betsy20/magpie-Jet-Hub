@@ -40,6 +40,17 @@ export interface GeminiAuthOptions {
     product?: GeminiProduct;
     /** 服务名覆盖（默认由产品 id 派生为 `geminiAuth`）。 */
     serviceName?: string;
+    /**
+     * ★★★ **登录专用**的按账号 fetcher（2026-11-26，issue #170）。
+     *
+     * ⚠️ 与 {@link fetchFor} **必须是两个入口**：
+     * - `fetchFor`（推理 / 续期 / 探测）：`accountId` 是确定的，**不许借别人的出口**；
+     * - `loginFetchFor`（`startLogin`）：新账号**还没落池** ⇒ 自己的代理必然为空
+     *   ⇒ 必须能回落到「本 provider 任一已配代理的账号」，否则必需翻墙的用户**永远登录不上**。
+     *
+     * 不传 ⇒ 回落到 `fetchFor`（与改动前逐字节相同，单测替身不受影响）。
+     */
+    loginFetchFor?: (accountId: string) => typeof fetch;
     /** 注入的 fetch（测试用）。 */
     fetchImpl?: typeof fetch;
     /**
@@ -77,16 +88,8 @@ export declare class GeminiAuth extends Service {
     private readonly terminalWarned;
     constructor(ctx: Context, options?: GeminiAuthOptions);
     private get fetchImpl();
-    /**
-     * 取某账号的 fetcher（Gitee issue IKLTZ2）。
-     *
-     * ⚠️ **空账号 id = 直连**：`refresh()` 的单凭据兜底路径拿不到账号 id，
-     * 此时不查池（查了也是空）⇒ 退回全局 fetch。
-     *
-     * ⚠️ `fetchImpl`（单测替身）**优先**于 `fetchFor`：否则单测注入的替身会被
-     * 生产接线里的账号解析器顶掉，用例就测不到真正被调用的那条腿了。
-     */
     private fetcherFor;
+    private loginFetcherFor;
     private queueFor;
     private readCredential;
     /** 按值比较两份凭据（引用比较恒不相等）。 */

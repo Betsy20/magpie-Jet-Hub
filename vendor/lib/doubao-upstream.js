@@ -21,7 +21,8 @@
  * - **鉴权 = cookie**（`sessionid` / `sid_tt` / `ttwid`…），无 `Authorization`。
  * - **设备身份 = 确定性派生**（`doubaoDeviceIdentityOf`）：每账号一套 19 位数字
  *   `device_id` / `web_id` / `tea_uuid`，`fp` 恒为 `verify_<device_id>`。
- * - ⚠️ 这三条腿**不需要** `a_bogus` 签名（签到那条腿需要，走 CDP 页面会话）。
+ * - ⚠️ 这三条腿**不需要** `a_bogus` 签名（签到那条腿需要，在 `node:vm` 沙箱里
+ *   跑内置 SDK 签，**不需要浏览器**）。
  *   实测依据：2026-11-22 用纯 cookie + 客户端请求头，三个端点均 200。
  *
  * ## 请求头是**客户端身份**，不是随便填的
@@ -308,6 +309,8 @@ export function doubaoRemoteModels(payload) {
                 menuMode: mode,
                 defaultMode: doubaoModeId(record.default_mode),
                 reasoning: enabled ? doubaoReasoningEfforts(record.reasoning_effort_config) : undefined,
+                // ★★ 上游的窗口总量（issue #200）：此前整个字段被丢弃。
+                contextWindow: doubaoTotalWindowSize(record.model_extra_params),
             });
             found.set(id, rows);
         }
@@ -316,6 +319,11 @@ export function doubaoRemoteModels(payload) {
     };
     visit(payload);
     return [...found].map(([key, rows]) => {
+        /**
+         * 多个候选取**首个有值的**（同一 key 的候选通常是同一模型的不同入口，
+         * 窗口量一致；真不一致时取首个而不是最小值 —— 取最小会把可用容量压到最保守，
+         * 反而让本可以用的长上下文模型被拒绝）。 */
+        const contextWindow = rows.find((row) => row.contextWindow !== undefined)?.contextWindow;
         const menu = rows.filter((row) => row.menuMode !== undefined);
         const candidates = menu.length > 0 ? menu : rows;
         const modeOf = (row) => row.menuMode ?? row.defaultMode ?? '1';
@@ -335,8 +343,30 @@ export function doubaoRemoteModels(payload) {
             modeId,
             tags: display.find((row) => row.tags.length > 0)?.tags ?? [],
             ...(sameEfforts ? { reasoning } : {}),
+            ...(contextWindow === undefined ? {} : { contextWindow }),
         };
     });
+}
+/**
+ * ★★ 从 `model_extra_params` 里取**上游真实窗口总量**（GitHub issue #200）。
+ *
+ * 上游形态（`brief_list` 的 `entry_list` 里）：
+ * ```
+ * model_extra_params: { total_window_size: 262144, ... }
+ * ```
+ *
+ * ⚠️ 三种「读不到」都要返 `undefined`，**绝不造数**：
+ * 非对象 / 字段缺席 / 值不是正数。调用方据此决定是否走保守兜底 ——
+ * 这个函数**不负责兜底**，只负责如实转述上游。
+ */
+export function doubaoTotalWindowSize(value) {
+    if (typeof value !== 'object' || value === null)
+        return undefined;
+    const raw = value.total_window_size;
+    const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN;
+    if (!Number.isFinite(parsed) || parsed <= 0)
+        return undefined;
+    return Math.floor(parsed);
 }
 /**
  * 解析标签列表。

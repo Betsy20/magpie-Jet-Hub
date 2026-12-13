@@ -43,42 +43,28 @@
  * per-账号配置。
  */
 import { asProxyText } from './account-pool.js';
+import { getChannelFetcher } from './channel-http-client.js';
+import { DIRECT_PROXY_SENTINEL } from './network-config.js';
 import { normalizeProxy } from './opencode.js';
-import { proxyFetch } from './opencode-proxy.js';
 export { normalizeProxy };
 /**
  * 造「按账号取 fetcher」的解析器。
- *
- * ⚠️ **空账号 id（`''`）= 直连**：适配器在拿不到账号 id 时（无池 / 凭据不匹配）
- * 会用空串，此时**刻意直连**而不是查一个空 id 的账号 —— 查不到就是没配代理。
- *
- * ⚠️ 与 `createGeminiFetcherResolver` **形状逐字同构**（同一份判据的第三份拷贝，
- * 只换错误消息前缀）。刻意**不**抽成共享工厂：三家的错误消息、类型名与
- * 将来的专属逻辑都不同，合成一个会让「改 Gemini 的措辞」动到 MiniMax。
+ * 统一接入 {@link getChannelFetcher}，严格遵循三层优先级：
+ * 账号级（含 `'direct'` 强制直连） > 渠道级 > 全局默认。
  */
-export function createMinimaxFetcherResolver(lookup) {
+export function createMinimaxFetcherResolver(lookup, channel = 'minimaxintl') {
     return (accountId) => {
-        // ⚠️ 空账号 id ⇒ **根本不查池**：查了会把「不知道是谁」变成「用某人的出口」。
-        const raw = accountId === '' ? '' : asProxyText(lookup(accountId));
-        if (raw.trim().length === 0) {
-            // ⚠️ **退回全局 `fetch`**（而不是无脑用 undici fetch）：Node 24+ 的
-            // `NODE_USE_ENV_PROXY` 等**宿主能力由内置 fetch 提供**，换成外部 undici
-            // 会**静默丢掉**它们（`opencode-proxy.ts` 的 `proxyFetch` 内部也处理了这一格）。
-            return fetch;
+        const raw = accountId === '' ? '' : asProxyText(lookup(accountId)).trim();
+        if (raw.length > 0 && raw.toLowerCase() !== DIRECT_PROXY_SENTINEL) {
+            const normalized = normalizeProxy(raw);
+            if (!normalized.ok) {
+                throw new Error(`${channel}: 账号 ${accountId} 的代理地址无效 — ${normalized.reason}`);
+            }
         }
-        const normalized = normalizeProxy(raw);
-        if (!normalized.ok) {
-            throw new Error(`minimaxintl: 账号 ${accountId} 的代理地址无效 — ${normalized.reason}`);
-        }
-        const proxy = normalized.proxy;
-        // ⚠️ 不直接返回 `proxyFetch` 本身：它的第三参是必填的 `proxy`，
-        // 而调用方按 `typeof fetch` 的两参签名调用。
-        //
-        // ⚠️ 与 `createGeminiFetcherResolver` 逐字同构（含 `as typeof fetch` 的
-        // 收窄）：本家所有调用点传的都是 URL 字符串（`minimaxFetch` 的第一参就是
-        // `string`），不存在 `Request` / `URL` 形态 ⇒ 收窄安全。
-        const send = (input, init) => proxyFetch(input, init ?? {}, proxy);
-        return send;
+        return getChannelFetcher(channel, accountId, {
+            poolAccountProxy: raw,
+            lookupAccountProxy: lookup,
+        });
     };
 }
 /**
@@ -109,7 +95,7 @@ export function setMinimaxProxyPool(pool) {
  * ⚠️ 空账号 id / 池未就绪 ⇒ **直连**（不是抛错）：调用方（探测、换号后的重试）
  * 可能合法地拿不到账号 id，抛错会让「测试」按钮直接崩。
  */
-export const minimaxIntlFetchForAccount = createMinimaxFetcherResolver((accountId) => (minimaxPoolRef === undefined ? '' : asProxyText(minimaxPoolRef.minimaxIntlProxyFor(accountId))));
+export const minimaxIntlFetchForAccount = createMinimaxFetcherResolver((accountId) => (minimaxPoolRef === undefined ? '' : asProxyText(minimaxPoolRef.minimaxIntlProxyFor(accountId))), 'minimaxintl');
 /**
  * 探测槽用的 XFF 取值（**每次调用现读**，池未就绪 ⇒ `undefined` = 不附头）。
  *

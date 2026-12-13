@@ -89,6 +89,10 @@ export interface BuddyAdapterOptions {
         mediaType: string;
     } | undefined>;
     fetchImpl?: typeof fetch;
+    /** 按账号解析隔离代理/直连 fetcher（优先级：fetchImpl > fetchFor(accountId) > global fetch）。 */
+    fetchFor?: (accountId: string) => typeof fetch;
+    /** 无 accountPool 场景（如账号重测探针）显式指定的账号 ID。 */
+    accountIdOverride?: string;
     /** 多账号池（用于限流时切换账号） */
     accountPool?: AccountPool;
     /**
@@ -123,6 +127,10 @@ export interface BuddyAdapterOptions {
      */
     onCatalogLoaded?: () => void;
 }
+export declare function serializeMessages(messages: readonly {
+    role: string;
+    content: unknown;
+}[], imageUrls: ReadonlyMap<string, string> | undefined, provider: string): Array<Record<string, unknown>>;
 /**
  * 纯函数：由「现在」算出策略拦截冷却的到期时刻。
  *
@@ -187,6 +195,32 @@ export declare function policyBlockResetAtMs(nowMs: number): number;
  *    （`安全审核` / `safety review` / `unapproved channel` 都不匹配）。
  */
 export declare function isAccountLevelPolicyBlock(body: string): boolean;
+/**
+ * ★★★ **还原网关 JSON 的 HTML 转义**（GitHub issue #212）。
+ *
+ * 腾讯网关是 Go 服务，`json.Marshal` 默认把 `<` `>` `&` 转义成 `\u003c` `\u003e` `\u0026`。
+ * 原始响应体里那条报文实际长这样（注意是**转义序列**，不是字面 `>`）：
+ *
+ *     {"code":11115,"msg":"prompt is too long: 100001 tokens \u003e 100000 maximum"}
+ *
+ * 而 `GATEWAY_PROMPT_TOO_LONG` 要求**字面 `>`** ⇒ 不命中 ⇒ 归成 `INVALID_REQUEST`。
+ * 后果不对称（见 `httpErrorCode` 的注释）：会话每轮报废，用户只能换 provider。
+ *
+ * ⚠️ 用户看到的提示却像是溢出 —— `errorDetail()` 走 `JSON.parse`，`\u003e` 会被解回 `>`。
+ * 「提示像溢出、系统当非法请求」是最容易把排查带偏的一格。
+ */
+export declare function unescapeGatewayJson(body: string): string;
+/**
+ * 腾讯网关**单次请求的图片视觉 token 预算**（不是上下文窗口）。
+ *
+ * 依据：同一会话纯文本 prompt 到 345,687 token 仍被接受，而 `src/product.ts` 给该模型声明
+ * 1,000,000 窗口 ⇒ `100000` 只能是**图片侧预算**；`100001` 是 `limit + 1` 的常量哨兵。
+ *
+ * ⚠️ **不要从 `@deepseek-ai/dsh-llm` import `IMAGE_OFFLOAD_REQUIRED_CODE`**：
+ * 本仓 peer 允许 `^0.1.2`，那些版本没有该导出，而 **ESM 命名导入缺失是加载期 SyntaxError**
+ * （整个 jet hub 挂掉）。跨版本协议常量**写死**更安全。
+ */
+export declare const IMAGE_REQUEST_BUDGET_TOKENS = 100000;
 /** buddy (腾讯 CodeBuddy 系) 模型适配器。使用 Bearer access_token 鉴权。 */
 export declare class BuddyAdapter extends LlmAdapter {
     private readonly options;
@@ -286,6 +320,9 @@ export declare class BuddyAdapter extends LlmAdapter {
      * @param credential - `resolveCredentialFor` 的返回值（本方法自己收窄）。
      * @param signal - 取消信号（调用方传多 query 的 batch signal）。
      */
+    /** 按账号取 fetch：显式单测 `fetchImpl` 优先 > `fetchFor(accountId)` > 渠道隔离直连 `channelFetch`。 */
+    private fetcherForAccount;
+    /** @deprecated 请优先通过 `fetcherForAccount` 使用；保留字段兼容单测内部访问。 */
     searchOnce(query: string, credential: unknown, signal: AbortSignal): Promise<NativeSource[]>;
     /**
      * 该模型此刻是否**免费**（消耗 0 积分）。
@@ -657,31 +694,6 @@ export declare function registerBuddyLlm(ctx: Context, options: BuddyAdapterOpti
  * @param product - 产品配置（决定 `{endpoint}/agenttool/v1/search` 的前缀与错误文案里的 id）。
  * @throws {WebNativeError} 无可用账号 / 上游非 2xx / 响应无法解析 / 超时。
  */
-export declare function performBuddySearch(query: string, credential: unknown, signal: AbortSignal, product: BuddyProduct): Promise<NativeSource[]>;
-/**
- * ★★★ **腾讯系 `parameters` 的递归 sanitize**（issue #138，2026-11-23）。
- *
- * ## 为什么需要它
- *
- * `copilot.tencent.com` / `www.workbuddy.ai` 对工具 `parameters` 做**严格 JSON Schema
- * 校验**：工具表里**任意一个**工具不合规，**整个请求**就 400 `11129`，
- * 而且响应里**不带工具名** ⇒ 只能靠二分法排查（成本极高）。
- * 更糟的是校验严格度**随模型变化**（`hy4flash-free` 不校验、`deepseek-v4.1-flash` 严格）
- * ⇒ 用户会得到「换个模型就好」的假象。
- *
- * ## 修的四类（都是真机实测过的形态）
- *
- * 1. **根级 / 嵌套 `{type:'object'}` 缺 `properties`** → 补 `{}`；
- * 2. **裸对象**（无 `type` 也无组合键）→ 补 `type:'object', properties:{}`；
- * 3. **根级 `$schema` / `$id`** → 剥掉（只是 draft 声明，无语义损失）；
- * 4. **`pattern` 含 `\0`** → 改写成 `\^@`（语义不变，腾讯接受）。
- *
- * ## 判据要点
- *
- * - **只加不改**：能补的补（`properties` / `items`），**不删**有语义的字段；
- * - **不碰无关字段**（`description` / `enum` / `$ref` / `const` / `prefixItems` 一律原样）；
- * - **结构共享友好**：没变就返回**原对象**（`===` 可判），避免整棵 schema 深拷贝；
- * - `\0` 判断用**字符串里真有那两个字符**（反斜杠 + `0`），不是 `\u0000`。
- */
+export declare function performBuddySearch(query: string, credential: unknown, signal: AbortSignal, product: BuddyProduct, fetcher?: typeof fetch): Promise<NativeSource[]>;
 export declare function sanitizeToolSchema<T>(node: T, isRoot?: boolean): T;
 //# sourceMappingURL=buddy-adapter.d.ts.map

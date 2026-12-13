@@ -36,8 +36,10 @@ export interface IdentitySlot {
     readonly id: string;
     readonly kind: 'account' | 'anonymous';
     readonly apiKey: string;
-    /** 未设代理 = 直连（与其它无代理账号共享本机出口 IP）。 */
+    /** 未设代理 = undefined（继承渠道级默认）；`'direct'` = 强制直连（在 `rawProxy` 中保留）。 */
     readonly proxy: NormalizedProxy | undefined;
+    /** 账号池原始三态配置值（`''` / `'direct'` / URL）。 */
+    readonly rawProxy?: string;
     readonly fingerprint: OpencodeFingerprint;
     readonly userAgent: string;
 }

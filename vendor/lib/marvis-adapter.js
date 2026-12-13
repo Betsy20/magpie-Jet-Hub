@@ -26,7 +26,8 @@
  *
  * @module marvis-adapter
  */
-import { LlmAdapter, LlmError, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { LlmAdapter, } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog } from './model-catalog.js';
 import { collectImages, consumeOpenAiSse, serializeMessages } from './openai-compat.js';
 import { rewriteTencentContentFingerprints } from './openai-gateway/tencent-fingerprint.js';

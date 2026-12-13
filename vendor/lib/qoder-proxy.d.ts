@@ -38,55 +38,29 @@
  *   `fetchQoderBalanceDetailed` 与 `qoder-adapter.ts` 的传输层各自的事，
  *   本文件只负责「按账号选出口」这一件事。
  */
-/**
- * 「还没有账号 id」时用的代理键（登录流程专用）。
- *
- * ## ⚠️ 为什么需要它（与 Gemini 同款死锁，但 Qoder 更严重）
- *
- * 登录流程的顺序是：**① 拿授权码 → ② 换 token（此刻才读代理）→ ③ 写入账号**。
- * 若第 ② 步只能读「已有账号的代理」，那么：
- *
- * - 墙外环境下（国际版默认如此）第 ② 步恒直连 ⇒ **登录恒失败**；
- * - 而用户**没法给一个还不存在的账号配代理**（面板的「代理」按钮按
- *   `accountId` 打开）⇒ **死锁**：唯一出路是导出环境变量。
- *
- * ⇒ 本键让「新建账号」表单能把代理**先存进池**，登录时按它取出口。
- *
- * ⚠️ 用**可读的字符串**而不是随机 id：它会被写进 `state.json`，
- *   排障时一眼能认出「这是登录预置的那条」。
- */
+/** 「还没有账号 id」时用的代理键（登录流程专用）。 */
 export declare const QODER_PENDING_PROXY_KEY = "__qoder_pending__";
-/** 按**账号 id** 取该账号的代理串（读账号池字段；未配置时为空串 = 直连）。 */
+/** 按**账号 id** 取该账号的代理串（读账号池字段；未配置时为空串 = 继承渠道默认）。 */
 export type QoderProxyLookup = (accountId: string) => string;
-/**
- * 按账号取 fetcher 的工厂（各调用点在**用到那一刻**解析，不预先缓存）。
- *
- * ⚠️ **为什么是「按账号现取」而不是构造时定一份**：适配器在一轮请求内会**换号**
- * （额度/限流/上游故障时 `switchAccountOnQuota` 换人），出口必须跟着换；
- * 把 fetcher 在构造时固化会让换号后**仍走旧账号的出口**（症状是「换了号还是
- * 超时」，且无任何报错 —— 属最难查的一类静默失效）。
- */
-export type QoderFetcherResolver = (accountId: string) => typeof fetch;
+/** 按账号取 fetcher 的工厂（各调用点在**用到那一刻**解析，不预先缓存）。 */
+export type QoderFetcherResolver = (accountId: string, channel?: 'qoder' | 'qodercn') => typeof fetch;
 /**
  * 造「按账号取 fetcher」的解析器。
- *
- * ⚠️ **空账号 id（`''`）= 直连**，但**会先试** {@link QODER_PENDING_PROXY_KEY}：
- * 登录流程拿不到账号 id 时，用户可能已经在新账号表单里预置了代理。
- * 这条兜底**只对空 id 生效** —— 有 id 时绝不回落到 pending（那会让某个真实
- * 账号莫名走另一份出口配置）。
+ * 统一走 {@link getChannelFetcher}，严格遵循三层优先级：
+ * 账号级（含 pending 预置与 `'direct'`） > 渠道级（`channels.qoder/qodercn.proxy`） > 全局默认。
  */
-export declare function createQoderFetcherResolver(lookup: QoderProxyLookup): QoderFetcherResolver;
-/** 解析器只需池子的「按账号读代理」这一个方法（结构化类型，便于单测注入）。 */
+export declare function createQoderFetcherResolver(lookup: QoderProxyLookup, channel?: 'qoder' | 'qodercn'): QoderFetcherResolver;
+/** 解析器只需池子的「按账号读代理」与可选「按 provider 列表」（区分 qoder / qodercn）。 */
 export interface QoderProxyPoolLike {
     qoderProxyFor(accountId: string): string;
+    listAccountsByProvider?(provider: string): ReadonlyArray<{
+        id: string;
+    }>;
 }
-/** 由 `apply()` 在池子就绪后注入（未注入 / 传 `undefined` 时恒直连）。 */
+/** 由 `apply()` 在池子就绪后注入（未注入 / 传 `undefined` 时仍走渠道级 / 全局配置）。 */
 export declare function setQoderProxyPool(pool: QoderProxyPoolLike | undefined): void;
 /**
- * 进程内共用的 fetcher 解析器（四个消费点共用同一份，见上方「为什么放这里」）。
- *
- * ⚠️ 空账号 id / 池未就绪 ⇒ **直连**（不是抛错）：调用方（探测、换号后的重试、
- * 登录）可能合法地拿不到账号 id，抛错会让「测试」按钮直接崩。
+ * Qoder 共用 fetcher 解析器：国际版 `qoder` 按三层代理路由；中国版 `qodercn` 走固定直连的隔离连接池（不读 `NODE_USE_ENV_PROXY`）。
  */
 export declare const qoderFetchForAccount: QoderFetcherResolver;
 //# sourceMappingURL=qoder-proxy.d.ts.map

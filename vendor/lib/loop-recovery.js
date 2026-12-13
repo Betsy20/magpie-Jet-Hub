@@ -1,4 +1,5 @@
-import { createUserMessage, LlmError } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { REASONING_LOOP_CODE, resolveReasoningLoopGuardFlag } from './sse.js';
 /**
  * 自动续跑消息的**自有来源标识**。

@@ -18,7 +18,8 @@
  *    **没有** `toolChoice` 字段（实测 `lib/types/types.d.ts`），
  *    故不传；`translateGeminiRequest` 内部默认走 `AUTO`。
  */
-import { CONTEXT_WINDOW_EXCEEDED_CODE, isContextWindowExceededError, LlmAdapter, LlmError, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { CONTEXT_WINDOW_EXCEEDED_CODE, isContextWindowExceededError, LlmAdapter, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { createModelCatalog } from './model-catalog.js';
 import { collectImages, httpErrorCode } from './openai-compat.js';
 import { projectRequestImage } from './image-budget.js';
@@ -28,6 +29,7 @@ import { GEMINI, GEMINI_ENDPOINTS, GEMINI_IDLE_TIMEOUT_MS, GEMINI_MAX_IMAGE_BYTE
 import { consumeGeminiSse, translateGeminiRequest } from './gemini-messages.js';
 import { planSessionTitleThinking } from './session-title.js';
 import { persistGeminiProject, resolveGeminiProject } from './gemini-project.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { geminiNetworkHint } from './gemini-proxy.js';
 /** 最多换几个账号（含起始账号）。 */
 const GEMINI_MAX_ROTATE = 3;
@@ -395,7 +397,7 @@ export class GeminiAdapter extends LlmAdapter {
                 return this.options.fetchImpl;
             if (this.options.fetchFor !== undefined)
                 return this.options.fetchFor(currentAccountId);
-            return fetch;
+            return getChannelFetcher('gemini', currentAccountId);
         };
         let endpointIdx = 0;
         let endpointSwitched = false;

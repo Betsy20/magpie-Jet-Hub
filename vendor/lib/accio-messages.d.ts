@@ -1,3 +1,38 @@
+/**
+ * Accio 的协议层：消息序列化 + SSE **帧归一化**。
+ *
+ * ## 为什么复用 `consumeGeminiSse`（用户 2026-10-12 裁定）
+ *
+ * Accio 与 Gemini 是**同一族协议**（Gemini 风格信封 + `content.parts[]` +
+ * `thought` 标记 + `usage_metadata`）。⇒ 本模块只做**一层薄归一化**，
+ * 把 Accio 的帧包成标准 Gemini 形状，再交给 `src/gemini-messages.ts` 的 `consumeGeminiSse`。
+ *
+ * ⚠️ **必须复用而不是重写**：那个消费器里的逻辑**全是踩坑换来的**，重写必然重新踩：
+ * 1. `readWithIdleTimeout` —— 裸 `reader.read()` 在上游长时间不 flush 时**无限期挂起**
+ *    （症状：「发消息后永远转圈」）；
+ * 2. 结束时**先 flush 解码器**、再把余量按整行走一遍 —— 否则**最后一条事件被丢弃**；
+ * 3. `noteUsage` 取**最大** `totalTokenCount` —— 上游多帧重复播报且早期帧偏小；
+ * 4. 工具调用**独占一块**、参数一次性发完；
+ * 5. **空响应必须抛错** —— 静默结束会让 harness 认为「正常回答但没内容」，**不会重试**；
+ * 6. 跳过注释行心跳（`:` 开头）。
+ *
+ * ⚠️ **不共用 provider 配置**：`gemini-messages.ts` 是**协议层**，不含 gemini 的
+ * OAuth / 项目号 / 配额语义；本模块不 import `gemini-product.ts` / `gemini-auth.ts` /
+ * `gemini-credits.ts`，也**不复用** `GEMINI_GENERATE_PATH`（那是 Cloud Code 的路径）。
+ *
+ * ## 两种帧形状的差异（本模块存在的唯一理由）
+ *
+ * | | Accio | 标准 Gemini |
+ * |---|---|---|
+ * | 帧 | `{content:{parts}, usage_metadata, partial}` ← **顶层** | `{candidates:[{content}], usageMetadata}` |
+ * | 工具 | `parts[].function_call`（snake，`args_json` 是**字符串**） | `parts[].functionCall`（camel，`args` 是**对象**） |
+ *
+ * ⚠️ **两行都必须归一化，缺一行工具调用就整体失效**：`consumeGeminiSse` 判工具调用的
+ * 判据是 `part.functionCall !== undefined`，且它把 `part.functionCall.args` 交给
+ * `canonicalArgs` 序列化。只包顶层 `candidates` 而**不转 part**，运行时表现是
+ * 「帧被认成纯 usageMetadata 帧 ⇒ 无内容块 ⇒ 抛『模型未返回任何内容块』」，
+ * 即**参考实现记录过的「读 camelCase 名会静默得到 0 个工具调用」同型缺陷**。
+ */
 import type { StreamChunk } from '@deepseek-ai/dsh-llm';
 /**
  * 该帧是否是**流内错误帧**（布尔判据）。

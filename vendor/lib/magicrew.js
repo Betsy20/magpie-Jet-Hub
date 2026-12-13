@@ -47,6 +47,9 @@ import { UNUSABLE } from './aggregate-core.js';
 export class MagicrewService {
     product;
     adapter;
+    explicitFetchImpl;
+    fetchFor;
+    currentAccountIdImpl;
     fetchImpl;
     warnImpl;
     /** 注入的时钟；未注入时为 `undefined`（交给 `magicrewExpiry` 的 `Date.now()` 缺省）。 */
@@ -55,6 +58,9 @@ export class MagicrewService {
     auth;
     constructor(options = {}) {
         this.product = options.product ?? MAGICREW;
+        this.explicitFetchImpl = options.fetchImpl;
+        this.fetchFor = options.fetchFor;
+        this.currentAccountIdImpl = options.currentAccountId;
         this.fetchImpl = options.fetchImpl ?? fetch;
         this.warnImpl = options.warn ?? ((message) => { console.warn(message); });
         this.nowImpl = options.now;
@@ -68,7 +74,9 @@ export class MagicrewService {
         //    值塞进去覆盖掉适配器的缺省语义。
         this.adapter = new MagicrewAdapter({
             product: this.product,
-            fetchImpl: this.fetchImpl,
+            ...this.explicitFetchImpl === undefined ? {} : { fetchImpl: this.explicitFetchImpl },
+            ...this.fetchFor === undefined ? {} : { fetchFor: this.fetchFor },
+            ...this.currentAccountIdImpl === undefined ? {} : { currentAccountId: this.currentAccountIdImpl },
             warn: this.warnImpl,
             ...options.readImage === undefined ? {} : { readImage: options.readImage },
             ...options.resolveCredential === undefined
@@ -78,6 +86,14 @@ export class MagicrewService {
             ...options.accountPool === undefined ? {} : { accountPool: options.accountPool },
             ...options.now === undefined ? {} : { now: options.now },
         });
+    }
+    fetcherForAccount(accountId) {
+        if (this.explicitFetchImpl !== undefined)
+            return this.explicitFetchImpl;
+        if (this.fetchFor !== undefined) {
+            return this.fetchFor(accountId ?? this.currentAccountIdImpl?.() ?? '');
+        }
+        return this.fetchImpl;
     }
     /**
      * 从本机浏览器读取已登录的凭据（**不开窗口**）—— **薄委托**给
@@ -139,7 +155,7 @@ export class MagicrewService {
         const key = await refreshMagicrewKey({
             refreshToken: credential.refreshToken,
             product: this.product,
-            fetchImpl: this.fetchImpl,
+            fetchImpl: this.fetcherForAccount(),
         });
         return {
             ...credential,
@@ -167,7 +183,7 @@ export class MagicrewService {
             jwt: credential.jwt,
             organizationCode: credential.organizationCode,
             product: this.product,
-            fetchImpl: this.fetchImpl,
+            fetchImpl: this.fetcherForAccount(),
         });
     }
     /**
@@ -206,7 +222,7 @@ export class MagicrewService {
             jwt: parsed.jwt,
             organizationCode: parsed.organizationCode,
             product: this.product,
-            fetchImpl: this.fetchImpl,
+            fetchImpl: this.fetcherForAccount(accountId),
             ...cachedThunk === undefined ? {} : { cachedBalance: cachedThunk },
             ...this.nowImpl === undefined ? {} : { now: this.nowImpl() },
         });

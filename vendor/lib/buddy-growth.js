@@ -75,6 +75,7 @@
  *    逐条等待 {@link MP_CHAT_EVENT_GAP_MS}，宁可慢不可白报。
  */
 import { createHash } from 'node:crypto';
+import { getChannelFetcher } from './channel-http-client.js';
 import { BUDDY_DEPLOYMENT_TYPE, HTTP_HEADER_DOMAIN, HTTP_HEADER_PRODUCT, HTTP_HEADER_PRODUCT_CODE, } from './buddy.js';
 /**
  * 判据事件里必须出现的固定资源 id。这些是**服务端判据绑定的具体资源**，
@@ -644,7 +645,7 @@ function tasksOf(result) {
  * 查询账号的成长任务列表，筛出「白名单且尚未接取/完成」的任务码。
  * 返回 `ok:false`（而非空 `codes`）表示查询失败 —— 让调用方区分「查不到」与「没有可接任务」。
  */
-export async function fetchGrowthTaskCodes(credential, product, fetcher = fetch, options = {}) {
+export async function fetchGrowthTaskCodes(credential, product, fetcher = getChannelFetcher(product.id), options = {}) {
     const includeInProgress = options.includeInProgress === true;
     /**
      * ⚠ 必须**合并**两个端点，不能命中第一个就 return。
@@ -761,7 +762,7 @@ export async function fetchGrowthTaskCodes(credential, product, fetcher = fetch,
  * ⚠️ `runExotic`（默认 `false`）开启时才追加盲盒/抽奖/首Buddy 的**有代价/一次性**
  * 动作。默认路径只做接取+旅行领奖，避免误触消耗 energy / 一次性解锁。
  */
-export async function claimAllGrowth(credential, product, fetcher = fetch, options = {}) {
+export async function claimAllGrowth(credential, product, fetcher = getChannelFetcher(product.id), options = {}) {
     const runExotic = options.runExotic === true;
     const notes = [];
     let acceptedCount = 0;
@@ -887,7 +888,7 @@ const LOTTERY_DRAW_CAP = 20;
  * 每步独立 catch，单步失败不中断后续（对齐「单号失败不中断整体」口径）。
  * **刻意不含盲盒** —— 它消耗能量（把任务挣来的资源花掉），不是领积分。
  */
-export async function claimStreakExtras(credential, product, fetcher = fetch, deadlineAt) {
+export async function claimStreakExtras(credential, product, fetcher = getChannelFetcher(product.id), deadlineAt) {
     const notes = [];
     const rows = [];
     let credit = 0;
@@ -1180,12 +1181,22 @@ export async function claimStreakExtras(credential, product, fetcher = fetch, de
     //    去重），失败不影响其它路径。
     try {
         const keep = await keepStreakActive(credential, product, fetcher);
+        /**
+         * ★★★ **失败必须如实标 `ok: false`**（GitHub issue #156）。
+         *
+         * 旧代码的两个分支**都写 `ok: true`** ⇒ 「保连胜一直没发出去」这件事在面板与
+         * 逐项结果里**看起来是成功的**。这正是「每轮 400 却零报错」的直接原因 ——
+         * 用户看面板是绿的，不会去查上游。
+         *
+         * ⚠️ 仍然 `markExpired`（那条腿是有价值的：401/403 说明凭据失效，要标出来），
+         *    只是**不再谎报成功**。
+         */
         if (keep.ok) {
             rows.push({ taskCode: '(保连胜)', ok: true, message: keep.message });
         }
         else {
             markExpired(keep.message);
-            rows.push({ taskCode: '(保连胜)', ok: true, message: keep.message });
+            rows.push({ taskCode: '(保连胜)', ok: false, message: keep.message });
         }
     }
     catch (error) {
@@ -1193,9 +1204,57 @@ export async function claimStreakExtras(credential, product, fetcher = fetch, de
     }
     return { ok: true, credit, claimedCount, drewCount, makeupUsed, notes, rows, expired };
 }
-export async function keepStreakActive(credential, product, fetcher = fetch) {
+export async function keepStreakActive(credential, product, fetcher = getChannelFetcher(product.id)) {
     const body = {
-        model: 'default-model',
+        /**
+         * ★★★ **必须用 `FAST_MODEL`，不能用 `'default-model'`**（GitHub issue #156）。
+         *
+         * ## 缺陷
+         *
+         * `'default-model'` 是 **workbuddy（国际版）的虚拟路由别名**（见 `canonical-models.ts`
+         * 对 `default-model` / `fast-model` 的归类）—— **中国版 buddy 没有这个模型**：
+         *
+         * ```
+         * 400  {"code":11102,"msg":"model [default-model] service info not found"}
+         * ```
+         *
+         * 而本函数**只给中国版 buddy 用**（唯一调用点是本文件的 `claimStreakExtras`），
+         * ⇒ **保连胜每轮必失败**，从 2026-11-01 接入生产以来**一次都没发出去过**。
+         *
+         * ## 为什么之前没人发现
+         *
+         * `claimStreakExtras` 的失败分支**也 `rows.push({ ok: true })`**（见下）⇒
+         * 面板与逐项结果里**看起来是成功的**。两处必须同修。
+         *
+         * ## 证据
+         *
+         * `:110` 的 `FAST_MODEL` 注释自己写着「通用对话链使用的**真实**模型 id
+         * （**非 `default-model` 虚拟路由别名**）」，且同文件另有 5 处用它
+         *（`:1444` / `:1998` / `:2016` / `:2029` / `:2114`）—— 唯独这里写死了别名。
+         */
+        /**
+         * ★★★ **必须用 `DEFAULT_CHAT_MODEL`（真实模型 id）**（GitHub issue #156）。
+         *
+         * ⚠️ **不要改成 `FAST_MODEL`** —— `fast-model` 与 `default-model` **同类**：
+         *    `canonical-models.ts` 的 `EXCLUDED_ALIASES` 注释写着
+         *    「workbuddy 的 `default-model` / **`fast-model`** / `balanced-model` /
+         *    `primary-model` / `deep-model` 是**服务端抽象路由**」—— **两者都不是真实模型**。
+         *    （我第一版就是改成 `FAST_MODEL`，被正向审计当场指出「论据自拆台」。）
+         *
+         * `DEFAULT_CHAT_MODEL`（`:107`）的注释是「通用对话链使用的**真实**模型 id
+         *（非 `default-model` 虚拟路由别名）」，且 `:2381` 的真实对话也在用它。
+         *
+         * ## 缺陷
+         *
+         * 旧代码写 `model: 'default-model'` ⇒ **中国版 buddy（`copilot.tencent.com`）没有它**：
+         *
+         * ```
+         * 400  {"code":11102,"msg":"model [default-model] service info not found"}
+         * ```
+         *
+         * ⇒ 保连胜**每轮必失败**，从 2026-11-01 接入生产以来一次都没发出去过。
+         */
+        model: DEFAULT_CHAT_MODEL,
         messages: [{ role: 'user', content: '你好' }],
         max_tokens: 8,
         stream: true,
@@ -1272,7 +1331,7 @@ export async function keepStreakActive(credential, product, fetcher = fetch) {
  * `data.streak.days`（实测口径 —— 本函数早先按猜的 `/v2/...` + `data.days` 写，
  * 零调用方掩盖了它打不到东西的事实；2026-11-01 按 Go 面板实测口径校正）。
  */
-export async function fetchStreakStatus(credential, product, fetcher = fetch) {
+export async function fetchStreakStatus(credential, product, fetcher = getChannelFetcher(product.id)) {
     const result = await getGrowthJson(GROWTH_STREAK_PATH, credential, product, fetcher);
     if (!result.ok || result.body.code !== 0) {
         return { ok: false, days: 0, makeupCards: 0 };
@@ -1303,7 +1362,7 @@ export async function fetchStreakStatus(credential, product, fetcher = fetch) {
  * 鉴权收紧会回 401，故不能复用 `growthHeaders`——这与成长中心族端点要全套头
  * 的特性相反。
  */
-export async function createCanvasTask(credential, product, fetcher = fetch) {
+export async function createCanvasTask(credential, product, fetcher = getChannelFetcher(product.id)) {
     try {
         const response = await fetcher(`${baseOf(product)}/console/as/conversations/`, {
             method: 'POST',
@@ -1968,7 +2027,7 @@ async function reportTaskEvents(credential, product, fetcher, taskCode, count, e
  * （编造 id 不计数），故完成动作前必须先取真 id。
  * `expertType`：`agent`=单专家（expert_5），`team`=专家团（Expert_team_use_3）。
  */
-export async function fetchMarketExpertList(credential, product, fetcher = fetch, expertType = 'agent') {
+export async function fetchMarketExpertList(credential, product, fetcher = getChannelFetcher(product.id), expertType = 'agent') {
     const query = {
         page: 1,
         page_size: 20,
@@ -2104,7 +2163,7 @@ async function listAllGrowthTaskCodes(credential, product, fetcher) {
  * 只认「非业务信封」与 msg=`task not found`（口径不认）两类；`task not completed`
  * 这类业务判定不降级（请求已被正确受理，重发浪费）。
  */
-export async function claimGrowthTaskReward(credential, product, fetcher = fetch, taskCode) {
+export async function claimGrowthTaskReward(credential, product, fetcher = getChannelFetcher(product.id), taskCode) {
     // ⚠️ 必须在发请求前判空：空基址会拼出 `undefined/...` 或 `/activity/...`（相对路径），
     // 两者都能「发出去」，失败现象却指向服务端 —— 真因是本插件缺配置。
     const claimBase = claimBaseOf(product);
@@ -2995,7 +3054,7 @@ async function runMpEventTask(ctx, taskCode, primary, fallback) {
  * **真正执行完成动作**，会建会话 / 发消息（消耗少量 token 与活跃记录）。
  * 串行 + 单账号 + 白名单限定控制风控。
  */
-export async function runGrowthTaskCompletions(credential, product, fetcher = fetch, options = {}) {
+export async function runGrowthTaskCompletions(credential, product, fetcher = getChannelFetcher(product.id), options = {}) {
     /**
      * ⚠️ 缺 `user_id` 必须**显式留痕**，不能静默跑完。
      *
@@ -3576,9 +3635,10 @@ export async function collectBuddyGrowth(credential, product, entry, budgetMs, r
             error: '本轮时间预算已用尽，未执行成长任务（再点一次即可继续）',
         };
     }
+    const fetcher = getChannelFetcher(product?.id ?? 'buddy', entry.id);
     let report;
     try {
-        report = await runGrowthTaskCompletions(credential, product, fetch, { budgetMs });
+        report = await runGrowthTaskCompletions(credential, product, fetcher, { budgetMs });
     }
     catch (error) {
         return {
@@ -3596,7 +3656,7 @@ export async function collectBuddyGrowth(credential, product, entry, budgetMs, r
     // 达标」的奖励领走；反之这里失败也不回改任务结果。全部幂等，重复点不重复计分。
     let extras;
     try {
-        extras = await claimStreakExtras(credential, product, fetch, roundDeadlineAt);
+        extras = await claimStreakExtras(credential, product, fetcher, roundDeadlineAt);
     }
     catch (error) {
         // 连登链整体异常不吞任务结果，如实附一行说明。
@@ -3616,6 +3676,28 @@ export async function collectBuddyGrowth(credential, product, entry, budgetMs, r
         extraRows.push({ taskCode: '(连登链)', ok: true, message: extras.notes.join('；') });
     }
     const allResults = [...report.results, ...extraRows];
+    /**
+     * ★★★ **连登链的失败行必须计入 `failed`**（issue #156 后续一格）。
+     *
+     * ## 缺陷
+     *
+     * 旧代码只汇总任务阶段的失败（`report.failed`），**完全忽略 `extras.rows` 里的
+     * `ok: false`**：
+     *
+     * 实测（保连胜 400 场景）：
+     * `{"accountOk":true,"failed":0,"claimedCount":3,"claimedCredit":1900, tasks(保连胜)=false}`
+     *
+     * ⇒ **逐项是红的，顶行还是绿的**（客户端 `tone` 只看 `failed`，见 `jet-hub.js`）。
+     *
+     * 这与本文件的既有不变式**矛盾**：`:3488` 的注释写着
+     *「`ok:false` → failed 计数、提示染黄」—— 同一个文件里**两套同义判据**。
+     *
+     * ## 修法
+     *
+     * `failed: report.failed + extrasFailed`（`expired` 时仍归 0 —— 僵尸账号
+     * 「无需再管」，不把整条提示染成失败，那是既有语义）。
+     */
+    const extrasFailed = extraRows.filter((row) => !row.ok).length;
     const extraCredit = extras.credit;
     const extraClaimed = extras.claimedCount;
     return {
@@ -3624,7 +3706,7 @@ export async function collectBuddyGrowth(credential, product, entry, budgetMs, r
         ok: report.ok || expired,
         completed: report.completed,
         clientOnly: report.clientOnly,
-        failed: expired ? 0 : report.failed,
+        failed: expired ? 0 : report.failed + extrasFailed,
         claimedCount: report.claimedCount + extraClaimed,
         claimedCredit: report.claimedCredit + extraCredit,
         timedOut: report.timedOut,

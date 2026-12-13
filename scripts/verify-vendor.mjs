@@ -64,17 +64,17 @@ const PATCH_FILES = [
  * 13 行原样贴回来。**不要**为了让脚本变绿就跳过校验 —— 那等于把这条门禁拆掉。
  */
 const PATCH_SHA256 = {
-  'lib/backup.d.ts': '0f1169ae4beca9f5757a348e65385705deac52ea6226c3f9843eba9fff1b83b0',
-  'lib/backup.js': '53631bb8e2c0022b8794c638089a2013ffff7da0291c37e796c7f4a829e431ba',
+  'lib/backup.d.ts': 'ed2ba4119ef7103edbebc7f9ddd9a14a2335d89e5c41ac8896263707362be43b',
+  'lib/backup.js': '740b3a38d0dbf444af0bbf7a7de5baf2bf602c913d0c71f916197c86a2889349',
   'lib/gemini-oauth.d.ts': 'cbc9c21e0b39ecedee4eaf3749bc81439cbe45f77550b1d6bea5b38d3e332c52',
-  'lib/gemini-oauth.js': '0e78a047d0ea62f70d30e54e16196a9530abf0c77e60ae027e4fb93d17220320',
-  'lib/jet-hub-rpc.js': 'b2a2e35237b0c384a11996840f59bba49b7d3b690d21fed9b20d82ddc0a152c4',
+  'lib/gemini-oauth.js': '4245979b803f06acfe86debbce7412f4785c30c8f534118ed89395748a56a1a9',
+  'lib/jet-hub-rpc.js': '31f70aebdec5c271787a5ea4f10b9f51f18cee86b2cb090224a4d1fa13f98d79',
   'lib/leveldb-sstable.js': '2d6954eccdb63a46ec68d0cf57fdd7ded2d31df5463d77e5569ed29457ddb853',
   'lib/magicrew-browser-login.d.ts': '5e7c3359790c77badfb1f9ebe9de6c4d26509075957dd7ac9813861ff5d7fc97',
   'lib/magicrew-browser-login.js': 'e81f252e2cea662c336d39122b3ec8d0094bd54ec04256c0ae48d67afdbf42c4',
   'lib/magicrew-local-browser.d.ts': '7198b59278585fa3da5afbc68a23fa917575cc17a8ec096b2da3a31da3a30758',
   'lib/magicrew-local-browser.js': '6adc02a9116267151dd1c0f5fccb56e714637160512b5c27b44e33493143b435',
-  'lib/types.d.ts': '284068b15c8e9db39420ed53ebf653f794369851256a731d272af6a09026244a',
+  'lib/types.d.ts': '698886f51af598c01a46fca9db77d16e23d56425900f31a15f89e7e49c2835ca',
   'lib/baizhi-rpc.js': 'a7aeabc1e0b156b29d42520b41bad9b696546a0d4e293782925a559f7d3ec9de',
   'lib/baizhi-rpc.d.ts': '87628eedb198b8f8e15f6d00854c3bc8fd909de52484506c9983701f81b39b42',
 }
@@ -89,7 +89,7 @@ const PATCH_SHA256 = {
  * 见 `BUILD_ARTIFACTS` / `normalizeExports`：**归一化后仍要求逐字节相等**
  *（不是整份文件豁免），所以干净快照算「一致」、手改任何一位都会进 `differing` 判污染。
  */
-const EXPECT = { libFiles: 1334, identical: 1321, localeFiles: 2, maps: 666, mapMiB: '4.61' }
+const EXPECT = { libFiles: 1431, identical: 1418, localeFiles: 2, maps: 714, mapMiB: '4.97' }
 
 /**
  * 上游构建产物里**随工具链版本漂移**的文件 —— 既不是补丁，也不是污染。

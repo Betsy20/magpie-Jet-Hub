@@ -105,11 +105,30 @@ export interface BackupImportOptions {
      * 备份里的黑名单是导出那一刻的状态；整份还原会把旧机器上关掉的模型全关到新机器，
      * 而控制台已没有模型开关，用户没有界面能清掉它们。
      *
-     * ⚠️ 与 CLI 的 `--keep-disabled` **意图相反**：那个开关是「把备份里的黑名单写回」
+     * ⚠ 与 CLI 的 `--keep-disabled` **意图相反**：那个开关是「把备份里的黑名单写回」
      * （见 scripts/import-backup.mjs，它直接改 pool，不走这个参数）。
      */
     keepDisabledModels?: boolean;
 }
+/**
+ * 从凭据 JSON 原文里取出**账号身份**，取不到返回 undefined。
+ *
+ * 用途是合并导入的第二层判重（见 {@link importBackup}）：`id` 由插件随机生成，
+ * 跨来源不可靠，而身份字段是账号在服务端的真实标识（候选表见
+ * {@link IDENTITY_FIELDS}）。
+ *
+ * ⚠️ **`opencode` 必须单独处理**（见下），它没有上表里任何一个字段。
+ */
+/**
+ * ★★ **导出供账号池做「同账号去重」**（2026-11-30，Gitee/`AStudio 两条同账号`）。
+ *
+ * ⚠️ 原本是本模块私有的二级判重键，现在 `AccountPool.addAccount` 也用它 ——
+ * 因为 `id` 是插件随机生成的，**每次登录都不同** ⇒ 同一上游账号登录两次会得到
+ * 两条 `id` 不同的记录，而 `writeAccounts` 的「按 id 去重」**完全拦不住**。
+ *
+ * ⚠️ **绝不基于它做安全判定**，它只是判重键（沿用原注释口径）。
+ */
+export declare function identityKey(provider: string, rawCredential: unknown): string | undefined;
 /**
  * 导出账号 + 凭据 + 模型黑名单。
  *

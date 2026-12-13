@@ -22,6 +22,7 @@
  * `src/openai-compat.ts`；加密端点的响应信封由 `src/qoder-envelope.ts` 剥离。
  */
 import type { Context } from '@deepseek-ai/cordis';
+import { LlmError } from './llm-error-compat.js';
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials';
 import { LlmAdapter } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm';
@@ -32,13 +33,18 @@ import { type NativeSource } from './native-search-contract.js';
 import { type QoderFallbackModel, type QoderModelPromotion, type QoderProduct } from './qoder-product.js';
 import type { PromotionCandidateRow } from './promotion-tooltip.js';
 import { type ImageRequestTarget } from './image-budget.js';
-import { BILLING_BUSINESS_CODE, BILLING_BUSINESS_CODES, QUEUE_BUSINESS_CODE, QUEUE_MAX_ATTEMPTS, QUEUE_MAX_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError, queueDelayMs, type QueueInfo } from './model-queue.js';
+import { BILLING_BUSINESS_CODE, BILLING_BUSINESS_CODES, QUEUE_BUSINESS_CODE, QUEUE_MAX_ATTEMPTS, QUEUE_FALLBACK_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError, queueDelayMs, type QueueInfo } from './model-queue.js';
 /**
  * ⚠️ **向后兼容的再导出**：排队解析的实现已移到 `src/model-queue.ts`
  * （因为 SSE 消费器也要用，而它不能被本模块反向 import —— 会成环）。
  * 这里保留同名导出，避免既有调用方与测试失效。
+ *
+ * ⚠️ **`QODER_QUEUE_MAX_DELAY_MS` 已删除**（2026-12-11）：它原名
+ * `QUEUE_MAX_DELAY_MS = 10_000`，是「单次等待封顶 10 秒」那个核心 bug 的载体
+ * （把上游「等 60s」切成 6 轮重发）。封顶改由**排队总预算**承担，故不再有
+ * 这个常量；兜底语义改为 {@link QUEUE_FALLBACK_DELAY_MS}。
  */
-export { BILLING_BUSINESS_CODE as QODER_BILLING_CODE, BILLING_BUSINESS_CODES as QODER_BILLING_CODES, QUEUE_BUSINESS_CODE as QODER_QUEUE_CODE, QUEUE_MAX_ATTEMPTS as QODER_QUEUE_MAX_ATTEMPTS, QUEUE_MAX_DELAY_MS as QODER_QUEUE_MAX_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError as parseQoderQueueError, queueDelayMs as qoderQueueDelayMs, type QueueInfo as QoderQueueInfo, };
+export { BILLING_BUSINESS_CODE as QODER_BILLING_CODE, BILLING_BUSINESS_CODES as QODER_BILLING_CODES, QUEUE_BUSINESS_CODE as QODER_QUEUE_CODE, QUEUE_MAX_ATTEMPTS as QODER_QUEUE_MAX_ATTEMPTS, QUEUE_FALLBACK_DELAY_MS as QODER_QUEUE_FALLBACK_DELAY_MS, isBillingBusinessCode, isQueueBusinessCode, looksLikeBillingError, nextUtc8DayStartMs, parseQueueError as parseQoderQueueError, queueDelayMs as qoderQueueDelayMs, type QueueInfo as QoderQueueInfo, };
 /**
  * 上游**供应商侧瞬时故障**的文案判据（`provider_error` 这一类）。
  *
@@ -150,7 +156,7 @@ export { looksLikeUpstreamProviderError };
  * - {@link recordsQoderRateLimit} 只认 `quota`/`rate` ⇒ 自动为 false ✅
  *   （名额忙不是账号额度问题，写冷却会把**好号**封掉）
  */
-export type QoderFailureClass = 'quota' | 'rate' | 'auth' | 'upstream' | 'other' | 'transport' | 'slot-busy';
+export type QoderFailureClass = 'quota' | 'rate' | 'auth' | 'upstream' | 'other' | 'transport' | 'slot-busy' | 'queue';
 /**
  * 单次 `stream()` 里，**传输级失败**最多允许的额外尝试次数（不含首发）。
  *
@@ -199,6 +205,11 @@ export declare function transportErrorDetail(error: unknown): string;
  * @param code - `LlmError.code`（拿不到时传 `''`）。
  * @param text - 上游原文 / 错误 message（供文案腿使用；无则传 `''`）。
  */
+/**
+ * Permit one CLI-identity retry only for an app-only model's explicit routing/signature rejection.
+ * Queue and billing responses must stay on their existing wait/account-switch paths.
+ */
+export declare function shouldFallbackQoderAppIdentity(status: number, body: string): boolean;
 export declare function classifyQoderFailure(code: string, text: string): QoderFailureClass;
 /**
  * 该类别是否值得**换下一个账号**重试。
@@ -236,12 +247,173 @@ export declare const PROVIDER = "qoder";
  */
 export declare function qoderEffortsFor(model: QoderFallbackModel): string[];
 /**
+ * 排队总时长上限（毫秒），可用 `DSH_QODER_QUEUE_TIMEOUT_MS` 覆盖。
+ *
+ * ⚠️ **不能用 `parseInt(…) || 默认值`**：`0` 是**合法**配置（表示「不等，立即
+ * 判超时」，单测就靠它验证该开关），而 `0` 是 falsy，会被 `||` 静默换成默认值
+ * —— 那会让这个开关在「想关掉排队等待」时**恰好失效**。故显式判 `undefined`。
+ *
+ * ## 默认值演进（每一次都有具体理由，别凭感觉改回去）
+ *
+ * | 版本 | 默认 | 依据 |
+ * |---|---|---|
+ * | 旧 | 30 分钟 | 上游「排到就放行」的乐观假设 |
+ * | 2026-12-11 上午 | 120 秒 | 排队期间零字节产出，调用方 100~120 秒先超时 |
+ * | **2026-12-11 晚（现行）** | **300 秒** | 用户指示「排队不能马上失败，要等」 |
+ *
+ * 300 秒的依据：上游 `10605` 的 `retryAfterSeconds` 实测恒为 **30 或 60**，
+ * 5 分钟能容纳 **5~10 个**完整的上游建议周期。旧策略「短等一轮 → 换号 →
+ * 立即失败」已被用户否掉（真机截图里 CN 版 `p3` 队列同样持续排队），
+ * 故预算必须长到「真的能等到放行」，而不是象征性地等一轮。
+ *
+ * ⚠️ 预算只约束**总时长**，**不再**约束单次等待 —— 单次等待严格照上游说的值
+ * （见 {@link QUEUE_FALLBACK_DELAY_MS} 与 `waitForQueueFrames`）。
+ */
+export declare function resolveQueueTimeoutMs(): number;
+/**
+ * 一次排队等待的可观测摘要（超时错误与换号日志共用）。
+ *
+ * ⚠️ **不含 token / 签名**：只放账号 id 与上游排队字段 —— 本仓库的日志里出现过
+ * 完整凭据是最难善后的失误之一（见 `qoder-proxy.spec.ts` 的脱敏守卫）。
+ */
+export interface QoderQueueAttempt {
+    /** 当前账号 id（池里的条目标识，不是 token）。 */
+    readonly accountId: string | undefined;
+    /** 第几次排队等待（1 起）。 */
+    readonly attempt: number;
+    /** 逐字取自上游 `modelKey`（缺失时退回 `options.model`）。 */
+    readonly modelKey: string;
+    readonly queueCount?: number;
+    readonly serviceAvailable?: boolean;
+    readonly queueType?: string;
+    /**
+     * 上游建议的等待秒数（逐字取自 `10605` 报文）。
+     *
+     * ⚠️ **2026-12-11 起它参与计时**：单次等待就是 `retryAfterSeconds × 1000`
+     * （受排队总预算约束），不再有 10 秒封顶 —— 旧封顶把「等 60s」切成 6 轮重发，
+     * 每轮重发都可能重新排到队尾。探针实测该值恒为 30 或 60 且**不随重试递减**，
+     * 故它不代表「排队位置」，只代表服务端建议的退避周期。
+     */
+    readonly retryAfterSeconds?: number;
+}
+/**
+ * 排队**进度账本**（超时文案用；跨「换号」累计）。
+ *
+ * 为什么单独成接口：终态文案必须能回答用户的四个问题（用户 2026-12-11 要求
+ * 「失败时信息完整」）—— 等了多久、几个上游周期、试过哪些账号、共排了几轮。
+ * 这些量分散在 `stream()` 的局部变量里，做成只读快照最不容易漂移。
+ */
+export interface QoderQueueProgress {
+    /** 本轮预算总额（换号后按新的一轮重算）。 */
+    readonly budgetMs: number;
+    /** 累计**已等**毫秒（跨换号累加，是真实 sleep 之和）。 */
+    readonly waitedMs: number;
+    /** **实际等过**的轮数（跨换号累加；与写出的 warn 条数一致）。 */
+    readonly rounds: number;
+    /** 试过的账号链（A → B）；拿不到 id 时为空数组。 */
+    readonly accounts: readonly string[];
+}
+/**
+ * 排队**总预算**的账本（一次 `stream()` 调用内可变、跨 HTTP / SSE 两个入口共用）。
+ *
+ * - `remainingMs`：本轮仍可用的毫秒（每轮等待后递减；换号时重置为 `totalMs`）。
+ * - `deadline`：墙上时间上限（请求本身耗时也吃预算，故与余额取更严格者）。
+ * - `waitedMs`：累计**真实 sleep 之和**（跨换号累加，只用于文案）。
+ *
+ * ⚠️ **余额必须显式递减**，不能只靠 `Date.now()`：单测注入的 `sleep` 是假实现，
+ * 不推进真实时钟 ⇒ 只靠墙上时间永远判不出「预算耗尽」，那会把时间语义测成
+ * 「次数上限」（这是本仓反复踩过的「用例恒真」形态）。
+ */
+export interface QoderQueueBudget {
+    /** 本轮预算总额（换号后重新计时，文案用）。 */
+    totalMs: number;
+    /** 本轮剩余可用毫秒。 */
+    remainingMs: number;
+    /** 本轮墙上时间上限（毫秒时间戳）。 */
+    deadline: number;
+    /** 累计已等待毫秒（跨换号累加）。 */
+    waitedMs: number;
+    /** **实际等过**的轮数（跨换号累加；与 warn 的条数一一对应）。 */
+    waits: number;
+    /**
+     * 上一次等待**刚好把预算用尽** ⇒ 允许再发一次「最后一发」请求。
+     *
+     * ⚠️ 为什么需要它：若在等待之后立刻按「预算为 0」抛错，那最后一段等待就
+     * **白等了** —— 队列可能恰好在这段时间里放行。用户要求「要等」，故把最后一
+     * 段预算花掉之后**必须再发一次**：那一次排队才是真正的终态证据。
+     */
+    finalAttemptPending: boolean;
+}
+/**
+ * **排队预算耗尽**的结构化错误（`QUEUE` 的一个子类）。
+ *
+ * ## 为什么必须结构化，而不是靠错误文案判断
+ *
+ * 「预算耗尽后换号重试同一模型」的触发点只允许是**预算耗尽**。同文件里还有
+ * 其它 `QUEUE` 错误（`DSH_QODER_QUEUE_MAX_ATTEMPTS` 上限、用户取消、`fast` 档），
+ * 以及 `qoder-traffic-guard.ts` 的「本地账号并发已满」——
+ * **后者的语义是「立即拒绝」，绝不能触发排队换号**（会把本地资源竞争误当成上游
+ * 排队，绕开并发闸门）。用文案正则区分这些错误是最容易随改字而失效的做法，
+ * 故这里给预算耗尽一个独立的类，调用点用 `instanceof` 判。
+ *
+ * ⚠️ 继承宿主的 `LlmError`（兼容层导出的就是宿主同一个构造函数）⇒
+ * `instanceof LlmError`、`code === 'QUEUE'` 对上层保持原语义，宿主不重试。
+ */
+export declare class QoderQueueTimeoutError extends LlmError {
+    readonly budgetMs: number;
+    readonly queueAttempt: QoderQueueAttempt;
+    readonly queueProgress: QoderQueueProgress;
+    constructor(message: string, budgetMs: number, queueAttempt: QoderQueueAttempt, queueProgress: QoderQueueProgress);
+}
+/**
+ * 重复排队的处置计划（`attempts` = **已进入等待**的次数，`rotated` = 已因排队换过号）。
+ *
+ * ## 现行策略（用户 2026-12-11 晚的指示，推翻了当天上午的「立即失败」）
+ *
+ * 用户原话：
+ *
+ * > **排队不能马上失败，要等**
+ *
+ * 故本函数**只回答「等还是换号」**，**不再有 `exhausted` 这一档** —— 终态唯一来源
+ * 是「排队总预算耗尽」（`QoderQueueTimeoutError`），由 `waitForQueueFrames` 判定。
+ *
+ * | 状态 | 计划 | 行为 |
+ * |---|---|---|
+ * | `attempts === 0` | `wait` | 按上游 `retryAfterSeconds` 等（**不封顶**）后重发 |
+ * | `attempts >= 1` 且未换号且有号可换 | `rotate` | 换号**一次**，然后**继续等** |
+ * | 已换过号 / 无号可换 | `wait` | **继续等**，直到预算耗尽 |
+ *
+ * ## 为什么第 2 次排队才换号
+ *
+ * 真机探针（2026-12-11，国际版 5 账号）：同一账号连发 6 次跨 270s 全是 `10605`，
+ * 换第 2 个账号后仍然 `10605` ⇒ 队列是**模型级**的，换号既救不回来、也不能
+ * 一直换（会把多个号一起拖进队列）。所以换号只做一次，作为「同一模型换条出口
+ * 再试」的兜底；**之后仍排队就继续等**，把决定权交给预算。
+ *
+ * ## ⚠️ `canRotate` 不是可选项
+ *
+ * **聚合单候选**（虚拟模型只有一个渠道）/ 探测适配器都没有退路 —— 它们靠 `wait`
+ * 档「等到成功」才能工作（2026-11-14 的真实缺陷：把可恢复的排队翻成硬失败）。
+ * 故 `canRotate === false` 时本函数**恒返回 `wait`**，绝不让调用方去问池要号。
+ */
+export type QoderQueueRepeatPlan = 'wait' | 'rotate';
+export declare function decideQueueRepeatPlan(input: {
+    /** 已进入等待的次数（不含本次）。 */
+    attempts: number;
+    /** 是否已因排队换过号。 */
+    rotated: boolean;
+    /**
+     * **是否真的有号可换**（账号池 + 当前账号 id + 还没换过 / 没换失败过）。
+     */
+    canRotate: boolean;
+}): QoderQueueRepeatPlan;
+/**
  * 排队等待策略（`DSH_QODER_QUEUE_WAIT_MODE`）。
  *
  * 为什么需要这个开关（真实故障，2026-11-10）：Qoder 高峰期会把请求放进**模型级
  * 队列**（业务码 `10605`）。默认的 `wait` 档在网关内部静默等待，**期间一个字节
- * 都不发给客户端**，而上限是 30 分钟 —— 于是调用方（OpenViking / 各类 OpenAI
- * SDK）总是先被自己的超时（100~120 秒）掐断，表现为「连接建立了、什么都不回、
+ * 都不发给客户端** —— 于是调用方（OpenViking / 各类 OpenAI SDK）总是先被自己的
+ * 超时（100~120 秒）掐断，表现为「连接建立了、什么都不回、
  * 最后超时」，与「死机」无法区分。同类项目（qoder2api-hub / qoder2api /
  * 9router-qoder-plus）都因此引入了「可见 / 快速失败」两档。
  *
@@ -252,9 +424,13 @@ export declare function qoderEffortsFor(model: QoderFallbackModel): string[];
  * - `fast`：**不等待**，立刻抛 `QUEUE` 错误，把「等还是换模型」的决定交还给
  *   调用方（OpenViking 等多凭据客户端会据此切到备用模型，而不是干等）。
  *
- * ⚠️ 排队**不是**账号故障：三档都**不换号、不刷新凭据、不写冷却**
+ * ⚠️ 排队**不是**账号故障：三档都**不写冷却、不刷新凭据**
  *（与 qoder2api-hub 的 `ShouldFailover=false` 同判据 —— 队列是模型级的，
  * 换号对同一模型无效，还会把多个号一起打进冷却）。
+ *
+ * ⚠️ **例外：排队换号一次**（2026-12-11）。`wait` / `visible` 档在第 2 次排队时
+ * 会**换号重试同一模型一次**（见 {@link decideQueueRepeatPlan}），换号后仍排队则
+ * **继续等**到预算耗尽。`fast` 档永远走不到那里（它在第一次排队就抛）。
  */
 export type QoderQueueWaitMode = 'wait' | 'visible' | 'fast';
 export declare function resolveQueueWaitMode(): QoderQueueWaitMode;
@@ -933,6 +1109,22 @@ export declare class QoderAdapter extends LlmAdapter {
      * 心跳帧，故调用方必须 `for await (…) yield frame` 而不是 `await` ——
      * 直接 `await` 一个生成器只会拿到生成器对象、永远不执行（语法上不报错，
      * 是最容易漏的改法）。
+     *
+     * ## 单次等待 = 上游说的值（2026-12-11 用户指示：**排队不能马上失败，要等**）
+     *
+     * 旧实现把单次等待封顶 10 秒，于是「等 60 秒」被切成 6 轮重发 —— 每轮重发
+     * 在服务端眼里都是一次**重新排队**，结果越等越排不上。现在：
+     *
+     * | 情形 | 单次等待 |
+     * |---|---|
+     * | 上游给了 `retryAfterSeconds` / `retry_after_ms` / `Retry-After` | **原样等**（只受总预算约束） |
+     * | 上游给了 0 | 抬到 {@link QUEUE_MIN_DELAY_MS}（防忙重试风暴） |
+     * | 上游什么都没给 | {@link QUEUE_FALLBACK_DELAY_MS}（10 秒） |
+     * | 剩余预算不足一个周期 | 等**剩余预算**，等完后仍排队 ⇒ 预算耗尽终态 |
+     *
+     * ⚠️ 表最后一行是刻意的：等完剩下的预算之后**还会重发一次**（调用方在 sleep
+     * 之后才 `continue`），所以「等不满一个周期」的等待不是白等 —— 队列恰好在那
+     * 一小段里放行时，请求就能过。
      */
     private waitForQueueFrames;
     /**

@@ -135,12 +135,31 @@ export const ZCODE_MARKETING_ACTION_URL = `${ZCODE_ORIGIN}/api/v1/marketing/touc
  *  | **`3.18.2`** 及以上 | `[{campaign_id:"2101141259813175296", … plan_id:"zcode-v3-start-plan-wk-1120", grant_units:500000000 …}]` ★ |
  *
  *  ⇒ 门槛**精确为 `3.18.2`**（`3.18.1` 空、`3.18.2` 即有，补丁级二分）。
+ *
+ * ## ⚠⚠⚠ 2026-11-27：门槛**又抬了** —— 现在的主版本是 `4`（第三次同型复发）
+ *
+ * ZCode 客户端更新到 **`4.0.0.10870`**（PE `FileVersion` 实测），用户反馈
+ * 「领不到赠送的周末额度」。用**真实凭据**逐版本二分 `GET /api/v1/marketing/touch`：
+ *
+ * | `X-ZCode-App-Version` | `data.deliveries` |
+ * |---|---|
+ * | `3.18.2` / `3.18.3` / `3.19.0` | **0**（与「今天没活动」同形，零报错）|
+ * | **`4.0`** / **`4.0.0`** / `4.0.1` / `4.1.0` / `5.0.0` | **1**（`claim_zcode_plan`, `plan_id: zcode-v…`）|
+ * | **`4.0.0.10870`**（客户端自己的 PE 版本）| **0** ⚠️ |
+ *
+ * ⇒ 两条结论：
+ * 1. **门槛 = 主版本 `>= 4`**（`4.0` 即可，`3.19.0` 仍空）；
+ * 2. ⚠️ **四段版本号被判无效** —— 连客户端自己的 `4.0.0.10870` 都拿到 `0`。
+ *    ⇒ **必须发三段 semver**（`4.0.0`），**不要照抄 PE 的 `FileVersion`**。
+ *
+ * 这是**第三次**同型复发（1024 期 → 1103 期 `3.17.1` → 本次 `3.18.2` ⇒ `4.0.0`）。
+ * ⚠️ 活动形态（`claim_zcode_plan` + `claim` 端点）**始终未变**，变的**只有版本门槛**。
  *  用户报障「zcode 的周末 5 亿又领不了」的根因就是这里还停在 `3.17.1`
  *  ⇒ 投放读到空数组（与「今天没活动」同形，零报错）。
  *  ⚠ 与 1024/1103 期同规律：活动形态（`claim_zcode_plan` 按钮 + `claim` 端点）**未变**，
  *  变的只有**版本门槛**；`claim` 端点同抬（沿用「两端点同抬」的实测规律）。
  */
-export const ZCODE_VERSION_GATED_MIN_APP_VERSION = '3.18.2';
+export const ZCODE_VERSION_GATED_MIN_APP_VERSION = '4.0.0';
 /**
  * **推理路径**的版本下限（与营销/领取的逐期门控**分开**）。
  *
@@ -171,7 +190,7 @@ export const ZCODE_VERSION_GATED_MIN_APP_VERSION = '3.18.2';
  * ⚠ 改本常量**必须同改** `zcode-identity.ts` 的 `OFFICIAL_CLI_PREFIX` /
  * `OFFICIAL_STABLE_SECTIONS`，反之亦然 —— 改一处漏一处就是**全量用户 3012**。
  */
-export const ZCODE_INFERENCE_MIN_APP_VERSION = '3.17.1';
+export const ZCODE_INFERENCE_MIN_APP_VERSION = '4.0.0';
 /**
  * 合法的客户端版本号形态（`major.minor.patch`，纯数字、**无前导零**）。
  *
@@ -1240,8 +1259,93 @@ export async function fetchZcodeCaptchaConfig(credential, fetchImpl = fetch) {
  *
  * 失败返回 `undefined`，由调用方回退兜底表（**不让目录拉取失败让 provider 不可用**）。
  */
+/**
+ * ★★★ **模型目录请求专用的最低客户端版本**（Gitee issue IL0M2O）。
+ *
+ * ## 为什么目录要单独抬版本
+ *
+ * 模型清单来自 **`GET /api/v1/client/configs` 的 `data.builtinModels`** ——
+ * 它是**客户端配置**，服务端按 `app_version` 下发。而用户凭据里记的 `app_version`
+ * 是他**登录那一刻**的客户端版本（本机实测 `4.0.0`），此后 IDE 升级到 `4.1.2`
+ * 也不会回头改凭据 ⇒ 目录就永远停在“旧版本客户端看得见的那些模型”。
+ *
+ * 报障者实测（2026-12-05）：ZCode **4.1.2** 的 `api.z.ai/api/anthropic/v1/models`
+ * 返回 **13 条，其中含 `glm-5.4`**（2026-11-23 上线），而插件里只到 `GLM-5.3`。
+ *
+ * ## 为什么只抬**目录**这一条路径
+ *
+ * 与既有的「只对门控路径覆盖版本」同一理由（见 `zcodeVersionGatedAppVersion` 的注释）：
+ * 推理路径的既有实测结论（含 `3012` 的消融矩阵）都是在旧版本上取到的，
+ * 无证据地整体抬版本会把那些结论一起作废。目录只是一个**只读清单**。
+ *
+ * ⚠️ 这**不改**凭据里的 `app_version`，也**不**动推理用的版本门控。
+ */
+export const ZCODE_MODEL_CATALOG_MIN_APP_VERSION = '4.1.2';
+/**
+ * 目录请求该报的版本：`max(凭据版本, ZCODE_MODEL_CATALOG_MIN_APP_VERSION)`。
+ *
+ * 用「取较大」而不是「一律用常量」：用户凭据版本**更新**时（例如 4.2 出了）
+ * 应当用他自己的版本，否则我们会白白看不到他其实有的新模型。
+ */
+export function zcodeModelCatalogAppVersion(credential) {
+    const own = zcodeCredentialAppVersion(credential);
+    return compareZcodeVersion(own, ZCODE_MODEL_CATALOG_MIN_APP_VERSION) >= 0
+        ? own
+        : ZCODE_MODEL_CATALOG_MIN_APP_VERSION;
+}
+/** 比较两个 `x.y.z` 版本号（缺失段按 0；无法解析时按「不高于」处理）。 */
+function compareZcodeVersion(a, b) {
+    const pa = a.split('.').map((x) => Number.parseInt(x, 10));
+    const pb = b.split('.').map((x) => Number.parseInt(x, 10));
+    for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+        const x = pa[i] ?? 0;
+        const y = pb[i] ?? 0;
+        if (!Number.isFinite(x) || !Number.isFinite(y))
+            return -1;
+        if (x !== y)
+            return x > y ? 1 : -1;
+    }
+    return 0;
+}
+/**
+ * ★★★ **已知模型的能力覆盖表**（GitHub #222 作者提供，2026-12-06）。
+ *
+ * ## 为什么需要这张表
+ *
+ * `builtin_provider_config_json` 那份 CDN 清单只回答「**有哪些模型**」——
+ * 报障者核实：那些 rule 的 `config` 只有 `enabled`，**没有**
+ * `contextWindow` / `maxCompletionTokens` / 模态 / 档位。
+ *
+ * 而 `builtinModels` 里又没有新模型（`GLM-5.4` 就不在里面）⇒ 并入的条目只能靠保守默认
+ * （200k / 32768 / 无视觉），那是**明显低估**：模型有 500k 窗口，插件只报 200k，
+ * DSH 会过早触发上下文压缩。
+ *
+ * ## 数据来源（官方客户端显示的权威值）
+ *
+ * 报障者在 **ZCode 客户端「start plan」** 里读到：
+ *
+ * > `GLM-5.4` 上下文窗口 **500K**、最大输出 **128K**、
+ * > 支持 **文本 / 图片 / 视频 / PDF**、推理等级 **low / high / max**
+ *
+ * ⚠️ 这是**静态表**，会随上游更新腐坏 —— 一旦 `builtinModels` 开始下发该模型，
+ * 本表就不再被使用（`builtinModels` 优先）。新增条目时**只填有实测来源的**。
+ */
+const ZCODE_KNOWN_MODEL_CAPABILITIES = {
+    'glm-5.4': {
+        // 500K 上下文（官方客户端显示）
+        contextWindow: 512_000,
+        // 128K 最大输出
+        maxTokens: 131_072,
+        // 支持文本/图片/视频/PDF ⇒ 有视觉输入能力
+        supportsImage: true,
+        // 档位按 IDE 展示序；`orderReasoningLevels` 只对**已知**档位排序，这里已是目标序
+        reasoningLevels: ['low', 'high', 'max'],
+    },
+};
 export async function fetchZcodeModels(credential, fetchImpl = fetch) {
-    const appVersion = zcodeCredentialAppVersion(credential);
+    // ★ 目录专用版本（见 `ZCODE_MODEL_CATALOG_MIN_APP_VERSION`）：凭据里的版本可能
+    //   落后于用户已升级的 IDE，不抬就会永远看不到新模型（issue IL0M2O）。
+    const appVersion = zcodeModelCatalogAppVersion(credential);
     const url = `${ZCODE_CLIENT_CONFIGS_URL}?app_version=${encodeURIComponent(appVersion)}&platform=unknown`;
     try {
         const response = await fetchWithTimeout(fetchImpl, url, {
@@ -1302,7 +1406,104 @@ export async function fetchZcodeModels(credential, fetchImpl = fetch) {
                 ...defaultReasoningLevel !== undefined ? { defaultReasoningLevel } : {},
             });
         }
+        /**
+         * ★★★ **并读 `builtin_provider_config_json` 指向的 CDN 清单**（GitHub #222）。
+         *
+         * ## 为什么只读 `builtinModels` 不够
+         *
+         * 报障者实测（2026-12-05，四档 `app_version` 全试过）：`data.builtinModels`
+         * **恒为 `GLM-5.3` / `GLM-5.3-Flash` 两条**，抬版本不改变它 ——
+         * 也就是说 #220 那条「目录版本门控」修的是**另一个**缺陷，与本条无关。
+         *
+         * 而 `GLM-5.4` 就在**同一次响应指出的另一份清单**里：
+         * `data.configs.builtin_provider_config_json` → CDN JSON（289 KB，**无需 token 即 200**），
+         * 其 `config.providerConfigRules.providerRules[*].config.builtinModelIds`
+         * 各套餐首位都是 `GLM-5.4`。
+         *
+         * ## 边界：只补「有哪些模型」，不补能力参数
+         *
+         * 那些 rule 的 `config` **只有 `enabled` 标志**，没有
+         * `contextWindow` / `maxCompletionTokens` / `reasoning` ——
+         * 能力参数仍以 `builtinModels` 为准；CDN 只回答「这个 id 存在」。
+         * 故并进来的条目用与 `builtinModels` 缺字段时**同一套保守默认值**。
+         */
+        const extraIds = await fetchZcodeCdnModelIds(parsed.data?.configs?.builtin_provider_config_json, fetchImpl);
+        if (extraIds !== undefined) {
+            const seen = new Set(models.map((model) => model.id.toLowerCase()));
+            for (const id of extraIds) {
+                if (seen.has(id.toLowerCase()))
+                    continue;
+                seen.add(id.toLowerCase());
+                // ★ 已知能力表优先（`builtinModels` 里没有这个模型时，这是唯一准确来源）
+                const known = ZCODE_KNOWN_MODEL_CAPABILITIES[id.toLowerCase()];
+                models.push({
+                    id,
+                    name: id,
+                    contextWindow: known?.contextWindow ?? 200_000,
+                    maxTokens: known?.maxTokens ?? 32_768,
+                    supportsImage: known?.supportsImage ?? false,
+                    ...known?.reasoningLevels !== undefined ? { reasoningLevels: [...known.reasoningLevels] } : {},
+                });
+            }
+        }
         return models.length > 0 ? models : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+/**
+ * 从 `builtin_provider_config_json` 指向的 **CDN JSON** 里取出模型 id 集合（GitHub #222）。
+ *
+ * 为什么单独一个函数：它是**无鉴权**的一次额外请求（报障者实测不带 token 也 200），
+ * 失败必须**完全静默地**降级为「没有额外模型」，绝不能影响主目录（那才是主源）。
+ *
+ * 安全边界（这是唯一一处「服务端给 URL、我们去 GET」的地方，必须自己收紧）：
+ * - 只接受 `https:`；
+ * - 主机名必须是 `z.ai` 及其子域（`cdn-zcode.z.ai`）—— 否则一份被篡改的
+ *   `client/configs` 响应就能让插件去打任意地址（SSRF 面）；
+ * - 超时 20s，失败/解析不了/形状不对一律 `undefined`。
+ */
+export async function fetchZcodeCdnModelIds(configsUrl, fetchImpl = fetch) {
+    if (typeof configsUrl !== 'string' || configsUrl.trim().length === 0)
+        return undefined;
+    let target;
+    try {
+        target = new URL(configsUrl.trim());
+    }
+    catch {
+        return undefined;
+    }
+    if (target.protocol !== 'https:')
+        return undefined;
+    if (!/(^|\.)z\.ai$/i.test(target.hostname))
+        return undefined;
+    try {
+        const response = await fetchWithTimeout(fetchImpl, target.toString(), { method: 'GET' }, 20_000);
+        if (!response.ok)
+            return undefined;
+        const json = await response.json();
+        const ids = new Set();
+        const collect = (rules) => {
+            if (!Array.isArray(rules))
+                return;
+            for (const rule of rules) {
+                if (typeof rule !== 'object' || rule === null)
+                    continue;
+                const config = rule.config;
+                if (typeof config !== 'object' || config === null)
+                    continue;
+                const list = config.builtinModelIds;
+                if (!Array.isArray(list))
+                    continue;
+                for (const id of list)
+                    if (typeof id === 'string' && id.trim().length > 0)
+                        ids.add(id.trim());
+            }
+        };
+        collect(json.config?.providerConfigRules?.providerRules);
+        collect(json.config?.modelConfigRules?.builtinProviderModelRules);
+        return ids.size > 0 ? [...ids] : undefined;
     }
     catch {
         return undefined;

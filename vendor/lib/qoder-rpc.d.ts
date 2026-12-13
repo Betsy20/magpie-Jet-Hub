@@ -68,7 +68,7 @@ export interface RpcQoderTestProxyResponse {
 /** 账号池的最小依赖面（结构化类型，避免绑定具体类）。 */
 export interface QoderPoolLike {
     setQoderProxy(accountId: string, proxy: string): Promise<void>;
-    listAccountsByProvider(provider: string): ReadonlyArray<{
+    listAccountsByProvider?(provider: string): ReadonlyArray<{
         id: string;
         credentialRef: string;
     }>;

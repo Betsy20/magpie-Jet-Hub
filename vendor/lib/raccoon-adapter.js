@@ -18,7 +18,8 @@
  * 2. **`listAllModels()` 必须实现** —— 设置页要显示被关闭的模型及其倍率；
  *    缺了它会退化为裸 id（AGENTS.md 记录的真实缺陷）。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog, isCatalogFresh, isCatalogFreshFor } from './model-catalog.js';
 import { ensureRaccoonSessionConfirmed } from './raccoon-iam-confirm.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';

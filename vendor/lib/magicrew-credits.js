@@ -25,6 +25,7 @@ import { MAGICREW, MAGICREW_MODEL_POINTS_PATH, MAGICREW_POINTS_PATH, MAGICREW_US
 // ⚠️ 两个哨兵**定义在 `aggregate-core.ts`**（`NEVER = Number.POSITIVE_INFINITY`、
 //    `UNUSABLE = -1`），不在 `provider-expiry.ts` —— 后者只是消费它们。
 import { NEVER, UNUSABLE } from './aggregate-core.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { magicrewDecimalOf, magicrewSignedDecimalOf } from './magicrew-number.js';
 /**
  * 上游 UA 来自 {@link MAGICREW_USER_AGENT}（单一定义处）。
@@ -155,7 +156,7 @@ async function magicrewPointsRequest(fetchImpl, url, init) {
  */
 async function magicrewBalanceOf(params) {
     const product = params.product ?? MAGICREW;
-    const fetchImpl = params.fetchImpl ?? fetch;
+    const fetchImpl = params.fetchImpl ?? getChannelFetcher(product.id);
     const requested = await magicrewPointsRequest(fetchImpl, `${product.host}${MAGICREW_POINTS_PATH}`, {
         // ⚠️ 超时（2026-10-29 最终审查 I5）：其余每家 `*-credits.ts` 都有；零超时会让积分面板
         //    转圈到 undici 默认 ~300s（本家 `requestTimeoutMs` 是业务 API 口径）。
@@ -531,7 +532,7 @@ export function magicrewIsFree(entry) {
  */
 export async function fetchMagicrewModelPoints(params) {
     const product = params.product ?? MAGICREW;
-    const fetchImpl = params.fetchImpl ?? fetch;
+    const fetchImpl = params.fetchImpl ?? getChannelFetcher(product.id);
     const response = await fetchImpl(`${product.host}${MAGICREW_MODEL_POINTS_PATH}`, {
         // ⚠️ 超时（I5）：同上一处。
         signal: AbortSignal.timeout(product.requestTimeoutMs),

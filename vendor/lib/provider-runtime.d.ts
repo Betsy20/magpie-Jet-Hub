@@ -737,9 +737,28 @@ export interface ProviderBalanceDetail {
     extra?: RpcCreditsBalanceExtra;
 }
 /**
+ * **一个 runtime 的归属 fiber**（结构化只读投影，刻意不 import cordis 类型）。
+ *
+ * 本模块的模块头写着「只 import 纯数据与类型」⇒ 这里用结构化投影而不是
+ * `import type { Fiber }`：cordis 的 `Fiber` 在 `uid` / `state` 之外还带一整套
+ * 生命周期实现，本模块**一个都不该碰**，只想知道「它还在不在」。
+ * 巧合的是 `ctx.fiber` 天然满足本形状（`uid: number | null`、`state: FiberState`）。
+ *
+ * ⚠️ 比较归属**必须用对象引用**，不要用 `uid` 数值：`Fiber.uid` 只在
+ * **一个 registry 内**唯一（`parent.registry.counter`），两个独立根 Context
+ * 会有重号；且 `dispose()` 之后 `uid` 被置 `null`，数值比较会把「两个已销毁的
+ * fiber」判成同一个。
+ */
+export interface ProviderRuntimeOwner {
+    /** cordis `Fiber.uid`：`null` 表示**已 dispose**。 */
+    readonly uid: number | null;
+    /** cordis `FiberState`：见 {@link isOwnerGone} 的判定表。 */
+    readonly state: number;
+}
+/**
  * 注册一个 provider 的能力实现。
  *
- * ## ⚠️ 重复注册**不抛错** —— 保留现有 + 跳过本次
+ * ## ⚠️ 重复注册**不抛错**
  *
  * 初稿写的是「重复注册抛错」，那是**错的**（本 Task 起草时实测纠正）：
  * 本仓库已有**实测的 fiber 重启竞态事故**（见 `src/llm-register-compat.ts` 的模块头）——
@@ -748,28 +767,46 @@ export interface ProviderBalanceDetail {
  * 那时**抛错会让整个插件加载失败**（`plugin tree failed to load`），
  * 而这恰恰是 `llm-register-compat.ts` 记录过的同型事故。
  *
- * ⇒ 采用与 `llm-register-compat.ts` **同一个**语义（`isDuplicateRegistrationError`
- * 分支）：**保留现有条目、跳过本次注册**。理由是重启场景下「已存在的那条」
- * 是**上一轮同一个插件的注册**（同一代码），路由同样指向等价实现 ⇒ 语义等价。
+ * ## 语义（`owner` 决定「保留谁」）
  *
- * ⚠️ **这不等于静默覆盖**：保留的是**先注册者**（不会被后来者替换），
- * 故「先注册者静默失效」这个初稿担心的情形**不会发生**。
+ * | 情形 | 结果 | 理由 |
+ * |---|---|---|
+ * | 同一归属重复注册（含两次都不带归属） | 保留先注册者、返 `false` | `llm-register-compat` 的既有约定 |
+ * | **不同归属**重复注册 | **接管**、返 `true` | 只有**最新**那个 fiber 的实例活着（见 `runtimes` 的注释） |
+ *
+ * ⚠️ **不同归属时接管不是「静默覆盖」**：被接管的一方是**已/正在卸载的 fiber**，
+ * 它注册的实例读的是死 ctx，留着才是错的。且接管后旧 fiber 的
+ * `releaseProviderRuntimes` 因归属不匹配而**不会**删掉新条目。
+ *
  * ⚠️ 也**不是吞错误**：非重复类的失败（如 descriptor 缺字段）照常抛。
  *
- * ⚠️ **返回值必须被调用方判**：`false` 在**生产**里是 fiber 重启竞态的正常现象
- *（应记 info，不是 error）；在**测试**里它更可能是「用例写错了」——
- * 故 `tests/helpers/rpc-refresh.ts` 之类若复用本函数，应把 false 当失败抛。
- *
- * @returns `true` = 本次真的注册了；`false` = 已存在、跳过了本次
- *   （调用方据此记日志，而不是靠猜）。
+ * @param owner 注册它的 fiber（生产由 `src/index.ts` 传 `ctx.fiber`）。
+ *   省略 = 「不声明归属」，供不关心生命周期的单测使用。
+ * @returns `true` = 本次真的写入了表（新注册或接管）；`false` = 同一归属已存在、跳过
  */
-export declare function registerProviderRuntime(runtime: ProviderRuntime): boolean;
-/** 按 id 取（未注册返回 `undefined`，由调用方决定报错措辞）。 */
+export declare function registerProviderRuntime(runtime: ProviderRuntime, owner?: ProviderRuntimeOwner): boolean;
+/**
+ * 按 id 取（未注册返回 `undefined`，由调用方决定报错措辞）。
+ *
+ * ⚠️ **失活归属的条目视为「未注册」**：把它交出去等于把死 ctx 的实例交给
+ * `aggregate-expiry` / `account-probe`，症状是同一句
+ * `cannot get required service … in inactive context`。
+ */
 export declare function runtimeOf(provider: string): ProviderRuntime | undefined;
-/** 注册共享余额缓存（`src/index.ts` 的 `apply()` 调用）。 */
-export declare function registerBalanceCache(cache: BalanceCache): void;
-/** 取共享余额缓存；未注册返回 `undefined`（调用方回退到自己的原路径）。 */
-export declare function balanceCacheOf(): BalanceCache | undefined;
+/**
+ * 按归属回收条目（`src/index.ts` 在 `ctx.effect` 里调用，参数就是它自己的 fiber）。
+ *
+ * ⚠️ **只删 `owner` 完全相等的条目**：fiber 重启竞态里新 fiber 可能已经接管了
+ * 这些 id，无条件按 id 删会把**新 fiber 的**条目一起删掉（那正是「后注册者胜 +
+ * 旧 dispose 清表」这条路线的经典定时炸弹）。归属比较用**对象引用**。
+ *
+ * @returns 实际删掉的条数（调用方可用于诊断；不返回值也不影响语义）
+ */
+export declare function releaseProviderRuntimes(owner: ProviderRuntimeOwner): number;
+/** 注册共享余额缓存（`src/index.ts` 的 `apply()` 调用，第二参传 `ctx.fiber`）。 */
+export declare function registerBalanceCache(cache: BalanceCache, owner?: ProviderRuntimeOwner): void;
+/** 取共享余额缓存；未注册（或归属 fiber 已失活）返回 `undefined`（调用方回退到自己的原路径）。 */
+export declare function balanceCacheOf(caller?: ProviderRuntimeOwner): BalanceCache | undefined;
 /**
  * 按 provider id 从一张 `expiry` 表里取实现。
  *
@@ -781,8 +818,10 @@ export declare function expiryOf(table: Readonly<Record<string, NonNullable<Prov
 /**
  * 清空注册表。
  *
- * ⚠️ 只给**单测**与热重载用。生产路径不应调用 —— 清空后所有 provider 的能力
- * 一起消失，而 `apply()` 不会重新注册（它只在启动时跑一次）。
+ * ⚠️ 只给**单测**与热重载用。生产路径**不应**调用 —— 生产走
+ * `releaseProviderRuntimes(ctx.fiber)` 的**按归属回收**（只删自己那批，
+ * 不会误删新 fiber 刚接管的条目）。整表清空会让所有 provider 的能力一起消失，
+ * 而 `apply()` 不会重新注册（它只在启动时跑一次）。
  */
 export declare function clearProviderRuntimes(): void;
 /**
@@ -790,6 +829,10 @@ export declare function clearProviderRuntimes(): void;
  *
  * ⚠️ 保持**注册顺序**（`Map` 的插入序），不要排序、不要 Set 化 ——
  * 排障时「哪个 provider 先注册上」是有用信息。
+ *
+ * ⚠️ 与 {@link wiredRefreshTargets} **同一套归属判据**（`usableFor`）：
+ * 两个派生表对「什么算可用」必须给出一致答案，否则「诊断输出说有、续期表里没有」
+ * 这类不一致会把排障带偏。
  */
 export declare function registeredRuntimeIds(): string[];
 /**
@@ -820,6 +863,17 @@ export declare function registeredRuntimeIds(): string[];
  * ⇒ 必须包一层 `.call(rt.auth, pool)`；直接传 `rt.auth.refreshAll` 引用会丢 `this`，
  * 调用即抛 `Cannot read properties of undefined`。
  * （Task 2 的 `refreshAccount` 也用包一层的方式，同因。）
+ *
+ * ## ⚠️ 只交**归属 fiber 还活着**的条目（独立对抗审计 P1-a，见表 `runtimes` 的注释）
+ *
+ * 修前 fiber `dispose A → 加载 B` 之后，本表会交出**A 注册的** auth 实例 ⇒
+ * B 的续期轮读 A 的死 ctx ⇒ 每轮 `cannot get required service "credentials" in
+ * inactive context`，而 B 自己的实例一次都不会被调到。现在由**注册侧接管** +
+ * **卸载侧按归属回收** + 本处**失活归属过滤** 三层一起挡住。
+ *
+ * ⚠️ 保持**零参**：本仓库有一批源码级守卫逐字断言 `wiredRefreshTargets()` 的
+ * 零参形态（见 `usableFor` 的注释），加形参会让它们当场变红 —— 而「当前 fiber」
+ * 这一维由注册侧的归属接管替代，见同处说明。
  */
 export declare function wiredRefreshTargets(): Array<readonly [string, (pool: AccountPool) => Promise<void>]>;
 //# sourceMappingURL=provider-runtime.d.ts.map

@@ -35,6 +35,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import Schema from '@deepseek-ai/schemastery';
 import type { ProviderAccountEntry } from './types.js';
+import { type NetworkPanelSettings } from './network-config.js';
 import type { QoderTrafficProvider } from './qoder-traffic-guard.js';
 /** Jet Hub schema namespace（老契约的 settings 命名空间名）。 */
 export declare const JET_HUB_NS = "jet-hub";
@@ -123,6 +124,33 @@ export interface CreditWindowSetting {
     windowDays?: number;
     /** 「临期窗口」（< 此值算临期）。`undefined` = 回落下一级。 */
     imminentDays?: number;
+    /**
+     * ★★★ **临期档的积分下限**（2026-11-27 用户需求）。
+     *
+     * ## 用户原话
+     *
+     * > 「临期积分低于 20 就不再算临期了，归入短期……让一个帐号**提前切换**，
+     * >   防止它的短期积分被使用。」
+     *
+     * ## 语义
+     *
+     * 临期剩余 **≤ 该值** ⇒ 不再算临期 ⇒ **降级**按「短期」排队。
+     *
+     * ⚠️ **只改排队顺序，不浪费剩余积分**：轮到这个号时它那点临期照样先烧
+     *   （用户的第 6 条定案）。
+     * ⚠️ **`undefined` / 0 = 关闭** ⇒ 与加这个功能之前**逐字节相同**（零回归）。
+     * ⚠️ 与 `imminentDays` 是**并列 AND**：`距过期 < N 天` **且** `剩余 ≥ 阈值` 才算临期。
+     */
+    imminentFloor?: number;
+    /**
+     * ★★★ **短期档的积分下限**（同上）。
+     *
+     * 短期剩余 **≤ 该值** ⇒ 不再算短期 ⇒ **降级**按「永久」排队。
+     *
+     * ⚠️ **锁定永久积分时**：降级链是 临期(低) → 短期(低) → **`none`**
+     *   （不去烧永久）—— 这是「锁定」的应有之义，见 `buddyBalanceTier` 的注释。
+     */
+    expiringFloor?: number;
     /** 子代理专属设置。`undefined` = 全部跟随主代理（与加这个功能之前**逐字节相同**）。 */
     subagent?: SubagentRotationSetting;
 }
@@ -334,6 +362,8 @@ export declare const PANEL_ENTRY_VALUES: readonly PanelEntry[];
 export declare const DEFAULT_PANEL_ENTRY: PanelEntry;
 /** 持久化文档结构（两种后端共用）。 */
 export interface JetHubState {
+    /** 凭据只供宿主读写，不进入通用导出或 RPC 响应。 */
+    networkPanel?: NetworkPanelSettings;
     accounts: ProviderAccountEntry[];
     disabledModels: ModelDisableMap;
     /**
@@ -530,6 +560,21 @@ export interface JetHubState {
      */
     panelEntry?: PanelEntry;
     /**
+     * 「已关闭供应商跟随手动排序」开关（opt-in，缺省 `false`）。
+     *
+     * 语义：**开** = 左侧 rail 的「已关闭」组也按 `providerOrder` 排序（与「供应商
+     * 开关」弹窗、2026-10-26 需求同口径）；**关** = 已关闭组恒按注册表声明顺序
+     * 沉底（= 2026-10-06 的既有行为，与升级前逐字节一致）。
+     *
+     * ⚠️ **缺省必须是 `false`**：这是对既有展示顺序的**扩大**，默认打开会让所有
+     * 老用户下次打开面板时顺序凭空变化 —— 用户没有要求过就不该替他改。判据交给
+     * {@link sanitizeClosedProviderFollowsOrder}：只有显式 `true` 才算开。
+     *
+     * ⚠️ 与 `providerOrder` 同级、**可以**住在这里：老版本代码整体重写
+     * `state.json` 时丢掉本键，后果仅仅是**回到声明序**（可逆，再开一次即可）。
+     */
+    closedProviderFollowsOrder?: boolean;
+    /**
      * 供应商自定义显示顺序（「供应商开关」弹窗的拖拽排序，2026-10-06）。
      *
      * ⚠️ 与 `gatewayEnabled` 同级、**可以**住在这里：老版本代码整体重写
@@ -680,6 +725,7 @@ export declare const jetHubSchema: Schema<Schemastery.ObjectS<NoInfer<{
     subagentAssignments: Schema<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>, "defined">;
     panelEntry: Schema<string, string, "plain">;
     providerOrder: Schema<string[], string[], "defined">;
+    closedProviderFollowsOrder: Schema<boolean, boolean, "defined">;
     minimaxXff: Schema<string, string, "defined">;
     providerClosed: Schema<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>, "defined">;
 }>>, Schemastery.ObjectT<NoInfer<{
@@ -697,6 +743,7 @@ export declare const jetHubSchema: Schema<Schemastery.ObjectS<NoInfer<{
     subagentAssignments: Schema<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>, "defined">;
     panelEntry: Schema<string, string, "plain">;
     providerOrder: Schema<string[], string[], "defined">;
+    closedProviderFollowsOrder: Schema<boolean, boolean, "defined">;
     minimaxXff: Schema<string, string, "defined">;
     providerClosed: Schema<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>, "defined">;
 }>>, "plain">;
@@ -722,6 +769,15 @@ export declare function sanitizeQoderTrafficGuard(raw: unknown): NonNullable<Jet
  * 毫无知觉。
  */
 export declare function sanitizeGatewayAllowLan(raw: unknown): boolean;
+/**
+ * 归一化「已关闭供应商跟随手动排序」开关
+ * （{@link JetHubState.closedProviderFollowsOrder}）。
+ *
+ * ⚠️ 判据与 {@link sanitizeGatewayAllowLan} **逐字同构**：只有显式 `true` 才算
+ * 打开，其余（缺键 / `false` / 字符串 / 对象 / 数组）一律按**关闭**处理。
+ * 方向不能反 —— 缺键若算打开，等于替所有老用户改掉他们没要求过的展示顺序。
+ */
+export declare function sanitizeClosedProviderFollowsOrder(raw: unknown): boolean;
 /**
  * 归一化「渠道原生搜索」总开关。
  *

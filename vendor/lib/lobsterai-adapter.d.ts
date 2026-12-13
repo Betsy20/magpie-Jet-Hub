@@ -268,6 +268,24 @@ export interface LobsteraiAdapterOptions {
      */
     onCatalogLoaded?: () => void;
 }
+/**
+ * 将 harness 对话消息序列化为 OpenAI chat-completions 传输格式。
+ *
+ * 与 buddy 适配器的差异：这里**不强制** assistant 携带 `reasoning_content`
+ * （那是腾讯后端对推理模型的要求，未在 LobsterAI 上实测），
+ * 但仍保留其中的**通用协议要求**：
+ * - 孤儿工具调用清理（见 `resolveToolPairing` 的说明，后端会 400）；
+ * - 正文为空且有 `tool_calls` 时 `content` 必须为 `null`（OpenAI 规范）。
+ *
+ * 图片：`imageUrls` 为 `undefined` 表示整个请求没有图片；非 undefined
+ * （**含空 Map**）时把 user 消息升级为多模态 parts。空 Map 不能降级为
+ * undefined —— 那会让「图片存在但字节读取失败」的 `[image unavailable]`
+ * 占位符也被跳过，图片静默消失。
+ */
+export declare function serializeMessages(messages: readonly {
+    role: string;
+    content: unknown;
+}[], imageUrls?: ReadonlyMap<string, string>): Array<Record<string, unknown>>;
 /** LobsterAI 模型适配器。使用 Bearer access_token 鉴权，仅支持 SSE。 */
 export declare class LobsteraiAdapter extends LlmAdapter {
     private readonly options;

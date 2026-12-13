@@ -23,15 +23,17 @@ function inputModalitiesOf(capabilities, modelId) {
  * 故「换一台 PC」在协议层等价于「换一个 key（账号）或换一个出口 IP（代理）」；
  * 指纹派生的作用是**防关联**与满足形状门禁，不参与配额计算。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { OPENCODE, OPENCODE_FALLBACK_MODELS, classifyOpencodeError, isFreeOpencodeModel, isReachableOpencodeModel, } from './opencode-product.js';
 import { listIdentitySlots } from './opencode-auth.js';
 import { deriveRequestId, deriveSessionId, opencodeHeaders, opencodeUserAgent } from './opencode.js';
 import { buildOpencodeRequest } from './opencode-messages.js';
+import { getChannelTransport, isGlobalFetchStubbed, resolveChannelRoute } from './channel-http-client.js';
+import { proxyFetch } from './opencode-proxy.js';
 import { bunTlsFetch, BunTlsUnavailableError } from './opencode-bun-tls.js';
 import { normalizeOpencodeResponse } from './opencode-stream.js';
 import { getOpencodeCapabilitiesSync, opencodeEffortName, supportsOpencodeImage, } from './opencode-capability.js';
-import { proxyFetch } from './opencode-proxy.js';
 import { createModelCatalog } from './model-catalog.js';
 import { consumeOpenAiSse, collectImages, httpErrorCode, serializeMessages } from './openai-compat.js';
 import { registerAdapterIdempotent } from './llm-register-compat.js';
@@ -595,7 +597,7 @@ export class OpencodeAdapter extends LlmAdapter {
         };
         let response;
         try {
-            response = await this.fetchWithBunFingerprint(url, bounded, slot.proxy);
+            response = await this.fetchWithBunFingerprint(url, bounded, slot.id, slot.rawProxy ?? slot.proxy?.url);
         }
         catch (error) {
             if (headerController.signal.aborted)
@@ -664,14 +666,23 @@ export class OpencodeAdapter extends LlmAdapter {
      * 可观测性改由 {@link bunTlsUnavailableReason} 对外暴露，由接线层
      * （`index.ts`）在**启动期**读一次并记日志。
      */
-    async fetchWithBunFingerprint(url, init, proxy) {
+    async fetchWithBunFingerprint(url, init, accountId, accountProxyValue) {
+        const resolved = resolveChannelRoute(OPENCODE.id, accountId, url, {
+            ...(accountProxyValue === undefined ? {} : { poolAccountProxy: accountProxyValue }),
+        });
+        const effectiveProxy = resolved.mode === 'proxy' ? resolved.proxy : undefined;
         try {
-            return await bunTlsFetch(url, init, proxy);
+            return await bunTlsFetch(url, init, effectiveProxy);
         }
         catch (error) {
             if (!(error instanceof BunTlsUnavailableError))
                 throw error;
-            return await proxyFetch(url, init, proxy);
+            const { transport, effective } = getChannelTransport(OPENCODE.id, accountId, url, {
+                ...(accountProxyValue === undefined ? {} : { poolAccountProxy: accountProxyValue }),
+            });
+            const proxyArg = effective.mode === 'proxy' ? effective.proxy : undefined;
+            const useStubbedGlobalFetch = effective.mode === 'direct' && isGlobalFetchStubbed();
+            return await proxyFetch(url, init, proxyArg, useStubbedGlobalFetch ? undefined : transport);
         }
     }
 }

@@ -27,7 +27,8 @@
  * 故 `serializeMinimaxMessages` 遇到 image 块**显式抛错**（不静默丢弃）。
  * 静默丢弃会让用户以为图片被模型看到了。
  */
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { createModelCatalog, isCatalogFresh, isCatalogFreshFor } from './model-catalog.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';
 import { broadcastCatalogChanged } from './catalog-broadcast.js';
@@ -36,7 +37,8 @@ import { MINIMAX, MINIMAX_INFER_PATH } from './minimax-product.js';
 import { describeMinimaxGeoRoute, minimaxInferHeadersFor } from './minimax.js';
 import { planSessionTitleThinking } from './session-title.js';
 import { registerAdapterIdempotent, } from './llm-register-compat.js';
-import { buildMinimaxMessagesPayload, consumeMinimaxSse, } from './minimax-messages.js';
+import { buildMinimaxMessagesPayload, consumeMinimaxSse } from './minimax-messages.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { isMinimaxExpiringWithin, minimaxFallbackEntries, minimaxFetch, } from './minimax.js';
 /**
  * 请求前预判的**最小剩余有效期**（2026-10-24 本地试验版）。
@@ -397,7 +399,7 @@ export class MinimaxAdapter extends LlmAdapter {
             return this.options.fetchImpl;
         if (this.options.fetchFor !== undefined)
             return this.options.fetchFor(accountId);
-        return fetch;
+        return getChannelFetcher(this.product.id, accountId);
     }
     /**
      * 取远端模型目录；**失败时不把兜底表写进缓存**。

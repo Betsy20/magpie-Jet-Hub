@@ -1,1 +1,1 @@
-{"version":3,"file":"proxy-mask.d.ts","sourceRoot":"","sources":["../src/proxy-mask.ts"],"names":[],"mappings":"AAAA;;;;;;;;;;;;;;;;;;;;;;;;GAwBG;AACH,wBAAgB,iBAAiB,CAAC,GAAG,EAAE,MAAM,GAAG,MAAM,CAerD"}
+{"version":3,"file":"proxy-mask.d.ts","sourceRoot":"","sources":["../src/proxy-mask.ts"],"names":[],"mappings":"AAAA;;;;;;;;;;;;;;;;;;;;;;;;GAwBG;AACH,wBAAgB,iBAAiB,CAAC,GAAG,EAAE,MAAM,GAAG,MAAM,CAYrD;AAED,uCAAuC;AACvC,wBAAgB,yBAAyB,CAAC,aAAa,EAAE,MAAM,GAAG,MAAM,CAEvE"}

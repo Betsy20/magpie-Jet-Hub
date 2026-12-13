@@ -95,12 +95,18 @@ const cache = new Map();
  * 这比抛错更危险（错得没有声音）。故这里**显式拦截**并抛出，让调用方立刻发现。
  * ⚠️ 当前三个调用点都传普通对象或 `{ signal }`，均未触发 —— 这是**防御**而非修 bug。
  */
-export function proxyFetch(input, init, proxy) {
+export function proxyFetch(input, init, proxy, isolatedPool) {
     // ⚠️ 用 `instanceof Request` 判据而不是「找 method 字段」：后者对
     // `{ method: 'POST' }` 这种正常对象会误判。
     if (init instanceof Request) {
         throw new TypeError('proxyFetch 不接受 Request 对象作 init：{ ...init } 展开会丢失 method/body/headers，'
             + '导致请求静默降级为 GET。请传普通对象（或先解构出字段）。');
+    }
+    if (isolatedPool !== undefined) {
+        return undiciFetch(input, {
+            ...init,
+            dispatcher: isolatedPool,
+        });
     }
     if (proxy === undefined)
         return fetch(input, init);
@@ -114,12 +120,101 @@ export function proxyFetch(input, init, proxy) {
         dispatcher: buildProxyDispatcher(proxy),
     });
 }
-/** 取（或建）该代理地址的 Dispatcher。 */
-export function buildProxyDispatcher(proxy) {
+/**
+ * ★★★ **undici 安装不完整**的识别与可操作文案（2026-11-26，GitHub issue #169）。
+ *
+ * ## 报障（用户截图）
+ *
+ * 「设置代理 → 测试连接」直接报：
+ *
+ * ```
+ * 测试失败：Cannot find module './llhttp/llhttp-wasm.js'
+ * Require stack:
+ * - …\node_modules\.pnpm\undici@8.11.2\node_modules\undici\lib\dispatcher.js
+ * (MODULE_NOT_FOUND)
+ * ```
+ *
+ * ## 根因
+ *
+ * `undici@8.x` 的 `Dispatcher`（`ProxyAgent` / `Agent` / `Pool` 的底座）在**模块加载期**
+ * 就 `require('./llhttp/llhttp-wasm.js')`（8.x 把 C++ 的 llhttp 换成了 wasm 版）。
+ * 那个文件**随包发布**（`undici` 的 `package.json` 没有 `files` 白名单），
+ * 所以缺它只有一个原因：**装坏了**（pnpm 存储/硬链接不完整、安装被中断、
+ * 或手工拷 `node_modules` 时漏了二进制式资源）。
+ *
+ * ⇒ 这**不是**代理地址写错、也不是网络问题 —— 但原来的文案把它当成普通错误原样抛出，
+ *   用户会以为是 Clash 配错了，反复改代理地址也没有用。
+ *
+ * ## 为什么在这里翻译而不是在上层
+ *
+ * `buildProxyDispatcher` 是**全仓所有代理**（gemini / opencode / qoder / minimax …）
+ * 唯一建 Dispatcher 的地方 ⇒ 在这里翻一次，所有渠道的「测试连接」都能得到同一句话。
+ */
+export function undiciInstallBroken(error) {
+    const text = error instanceof Error ? `${error.message}\n${String(error.stack ?? '')}` : String(error);
+    if (!/MODULE_NOT_FOUND|Cannot find module/i.test(text))
+        return false;
+    // 只认 undici 自己的内部模块（`llhttp` 是它 8.x 的 wasm 底座）
+    return /undici/.test(text) && /llhttp/i.test(text);
+}
+/** 把「undici 装坏了」翻译成用户能照做的文案。 */
+function undiciBrokenMessage() {
+    return '代理组件损坏：插件依赖的 undici 安装不完整（缺 ./llhttp/llhttp-wasm.js）。'
+        + '这不是代理地址或 Clash 的问题，改代理也没用。'
+        + '请重装插件以修复依赖：在插件目录执行 `pnpm install --force`（或删掉 node_modules 后重新 `pnpm install`），'
+        + '然后重启 DSH。';
+}
+/** 构造独立直连 Agent（不与任何其它渠道/账号共享连接池）。 */
+export function buildIsolatedDirectDispatcher(options = {}) {
+    try {
+        return new Agent({
+            ...(options.maxConnections === undefined ? {} : { connections: options.maxConnections }),
+            ...(options.keepAliveTimeoutMs === undefined ? {} : { keepAliveTimeout: options.keepAliveTimeoutMs }),
+            ...(options.connectTimeoutMs === undefined
+                ? {}
+                : {
+                    connectTimeout: options.connectTimeoutMs,
+                    connect: { timeout: options.connectTimeoutMs },
+                }),
+        });
+    }
+    catch (error) {
+        if (undiciInstallBroken(error))
+            throw new Error(undiciBrokenMessage());
+        throw error;
+    }
+}
+/** 构造独立代理 Dispatcher（每次调用返回全新连接池实例，绝不跨渠道/跨账号复用）。 */
+export function buildIsolatedProxyDispatcher(proxy, options = {}) {
+    try {
+        return proxy.kind === 'http'
+            ? buildHttpDispatcher(proxy.url, options)
+            : buildSocksDispatcher(proxy, options);
+    }
+    catch (error) {
+        if (undiciInstallBroken(error))
+            throw new Error(undiciBrokenMessage());
+        throw error;
+    }
+}
+/**
+ * 取（或建）Dispatcher：
+ * - 传入 `isolatedOptions` 时：每次新建完全隔离的独立连接池（支持直连 `proxy === undefined` 或代理）；
+ * - 未传 `isolatedOptions` 时：沿用既有按 `proxy.url` 缓存的 LRU 行为（兼容既有 opencode 单测）。
+ */
+export function buildProxyDispatcher(proxy, isolatedOptions) {
+    if (isolatedOptions !== undefined) {
+        return proxy === undefined
+            ? buildIsolatedDirectDispatcher(isolatedOptions)
+            : buildIsolatedProxyDispatcher(proxy, isolatedOptions);
+    }
+    if (proxy === undefined) {
+        throw new TypeError('buildProxyDispatcher: 非隔离模式下 proxy 不能为空');
+    }
     const existing = cache.get(proxy.url);
     if (existing !== undefined)
         return existing;
-    const created = proxy.kind === 'http' ? buildHttpDispatcher(proxy.url) : buildSocksDispatcher(proxy);
+    const created = buildIsolatedProxyDispatcher(proxy);
     // 触碰即移到末尾，实现 LRU 的淘汰顺序
     cache.delete(proxy.url);
     cache.set(proxy.url, created);
@@ -155,12 +250,25 @@ export async function closeAllProxyDispatchers() {
     }));
 }
 /** HTTP(S) 代理：ProxyAgent + 禁用代理侧 keep-alive 复用。 */
-function buildHttpDispatcher(url) {
+function buildHttpDispatcher(url, options = {}) {
     return new ProxyAgent({
         uri: url,
+        ...(options.tlsHandshakeTimeoutMs === undefined
+            ? {}
+            : {
+                requestTls: { timeout: options.tlsHandshakeTimeoutMs },
+                proxyTls: { timeout: options.tlsHandshakeTimeoutMs },
+            }),
+        ...(options.connectTimeoutMs === undefined ? {} : { connectTimeout: options.connectTimeoutMs }),
         // ⚠️ `pipelining: 0` 是必需的（见模块头）；`clientFactory` 由 undici 在
         // 每次建连时调用，用它把默认 Pool 换成禁用复用的 Pool。
-        clientFactory: (origin, opts) => new Pool(origin, { ...opts, pipelining: 0 }),
+        clientFactory: (origin, opts) => new Pool(origin, {
+            ...opts,
+            pipelining: 0,
+            ...(options.maxConnections === undefined ? {} : { connections: options.maxConnections }),
+            ...(options.keepAliveTimeoutMs === undefined ? {} : { keepAliveTimeout: options.keepAliveTimeoutMs }),
+            ...(options.connectTimeoutMs === undefined ? {} : { connectTimeout: options.connectTimeoutMs }),
+        }),
     });
 }
 /**
@@ -179,12 +287,27 @@ export function buildSocks5Handshake(proxy) {
         : new Uint8Array([0x05, 0x01, 0x00]);
 }
 /** 走 SOCKS5 代理建立一条到 `host:port` 的 TCP 隧道。 */
-async function openSocks5Tunnel(proxy, host, port) {
+async function openSocks5Tunnel(proxy, host, port, connectTimeoutMs) {
     const parsed = new URL(proxy.url);
     const socket = await new Promise((resolve, reject) => {
         const s = netConnect({ host: parsed.hostname, port: Number(parsed.port) });
-        s.once('connect', () => resolve(s));
-        s.once('error', reject);
+        let timer;
+        const clear = () => {
+            if (timer !== undefined) {
+                clearTimeout(timer);
+                timer = undefined;
+            }
+        };
+        if (connectTimeoutMs !== undefined && connectTimeoutMs > 0) {
+            timer = setTimeout(() => {
+                const timeoutErr = Object.assign(new Error(`SOCKS5 代理连接超时 (${connectTimeoutMs}ms)`), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+                s.destroy(timeoutErr);
+                reject(timeoutErr);
+            }, connectTimeoutMs);
+            timer.unref?.();
+        }
+        s.once('connect', () => { clear(); resolve(s); });
+        s.once('error', (err) => { clear(); reject(err); });
     });
     // ⚠️ 这里**不能**写 `const fail = (e) => reject(e)`：`reject` 只是上面那个
     // `new Promise` 执行器的作用域参数，在外层函数里已不存在（写出来会变成
@@ -343,13 +466,20 @@ export function createSocksConnect(proxy, deps = {}) {
             callback(new Error('SOCKS5 代理：目标 host 为空'), undefined);
             return;
         }
-        tunnel(proxy, host, port)
+        tunnel(proxy, host, port, deps.connectTimeoutMs)
             .then((socket) => {
             if (!needsTls(opts)) {
                 callback(null, socket);
                 return;
             }
             let settled = false;
+            let tlsTimer;
+            const clearTlsTimer = () => {
+                if (tlsTimer !== undefined) {
+                    clearTimeout(tlsTimer);
+                    tlsTimer = undefined;
+                }
+            };
             /**
              * SNI 只对域名设置；但**证书校验的主机名必须始终是目标 host** ——
              * 不设 servername 时 Node 会退回 `options.socket._host`，而该 socket 连的
@@ -373,15 +503,29 @@ export function createSocksConnect(proxy, deps = {}) {
                 callback(error, undefined);
                 return;
             }
+            if (deps.tlsHandshakeTimeoutMs !== undefined && deps.tlsHandshakeTimeoutMs > 0) {
+                tlsTimer = setTimeout(() => {
+                    if (settled)
+                        return;
+                    settled = true;
+                    const timeoutErr = Object.assign(new Error(`SOCKS5 TLS 握手超时 (${deps.tlsHandshakeTimeoutMs}ms)`), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+                    secure.destroy();
+                    socket.destroy();
+                    callback(timeoutErr, undefined);
+                }, deps.tlsHandshakeTimeoutMs);
+                tlsTimer.unref?.();
+            }
             // 保底：settled 之后再来 error 不能让 EventEmitter 变成 uncaught。
             secure.on('error', () => { secure.destroy(); });
             secure.once('secureConnect', () => {
+                clearTlsTimer();
                 if (settled)
                     return;
                 settled = true;
                 callback(null, secure);
             });
             secure.once('error', (error) => {
+                clearTlsTimer();
                 if (settled)
                     return;
                 settled = true;
@@ -394,9 +538,14 @@ export function createSocksConnect(proxy, deps = {}) {
             .catch((error) => { callback(error, undefined); });
     };
 }
-function buildSocksDispatcher(proxy) {
+function buildSocksDispatcher(proxy, options = {}) {
     return new Agent({
-        connect: createSocksConnect(proxy),
+        connect: createSocksConnect(proxy, {
+            ...(options.connectTimeoutMs === undefined ? {} : { connectTimeoutMs: options.connectTimeoutMs }),
+            ...(options.tlsHandshakeTimeoutMs === undefined ? {} : { tlsHandshakeTimeoutMs: options.tlsHandshakeTimeoutMs }),
+        }),
+        ...(options.maxConnections === undefined ? {} : { connections: options.maxConnections }),
+        ...(options.keepAliveTimeoutMs === undefined ? {} : { keepAliveTimeout: options.keepAliveTimeoutMs }),
     });
 }
 /**

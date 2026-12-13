@@ -43,6 +43,13 @@ import { parseModelscopeCredential } from './modelscope-auth.js';
 export interface RpcModelscopeAddAccountRequest {
     apiKey: string;
     nickname?: string;
+    /**
+     * ★ 站点（issue #215）：`'cn'` 国内（缺省）/ `'intl'` 国际。
+     *
+     * 一个 provider 双站 —— 面板只有一个 ModelScope 条目，添加 Key 时选站点，
+     * 每个账号记住自己的站点（模型目录/余额/签到各按站点走）。
+     */
+    region?: 'cn' | 'intl';
 }
 export interface RpcModelscopeAddAccountResponse {
     accountId: string;
@@ -76,7 +83,7 @@ export interface ModelscopePoolLike {
     removeAccount(accountId: string): Promise<void>;
 }
 /** 账号 id / credentialRef 由 Key 尾段派生，使重复 Key 落到同一账号。 */
-export declare function modelscopeSlotNamesOf(apiKey: string): {
+export declare function modelscopeSlotNamesOf(apiKey: string, region?: 'cn' | 'intl'): {
     id: string;
     refName: string;
 };

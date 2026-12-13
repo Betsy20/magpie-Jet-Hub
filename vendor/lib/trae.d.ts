@@ -174,6 +174,40 @@ export declare function isTraeExpired(credential: TraeCredential): boolean;
 /** 凭据是否携带可静默续期的 refresh_token。 */
 export declare function isTraeRefreshable(credential: TraeCredential): boolean;
 /**
+ * SOLO 出站点（对话 / 模型目录）实际应发出的 `X-Device-Id`。
+ *
+ * ## 为什么不再直接用凭据里的 `device_id`
+ *
+ * 现象（GitHub issue #239）：对话恒定回
+ * `event:error {"code":4011,"message":"We're sorry, your requests have exceeded the rate limit…"}`，
+ * 与账号额度、模型、时段都无关。
+ *
+ * 根因是**设备号的形态**，不是身份本身：上游按 `X-Device-Id` 归因设备级限流，
+ * 而凭据里的 `device_id` 是 `openssl rand -hex 16` 的产物（**32 位 hex**）。
+ * 本机 2026-12-11 真机 ABAB（同账号、同模型 `deepseek-v4.1-flash`、
+ * 只换这一个头、同一分钟内交错）实测：
+ *
+ * | 形态 | 结果 |
+ * |---|---|
+ * | 32 hex（凭据原值，另测随机 32hex、16 hex） | **4011**（16/16） |
+ * | 15 位字母 | 4011（2/2） |
+ * | 20 / 17 位纯数字 | 4011（6/6） |
+ * | 12 / 14 / 15 位纯数字 | 通过（8/8、4/4、16/16 SSE `metadata`+`output`） |
+ * | 16 位纯数字 | 通过（3/4，1 次瞬时失败，疑似突发节流） |
+ *
+ * ⇒ 上游接受的是「**纯数字、长度 ≤ 16**」的设备号形态；32 hex 必然被拒。
+ * 这与签到链路早已采用的 15 位数字形态一致（`traeCheckinHeaders`），
+ * 因此这里**复用同一份派生实现**（{@link deriveDeviceId15}，salt `devid`），
+ * 让对话与签到对同一账号拿到**逐字相同**的设备身份 —— 同源也是社区方案的
+ * 核心论据，由 `tests/unit/trae-device-id.spec.ts` 锁死。
+ *
+ * ## 回退
+ *
+ * `uid` 缺失或非纯数字时回退凭据里的 `device_id`（原行为逐字不变），
+ * 绝不派生 `undefined` / 空串。返回值可能为空串，调用方据此**不发**该头。
+ */
+export declare function resolveSoloDeviceId(credential: Pick<TraeCredential, 'uid' | 'device_id'>): string;
+/**
  * 构造 SOLO 对话/模型列表请求头。
  *
  * 对齐 Go 端 `SOLOHeaders`（`headers.go:14-45`）。
@@ -879,7 +913,7 @@ export declare function traeMaxModeFields(maxContext: number, outputMax?: number
  *   故必须传入该模型所属通道；缺省回退 {@link TRAE_FUNCTION}。
  * @returns 转换后的 SOLO 请求体
  */
-export declare function transformToSOLOBody(openaiBody: Record<string, unknown>, modelMapping?: string, channel?: string): Record<string, unknown>;
+export declare function transformToSOLOBody(openaiBody: Record<string, unknown>, modelMapping?: string, channel?: string, sessionId?: string): Record<string, unknown>;
 /** SOLO SS事件类型。 */
 export type TraeSSEEventType = 'metadata' | 'timing_cost' | 'output' | 'extra_info' | 'token_usage' | 'done' | 'error';
 /** 解析后的单条 SOLO 事件。 */

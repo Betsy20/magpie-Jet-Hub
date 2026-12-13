@@ -49,7 +49,13 @@ console.log('--- 1) credits.balances 的回包形状 ---')
   // handler 里那两行：`const value = usesWindow ? {...} : {...}` 然后 `return { ok: true, value }`
   const iValue = rpcSrc.indexOf('const value = usesWindow')
   ok(iValue > 0, '找到 credits.balances handler 里的 `const value = usesWindow`')
-  const tail = rpcSrc.slice(iValue, iValue + 1200)
+  // ⚠ 切片终点不能再写死 1200 字符：2026-12-13 同步上游 `6e40c8e` 后，这中间塞进了
+  //    三段长注释（fromCache 的由来、两个阈值必须成对、2026-11-27 审计 D2/D5），
+  //    窗口天数已经落在 1200 之外 —— 断言会因为「截不到」而假红，不是上游没回传。
+  //    改成切到 handler 自己的 `return { ok: true, value }` 为止。
+  const iReturn = rpcSrc.indexOf('return { ok: true, value }', iValue)
+  ok(iReturn > 0, 'handler 返回 `{ ok: true, value }`')
+  const tail = rpcSrc.slice(iValue, iReturn > iValue ? iReturn : iValue + 4000)
   ok(
     /\{\s*accounts:\s*values\b/.test(tail),
     'value 是 `{ accounts: values, … }` 对象（不是裸的 values）',
@@ -63,8 +69,6 @@ console.log('--- 1) credits.balances 的回包形状 ---')
     /windowDays:\s*w\.windowDays,\s*imminentDays:\s*w\.imminentDays/.test(tail),
     '带窗口的渠道额外带 windowDays + imminentDays（成对回传，说明 value 是对象而不是数组）',
   )
-  const iReturn = rpcSrc.indexOf('return { ok: true, value }', iValue)
-  ok(iReturn > 0, 'handler 返回 `{ ok: true, value }`')
 
   // 消费端必须按 .accounts 取。两个独立消费者都这么写，可交叉对照。
   const pluginSrc = fs.readFileSync(path.join(ROOT, 'src', 'plugin.mjs'), 'utf8')

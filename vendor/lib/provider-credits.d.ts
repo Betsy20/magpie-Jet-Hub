@@ -151,7 +151,7 @@ export interface ProviderCreditsDeps {
  * 「没有额度」而不是「查不到」），故给一个具名占位包，让 UI 至少能显示
  * 「0 / 0」并带上 `result.planName`。
  */
-export declare function buildZcodeBalance(result: ZcodeBalanceResult): CreditBalance;
+export declare function buildZcodeBalance(result: ZcodeBalanceResult): CreditBalance | null;
 /**
  * 构造「id → 积分能力」的表。
  *

@@ -177,12 +177,22 @@ export declare function nextUtc8DayStartMs(nowMs?: number): number;
  */
 export declare function looksLikeBillingError(text: string): boolean;
 /**
- * 单次排队等待的**封顶**（毫秒）。
+ * 上游**没有给出任何延迟信息**时的兜底单次等待（毫秒）。
  *
- * 用户要求：服务端给的排队时间 **< 10 秒按它的值**，**≥ 10 秒按 10 秒** ——
- * 避免一次阻塞 30 秒让 UI 长期停在「运行中」且无法区分「排队」与「卡死」。
+ * ## ⚠️ 这里曾经是「单次等待封顶 `QUEUE_MAX_DELAY_MS = 10_000`」—— 已删除
+ *
+ * 用户明确指出的核心 bug（2026-12-11，原话「**排队不能马上失败，要等**」）：
+ *
+ * - 上游 `10605` 报文建议等 **60 秒**，旧实现对单次等待封顶 **10 秒**
+ *   ⇒ 一个 60 秒的队列被切成 **6 轮重发**；
+ * - 每一轮重发都是一次**新的请求**，在服务端眼里等于**重新排队**
+ *   ⇒ 越等越排不上（这就是用户看到的「一直排队、永远进不去」）。
+ *
+ * ⇒ 现在**单次等待 = 上游说的值**（只受排队总预算约束），不再有 10 秒封顶。
+ * 本常量只在「报文里连延迟字段都没有」时兜底（取 10 秒：既不像 1 秒那样
+ * 把机会烧成忙重试，也不至于让一次等待吃掉大半个预算）。
  */
-export declare const QUEUE_MAX_DELAY_MS = 10000;
+export declare const QUEUE_FALLBACK_DELAY_MS = 10000;
 /** 排队重试的**次数上限**（与 CodeArts 适配器的既有惯例一致）。 */
 export declare const QUEUE_MAX_ATTEMPTS = 180;
 /** 排队错误里我们关心的字段（客户端 `PJa()` 的裁剪版）。 */
@@ -223,10 +233,17 @@ export declare function isQueueBusinessCode(code: unknown): boolean;
  */
 export declare function parseQueueError(body: unknown): QueueInfo | undefined;
 /**
- * 算出本次排队该等多久（毫秒）；无法判定时返回 undefined（交调用方退避）。
+ * 算出本次排队该等多久（毫秒）；无法判定时返回 undefined（交调用方兜底）。
  *
- * 取值优先序：`retry_after_ms` → `retryAfterMs` → `retryAfterSeconds × 1000`，
- * 命中即用并**封顶** {@link QUEUE_MAX_DELAY_MS}。
+ * 取值优先序：`retry_after_ms` → `retryAfterMs` → `retryAfterSeconds × 1000`
+ * —— 与客户端 `kJa()` / `EV()` / `IRA()` 一致。
+ *
+ * ## ⚠️ **原样返回，不封顶**（2026-12-11 用户指示）
+ *
+ * 旧实现在这里 `Math.min(raw, 10_000)`，把上游「等 60 秒」压成 10 秒 ⇒ 一个
+ * 队列被切成 6 次重发，每次重发都可能重新排到队尾（见
+ * {@link QUEUE_FALLBACK_DELAY_MS} 的注释）。**封顶必须留给「总预算」去管**，
+ * 不能在这里把上游的建议改小。
  *
  * ⚠️ **非法值一律忽略而不是当 0**：客户端 `W7c()` 对非有限/负值直接判 fail。
  * 当 0 会变成「立即重试」的忙循环，把机会瞬间烧掉。

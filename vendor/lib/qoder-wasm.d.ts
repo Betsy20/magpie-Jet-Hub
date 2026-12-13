@@ -1,3 +1,26 @@
+/**
+ * 客户端版本与产品标识（与 `QODER` 产品配置保持一致）。
+ *
+ * ⚠️ **2026-11-07 由 `1.1.49` 抬到 `1.1.79`**（用户要求「更新版本」）。依据是
+ * **本机实测的官方自称版本**，不是猜的：两个产品都装到 IDE **0.5.6**
+ * （`%LOCALAPPDATA%\Programs\Qoder` / `Programs\Qoder CN` 的 `.qoder-versions\0.5.6`），
+ * 其 `~/.qoder/logs/runs/<run>/manifest.json` 与 `~/.qoder-cn/logs/runs/<run>/manifest.json`
+ * 的 `cli_version` 恒为 **`1.1.79-hotfix.18`**（各取最新一条 run，逐字一致）。
+ *
+ * 取 `1.1.79` 而**不带** `-hotfix.18` 后缀：预发布版本按 semver **低于**同位
+ * 正式版，若上游把闸门抬到 `1.1.79` 本身，带后缀会静默判不过。
+ *
+ * ⚠️ **2026-12-11 再抬到 `1.1.107`**（用户要求，与官方 `1.1.107-hotfix.5` 对齐；
+ * 同样取正式版本号、不带 `-hotfix.5` 后缀）。**只改常量，签名算法一字未动**
+ * —— 但该值进签名载荷与 `Cosy-Version` 头，改动会改变 `Cosy-Key` 的计算结果。
+ * ⚠️ **未做真机验证**（本会话无可用凭据）：抬版本后必须用真实账号实测推理仍
+ * HTTP 200，脚本 `scripts/probe-qoder-duck-call.mts`。若上游对版本号有闸门，
+ * 症状会是 403 `Signature invalid (101)` 或模型目录版本校验失败 —— 届时按
+ * 实际回执把本常量回调到被接受的档位，**不要**动签名实现。
+ * 目录侧的版本闸门（`minimal_version`）在 1.1.70 处**封顶**，1.1.79 与
+ * 1.1.80 / 1.2.0 / 9.9.9 逐条相同（见 `qoder-catalog.ts` 模块头）。
+ */
+export declare const COSY_VERSION = "1.1.107";
 /** `generate_runtime_auth_fields` 的产物：服务端用于识别身份的加密字段。 */
 export interface QoderRuntimeAuthFields {
     encrypt_user_info: string;

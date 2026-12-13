@@ -397,10 +397,11 @@ export function createMagicrewRefreshOnce(deps) {
             return await pending;
         const task = queue.run(async () => {
             // ⚠️ token 必须读在**闭包内**（排队期间可能已被前一个任务轮换掉）。
+            const activeFetch = deps.fetchImpl ?? deps.fetchFor?.(state.accountId ?? '');
             const key = await refreshMagicrewKey({
                 refreshToken: state.refreshToken,
                 ...deps.product === undefined ? {} : { product: deps.product },
-                ...deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl },
+                ...activeFetch === undefined ? {} : { fetchImpl: activeFetch },
             });
             // ⚠️ **就地写回**（成功才写）：失败时保留旧 token，让下一次还有机会。
             state.apiKey = key.apiKey;
@@ -447,6 +448,8 @@ export function createMagicrewRefreshOnce(deps) {
  */
 export class MagicrewAuth extends Service {
     product;
+    explicitFetchImpl;
+    fetchFor;
     fetchImpl;
     warnImpl;
     store;
@@ -487,6 +490,8 @@ export class MagicrewAuth extends Service {
         // ⚠️ 服务名 = `${product.id}Auth`（cordis 文档硬要求：id 同时是服务名）。
         super(ctx, `${product.id}Auth`);
         this.product = product;
+        this.explicitFetchImpl = options.fetchImpl;
+        this.fetchFor = options.fetchFor;
         this.fetchImpl = options.fetchImpl ?? fetch;
         this.warnImpl = options.warn;
         this.store = options.store;
@@ -520,7 +525,8 @@ export class MagicrewAuth extends Service {
                 });
             });
         this.refreshOnce = createMagicrewRefreshOnce({
-            fetchImpl: this.fetchImpl,
+            ...(this.explicitFetchImpl === undefined ? {} : { fetchImpl: this.explicitFetchImpl }),
+            ...(this.fetchFor === undefined ? {} : { fetchFor: this.fetchFor }),
             product: this.product,
         });
         /**
@@ -533,7 +539,7 @@ export class MagicrewAuth extends Service {
             jwt: profileParams.jwt,
             organizationCode: profileParams.organizationCode,
             product: { ...profileParams.product, requestTimeoutMs: MAGICREW_PROFILE_TIMEOUT_MS },
-            fetchImpl: this.fetchImpl,
+            fetchImpl: this.fetcherForAccount(''),
         }));
     }
     /**
@@ -630,6 +636,7 @@ export class MagicrewAuth extends Service {
         if (credential === undefined)
             return;
         const state = this.stateOf(refName, credential);
+        state.accountId = accountId;
         const key = await this.refreshOnce(state);
         if (key === undefined)
             return;
@@ -743,7 +750,7 @@ export class MagicrewAuth extends Service {
                 jwt: found.jwt,
                 organizationCode: found.organizationCode,
                 product: this.product,
-                fetchImpl: this.fetchImpl,
+                fetchImpl: this.fetcherForAccount(''),
             });
             credential = {
                 ...base,
@@ -836,7 +843,7 @@ export class MagicrewAuth extends Service {
                     jwt: found.jwt,
                     organizationCode: found.organizationCode,
                     product: this.product,
-                    fetchImpl: this.fetchImpl,
+                    fetchImpl: this.fetcherForAccount(''),
                 });
                 credential = {
                     ...base,
@@ -934,10 +941,13 @@ export class MagicrewAuth extends Service {
      * ⚠️ 动态 `import()` 是刻意的：`magicrew-catalog.ts` 只在**真的拉目录**时才需要，
      * 而本文件在插件启动路径上。
      */
-    async fetchCatalogModels(jwt, organizationCode) {
+    fetcherForAccount(accountId = '') {
+        return this.explicitFetchImpl ?? this.fetchFor?.(accountId) ?? this.fetchImpl;
+    }
+    async fetchCatalogModels(jwt, organizationCode, accountId = '') {
         const { fetchMagicrewCatalogModels } = await import('./magicrew-catalog.js');
         return await fetchMagicrewCatalogModels({
-            jwt, organizationCode, product: this.product, fetchImpl: this.fetchImpl,
+            jwt, organizationCode, product: this.product, fetchImpl: this.fetcherForAccount(accountId),
         });
     }
     /** 读当前凭据（账号池未提供 ref 时用默认 ref）。 */

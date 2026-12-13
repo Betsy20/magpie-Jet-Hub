@@ -24,4 +24,6 @@
  * 那里更不能因为「地址本身不合法」而再抛一次。
  */
 export declare function maskProxyPassword(url: string): string;
+/** 面板与出口探测只显示规范化 URL 的目的地，认证信息整体移除。 */
+export declare function safeProxyDestinationLabel(normalizedUrl: string): string;
 //# sourceMappingURL=proxy-mask.d.ts.map

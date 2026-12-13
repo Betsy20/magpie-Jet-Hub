@@ -75,6 +75,13 @@ export declare const AUTO_CHECKIN_FILE = "auto-checkin.json";
  */
 export interface AutoCheckinDoc {
     /**
+     * 「全部签到」是否只包含已开启且至少有一个启用账号的供应商。
+     *
+     * opt-in，缺席 = false：默认保留旧行为，兼容「供应商不用于推理但继续签到」。
+     * 打开后同时作用于手动全部签到与自动签到；关闭时删键，避免无意义状态堆积。
+     */
+    onlyOpenProviders?: true;
+    /**
      * 自动签到开关。**默认打开**（用户 2026-10-02 明确要求：「自动签到默认保持打开
      * 状态」）—— 故判据是「只有显式 `false` 才算关闭」，与本仓库账号的
      * `enabled !== false` 惯例一致。
@@ -597,6 +604,40 @@ export interface AutoCheckinDeps {
      * `handleMethod`）。本模块不认任何具体渠道，只按返回的信封判「跳过 / 失败」。
      */
     claim(provider: string): Promise<BadgeRpcResult<RpcCreditsClaimAllResponse>>;
+    /**
+     * ★★ 领取**有新到账**后强刷该渠道的余额缓存（2026-12-12 独立对抗审计 P2，issue #241 的另一半）。
+     *
+     * ## 缺陷
+     *
+     * `performRun` 原先**零处**涉及余额缓存：自动签到领到了积分，但面板仍显示旧值，
+     * 直到 TTL（120 秒）过期或用户手动点「刷新积分」。issue #241 报的正是这个现象 ——
+     * PR #242 只修了**手动**一键签到那条路，自动签到这条完全没接。
+     *
+     * ## 信号怎么传（为什么不需要跨进程/跨端协议）
+     *
+     * 自动签到是**宿主侧**执行体（本文件由 `registerJetHubEndpoints` 装配、
+     * 在宿主进程里跑），而余额缓存（`src/balance-cache.ts`）也在同一个进程里。
+     * ⇒ 装配层直接调**同一个** `credits.balances` 端点、带**同样的**
+     * `{ force: true, afterMutation: true }` 载荷即可 ——
+     * 这就是「与手动路径同样的强刷」，**不存在第二份实现**，也不需要给客户端
+     * 发任何信号：客户端下一次读余额（打开面板 / 切渠道 / 手动刷新）就命中新值。
+     *
+     * ## 判据与调用纪律（与手动路径同源）
+     *
+     * - **只在该渠道 `summary.claimed > 0` 时调**（今日已领 / 无活动 ⇒ 余额没变，
+     *   交给 TTL 兜底，不白发请求）；
+     * - **fire-and-forget**：余额刷新失败或卡住**不得**影响签到结果与水位线
+     *   （水位线一旦没推进，下一轮会重打上游签到 —— 那是写操作，代价远高于一次读）。
+     *   装配层自带超时与日志，本模块只负责「发出去」并吞掉异常。
+     */
+    refreshBalances?(provider: string): Promise<unknown>;
+    /**
+     * 判断账号池里是否真的存在账号。
+     *
+     * 仅在 onlyOpenProviders=true 且筛后目标为空时用于区分两种终态：
+     * 「池真空」沿用旧重试；「有账号但都被筛掉」是本轮正常结束。
+     */
+    hasAccountCandidates?(): Promise<boolean>;
     now?(): number;
     /** 延迟毫秒数；默认读环境变量。 */
     delayMs?: number;
@@ -635,6 +676,8 @@ export interface AutoCheckin {
      * 不是「现在就跑」；想立刻领请点面板的「一键领取积分」）。
      */
     setDoubaoEnabled(enabled: boolean): Promise<void>;
+    /** 写「全部签到只包含已开启供应商」；不立刻跑一轮，下一时段生效。 */
+    setOnlyOpenProviders(enabled: boolean): Promise<void>;
     /** 写开关；**打开时若有时段没跑，立刻跑一轮**（否则用户会以为开关没生效）。 */
     setEnabled(enabled: boolean): Promise<RpcUsageAutoCheckinState>;
     /**

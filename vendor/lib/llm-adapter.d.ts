@@ -514,7 +514,7 @@ export declare function isTenantNotEnabledError(body: string): boolean;
  * 3. **本插件已发官方 IDE UA**（告诉用户「这是上游策略、不是你没配好」，
  *    并给出可执行的下一步：升级插件 / 贴日志）。
  */
-export declare function codeartsGatewayBusyMessage(model: string): string;
+export declare function codeartsGatewayBusyMessage(model: string, requestId?: string): string;
 /**
  * 账号级并发上限给用户看的完整说明。
  *

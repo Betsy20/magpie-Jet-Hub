@@ -92,9 +92,55 @@ import type { NormalizedProxy } from './opencode.js';
  * 这比抛错更危险（错得没有声音）。故这里**显式拦截**并抛出，让调用方立刻发现。
  * ⚠️ 当前三个调用点都传普通对象或 `{ signal }`，均未触发 —— 这是**防御**而非修 bug。
  */
-export declare function proxyFetch(input: string, init: RequestInit, proxy: NormalizedProxy | undefined): Promise<Response>;
-/** 取（或建）该代理地址的 Dispatcher。 */
-export declare function buildProxyDispatcher(proxy: NormalizedProxy): Dispatcher;
+export declare function proxyFetch(input: string, init: RequestInit, proxy: NormalizedProxy | undefined, isolatedPool?: Dispatcher): Promise<Response>;
+/**
+ * ★★★ **undici 安装不完整**的识别与可操作文案（2026-11-26，GitHub issue #169）。
+ *
+ * ## 报障（用户截图）
+ *
+ * 「设置代理 → 测试连接」直接报：
+ *
+ * ```
+ * 测试失败：Cannot find module './llhttp/llhttp-wasm.js'
+ * Require stack:
+ * - …\node_modules\.pnpm\undici@8.11.2\node_modules\undici\lib\dispatcher.js
+ * (MODULE_NOT_FOUND)
+ * ```
+ *
+ * ## 根因
+ *
+ * `undici@8.x` 的 `Dispatcher`（`ProxyAgent` / `Agent` / `Pool` 的底座）在**模块加载期**
+ * 就 `require('./llhttp/llhttp-wasm.js')`（8.x 把 C++ 的 llhttp 换成了 wasm 版）。
+ * 那个文件**随包发布**（`undici` 的 `package.json` 没有 `files` 白名单），
+ * 所以缺它只有一个原因：**装坏了**（pnpm 存储/硬链接不完整、安装被中断、
+ * 或手工拷 `node_modules` 时漏了二进制式资源）。
+ *
+ * ⇒ 这**不是**代理地址写错、也不是网络问题 —— 但原来的文案把它当成普通错误原样抛出，
+ *   用户会以为是 Clash 配错了，反复改代理地址也没有用。
+ *
+ * ## 为什么在这里翻译而不是在上层
+ *
+ * `buildProxyDispatcher` 是**全仓所有代理**（gemini / opencode / qoder / minimax …）
+ * 唯一建 Dispatcher 的地方 ⇒ 在这里翻一次，所有渠道的「测试连接」都能得到同一句话。
+ */
+export declare function undiciInstallBroken(error: unknown): boolean;
+export interface IsolatedDispatcherOptions {
+    readonly isolated?: boolean;
+    readonly connectTimeoutMs?: number;
+    readonly tlsHandshakeTimeoutMs?: number;
+    readonly keepAliveTimeoutMs?: number;
+    readonly maxConnections?: number;
+}
+/** 构造独立直连 Agent（不与任何其它渠道/账号共享连接池）。 */
+export declare function buildIsolatedDirectDispatcher(options?: IsolatedDispatcherOptions): Dispatcher;
+/** 构造独立代理 Dispatcher（每次调用返回全新连接池实例，绝不跨渠道/跨账号复用）。 */
+export declare function buildIsolatedProxyDispatcher(proxy: NormalizedProxy, options?: IsolatedDispatcherOptions): Dispatcher;
+/**
+ * 取（或建）Dispatcher：
+ * - 传入 `isolatedOptions` 时：每次新建完全隔离的独立连接池（支持直连 `proxy === undefined` 或代理）；
+ * - 未传 `isolatedOptions` 时：沿用既有按 `proxy.url` 缓存的 LRU 行为（兼容既有 opencode 单测）。
+ */
+export declare function buildProxyDispatcher(proxy: NormalizedProxy | undefined, isolatedOptions?: IsolatedDispatcherOptions): Dispatcher;
 /** 当前缓存的代理实例数（诊断用）。 */
 export declare function proxyCacheSize(): number;
 /** 关闭并清空全部缓存实例（插件 dispose 路径）。 */
@@ -138,12 +184,14 @@ export declare function buildSocks5Handshake(proxy: Pick<NormalizedProxy, 'url'>
  * ⇒ 判据必须同时覆盖「空串」与「非法值」，回退到按协议推出的默认端口。
  */
 export interface SocksConnectDeps {
-    tunnel?: (proxy: NormalizedProxy, host: string, port: number) => Promise<Socket>;
+    tunnel?: (proxy: NormalizedProxy, host: string, port: number, connectTimeoutMs?: number) => Promise<Socket>;
     wrapTls?: (options: {
         socket: Socket;
         servername?: string;
         checkServerIdentity?: (hostname: string, cert: PeerCertificate) => Error | undefined;
     }) => TLSSocket;
+    connectTimeoutMs?: number;
+    tlsHandshakeTimeoutMs?: number;
 }
 interface SocksConnectOptions {
     hostname?: string;

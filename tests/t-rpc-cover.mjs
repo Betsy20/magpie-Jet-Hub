@@ -205,8 +205,26 @@ for (const [handler, prefixList] of handlerPrefixes) {
     const plain = l.match(/^\s*case '([A-Za-z][A-Za-z0-9_-]*)'\s*:/)
     if (plain) bare.push(plain[1])
   }
+  // ⚠ 第三种写法（2026-12-13 上游 0.3.0-rc.1 的 `network-settings-rpc.js`）：
+  //    不用 `switch/case`，改成「allow-list 数组 + `if (method === 'x')` 链」。
+  //    只认 case 标签的旧解析器在这里认出 0 个，于是「前缀改道方法数」少 6、
+  //    总数锚点跟着红 —— 不是上游没接，是解析器只覆盖了一种写法。
+  //    两种形态都收：`if (method === '<p>.<m>')` 与 `[...].includes(method)` 的数组元素。
+  const chained = []
+  for (const l of src) {
+    const m = l.match(/if\s*\(\s*method\s*===\s*'([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+)'\s*\)/)
+    if (m) chained.push(m[1])
+  }
+  {
+    const joined = src.join('\n')
+    const allowRe = /\[([^[\]]*)\]\.includes\(\s*method\s*\)/g
+    let am
+    while ((am = allowRe.exec(joined)) !== null) {
+      for (const q of am[1].matchAll(/'([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+)'/g)) chained.push(q[1])
+    }
+  }
   const found = []
-  for (const name of qualified) {
+  for (const name of [...qualified, ...chained]) {
     if (prefixList.some((prefix) => name.startsWith(`${prefix}.`))) found.push(name)
   }
   // 裸名 case（`case 'addAccount':`）：方法全名由**调用处**的前缀拼出来，所以按该
@@ -241,7 +259,10 @@ console.log(`  其中共享实现体的标签: ${fallThrough.length ? fallThroug
 // 控制台已按 14 家分档渠道接线 —— 见 console.js 的 BALANCE_TIERED_PROVIDERS）。
 // → 94（2026-11-11 本仓新增 `baizhi.setSession`：给已有账号补网页登录态。
 // 它落在 `startsWith('baizhi.')` 前缀改道里，所以是前缀 23 → 24、主 switch 不变）。
-const EXPECTED_RPC_METHOD_COUNT = 117
+// → 133（2026-12-13 同步上游 `6e40c8e` / 0.3.0-rc.1：新增 today / todayintl 两站
+// 8 个方法、`network.settings.*` 6 个（改用 allow-list + if 链，见上面的解析器注释）、
+// 以及 credits.claimTargets / provider.setClosedFollowsOrder 等主 switch 方法）。
+const EXPECTED_RPC_METHOD_COUNT = 133
 ok(methods.length === EXPECTED_RPC_METHOD_COUNT,
   `本体可调度方法总数应为 ${EXPECTED_RPC_METHOD_COUNT}，实际 ${methods.length}（上游加减方法时必须同步这个常量）`)
 // baizhi.startSession 不走 `startsWith` 前缀，是单独一条 `if (method === '…')`；
@@ -517,6 +538,9 @@ const DROPPED = new Map([
   ['promotion.candidates', '促销候选（各 adapter 的 promotionCandidates）：控制台没有任何促销展示位，模型目录也不按促销排序'],
   ['qoderTrafficGuard.getEnabled', 'Qoder 风控守门开关：只对 qoder / qodercn 两家生效，控制台没有「按家设置」区（现有设置项都是全局或按 ZCode 的），接进来会变成设置页里一个只对两家有意义的开关'],
   ['qoderTrafficGuard.setEnabled', '同上'],
+  // 2026-12-13 同步上游 `6e40c8e`（0.3.0-rc.1）新增的两个主 switch 方法。
+  ['credits.claimTargets', '签到范围的预筛端点（按「仅已开启供应商」开关过滤待签到的家）：上游面板的「全部签到」按钮用它先算目标；控制台是逐家的签到入口，直接对指定 provider 调 credits.claimAll（console.js:1702），不需要预筛'],
+  ['provider.setClosedFollowsOrder', '「已关闭供应商跟随手动排序」开关：只影响 magpie「Providers」页右侧已关闭组**自己的展示顺序**，分组判据与 providerOrder 都不变 —— 那是 magpie 自己的界面，控制台没有对等面板'],
 ])
 
 // 交给别人接的 + 主动弃用的，合起来才是「控制台不该再接」的全集。

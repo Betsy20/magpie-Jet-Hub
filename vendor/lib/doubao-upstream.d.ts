@@ -21,7 +21,8 @@
  * - **鉴权 = cookie**（`sessionid` / `sid_tt` / `ttwid`…），无 `Authorization`。
  * - **设备身份 = 确定性派生**（`doubaoDeviceIdentityOf`）：每账号一套 19 位数字
  *   `device_id` / `web_id` / `tea_uuid`，`fp` 恒为 `verify_<device_id>`。
- * - ⚠️ 这三条腿**不需要** `a_bogus` 签名（签到那条腿需要，走 CDP 页面会话）。
+ * - ⚠️ 这三条腿**不需要** `a_bogus` 签名（签到那条腿需要，在 `node:vm` 沙箱里
+ *   跑内置 SDK 签，**不需要浏览器**）。
  *   实测依据：2026-11-22 用纯 cookie + 客户端请求头，三个端点均 200。
  *
  * ## 请求头是**客户端身份**，不是随便填的
@@ -156,6 +157,12 @@ export interface DoubaoRemoteModel {
     readonly modeId: string;
     /** 倍率 / 活动标签（实测「0.65x」「限时优惠 0.01x」「小额免费」）。 */
     readonly tags: readonly string[];
+    /**
+     * ⚠️ `true` = 这是**合成**条目（`resolveRemoteModel` 为「目录外 id」造的那一条），
+     * 而不是上游真下发的模型。**由 `resolvedModel` 用来决定要不要给窗口兜底**
+     * （GitHub #206）。上游解析器**永不**设置它。
+     */
+    readonly synthesized?: boolean;
     /** 只在模型菜单明确公开档位时存在；不声明默认值，避免隐式开启推理。 */
     readonly reasoning?: {
         readonly efforts: readonly {
@@ -163,8 +170,37 @@ export interface DoubaoRemoteModel {
             readonly name: string;
         }[];
     };
+    /**
+     * ★★ **上游下发的上下文窗口总量**（`model_extra_params.total_window_size`）。
+     *
+     * ⚠️⚠️ **这个字段曾经被整个丢弃**（GitHub issue #200）：`brief_list` 响应里
+     * `model_extra_params.total_window_size` 是豆包网页端**实际使用的窗口量**，
+     * 而解析时从未读取 ⇒ 适配器即使想用远端真实值也**没有数据来源**。
+     *
+     * 后果不只是「少一个数字」：DSH 的模型切换 / 自动压缩**要求 `context.contextWindow`
+     * 是正整数**，缺失时压缩引擎在容量检查处直接抛
+     * `no context capacity for doubao/<model>`，**请求根本没机会发出**
+     * ⇒ 豆包渠道的所有模型**完全无法通过模型切换选用**。
+     *
+     * ⇒ 保留它，让 {@link DoubaoAdapter.resolvedModel} 优先用**远端真实值**，
+     *   缺失时才走保守兜底。
+     */
+    readonly contextWindow?: number;
 }
 export declare function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel[];
+/**
+ * ★★ 从 `model_extra_params` 里取**上游真实窗口总量**（GitHub issue #200）。
+ *
+ * 上游形态（`brief_list` 的 `entry_list` 里）：
+ * ```
+ * model_extra_params: { total_window_size: 262144, ... }
+ * ```
+ *
+ * ⚠️ 三种「读不到」都要返 `undefined`，**绝不造数**：
+ * 非对象 / 字段缺席 / 值不是正数。调用方据此决定是否走保守兜底 ——
+ * 这个函数**不负责兜底**，只负责如实转述上游。
+ */
+export declare function doubaoTotalWindowSize(value: unknown): number | undefined;
 /**
  * 解析标签列表。
  *

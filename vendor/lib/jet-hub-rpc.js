@@ -27,9 +27,12 @@
  */
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { dedupeMinimaxAccount } from './minimax-dedup.js';
+// 豆包 cookie 导入的文本归一化（2026-11-26，见 src/doubao-cookie.ts 模块头）。
+import { normalizePastedCookie } from './doubao-cookie.js';
 import { codeArtsBenefitModelIds } from './models.js';
 import { openIncognitoWindow } from './login.js';
-import { asProxyText, isPolicyBlockedAccount } from './account-pool.js';
+import { isPolicyBlockedAccount } from './account-pool.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { AUTO_PROVIDER as AUTO_PROVIDER_ID } from './auto-adapter.js';
 import { resolveAutoBadgeRewrite } from './auto-badge.js';
 import { broadcastCatalogChanged } from './catalog-broadcast.js';
@@ -127,7 +130,7 @@ import {
 //    （buddy 系的凭据是 `{expiresAt}`，Marvis 的是毫秒**字符串**）。
 credentialExpiresAtMs as marvisCredentialExpiresAtMs, marvisAccountLabel, parseMarvisCredential, } from './marvis.js';
 import { isAstudioRefreshable } from './astudio.js';
-import { loginNeedsExternalAction } from './login-failure.js';
+import { loginNeedsExternalAction, markLoginNeedsExternalAction } from './login-failure.js';
 import { pollAstudioWechatScan, bindAstudioWechatSession, startAstudioLoginFlow, } from './astudio-oauth.js';
 // ⚠️ **本 fork 独有**（modelscope，2026-10-16）。
 import { MODELSCOPE } from './modelscope-product.js';
@@ -198,8 +201,10 @@ import { buildCarrierPageHtml } from './zcode-carrier-page.js';
 import { pickTestModel, resetAccount, resetAllAccounts, retestAccount, retestAllAccounts, testAccount, } from './account-probe.js';
 import { exportBackup, importBackup } from './backup.js';
 import { handleOpencodeRpc } from './opencode-rpc.js';
+import { handleNetworkProbeRpc } from './network-probe-rpc.js';
+import { handleNetworkSettingsRpc } from './network-settings-rpc.js';
 import { handleSyncRpc } from './sync-rpc.js';
-import { geminiFetchForAccount } from './gemini-proxy.js';
+import { GEMINI_LOGIN_NETWORK_FALLBACK, geminiFetchForAccount, geminiNetworkHint, isBareFetchFailure } from './gemini-proxy.js';
 import { qoderFetchForAccount } from './qoder-proxy.js';
 import { minimaxIntlFetchForAccount } from './minimax-proxy.js';
 import { normalizeProxy } from './minimax-proxy.js';
@@ -214,6 +219,10 @@ import { BAIZHI } from './baizhi-product.js';
 // 凭据，打码规则散到客户端必然与宿主漂移。
 import { maskBaizhiKey } from './baizhi.js';
 import { parseBaizhiCredential, handleBaizhiRpc, baizhiSlotNamesOf } from './baizhi-rpc.js';
+import { TODAY, TODAY_INTL } from './today-product.js';
+import { handleTodayRpc } from './today-rpc.js';
+import { QURWORK } from './qurwork-product.js';
+import { qurworkDisplayName } from './qurwork.js';
 import { clearDeadModels, deadModelIdsFor } from './dead-model-store.js';
 import { OPENCODE } from './opencode-product.js';
 import { BADGE_PREFERENCES, createBadgePreferenceStore, } from './badge-preferences.js';
@@ -221,6 +230,7 @@ import { createReasoningPreferenceStore } from './reasoning-preferences.js';
 import { createLoginPreferenceStore } from './login-preferences.js';
 import { createUsageBadge } from './usage-badge.js';
 import { createAutoCheckin, createAutoCheckinStore } from './auto-checkin.js';
+import { selectCheckinProviders } from './checkin-targets.js';
 /** Jet Hub RPC API 路径 */
 export const JET_HUB_API_PATH = '/api/jet-hub';
 /**
@@ -797,7 +807,7 @@ export async function collectCreditsStatus(accounts, product, deps) {
                 }
                 if (resolved !== undefined) {
                     const credential = JSON.parse(resolved.value);
-                    status = await fetchStatus(credential, product);
+                    status = await fetchStatus(credential, product, entry.id);
                 }
             }
             catch (error) {
@@ -873,7 +883,7 @@ export async function collectClaimResults(accounts, product, deps) {
                 }
                 else {
                     // 先查状态：活动未开启或今日已领则跳过领取请求，减少无效调用
-                    const status = await fetchStatus(credential, product);
+                    const status = await fetchStatus(credential, product, entry.id);
                     if (status !== null && !status.active) {
                         outcome = { kind: 'inactive', message: '签到活动未开启' };
                     }
@@ -949,18 +959,99 @@ export async function collectClaimResults(accounts, product, deps) {
     };
 }
 /**
- * 逐账号收集积分余额（顺序执行，避免并发触发风控）。
+ * ★★ 把共享缓存读数投影成端点的「缓存命中」结果
+ *（2026-12-12 独立对抗审计 P1-3）。
  *
- * 与 {@link collectCreditsStatus} 的关键差异：**这里保留失败原因**。
- * 余额查不到时用户最需要知道"为什么"（凭据过期？网络不通？），把它降级成
- * 一个 null 会让账号卡片显示成空白或 0 分，反而误导。因此失败时带上 error 文案。
+ * ## 缺陷（探针实测 `fetchCount = 2/账号`）
  *
- * **包含已停用账号**：停用只影响账号池的自动选择，与"这个账号还剩多少积分"
- * 无关——用户就是想在同一个列表里看全部账号的余额。
+ * 原实现只判 `reading.value === undefined` ⇒ 直接 `return undefined`，而
+ * `collectCreditBalances` 把 `undefined` 读成「**缓存未命中**」⇒ 回退到
+ * `fetchBalance` **再查一次上游**。
  *
- * 凭据解析同样位于每个账号自己的 try 之内：单个账号的凭据缺失/损坏/名称非法
- * 都不会冒泡中断整批。
+ * 但 `force: true` 下 `readStale` **已经替我们回源过一次**（它绕开内存与磁盘、
+ * 直接 `cache.get({ force: true })`）⇒ 此刻的 `error` 是「本次真实失败」，
+ * 不是一个可以「再试一次就有」的空档。结果就是：上游 503 时**每个账号打两次
+ * 上游**，而 PR #242 之后每次签到都会走到这条强刷路径 ⇒ 抖动直接翻倍。
+ *
+ * ## 判据：只在 `forced && error` 时把失败读数原样交出去
+ *
+ * | 情形 | 返回 |
+ * |---|---|
+ * | 有 `value`（新鲜 / 磁盘 / 兼顶）| 折叠成 `{ balance, stale, at, error? }` |
+ * | `force` 且**有 `error`** | `{ balance: null, stale: true, at, error }` ⇒ 调用方**不得**再回源 |
+ * | 其余（无值、非 force）| `undefined`（保持既有「缓存未命中 ⇒ 回源」语义） |
+ *
+ * ⚠️ **非 force 路径与成功路径逐字节不变**：这是本条审计的硬约束 ——
+ *    `readStale` 在非 force 下的 `undefined` 仍可能意味着「上游失败且无旧值」，
+ *    但那里保持原样（回源重试一次是既有且有益的行为，不在本条修法范围内）。
  */
+export function cachedBalanceOf(reading, forced) {
+    if (reading === undefined)
+        return undefined;
+    if (reading.value !== undefined) {
+        return {
+            balance: reading.value,
+            stale: reading.stale === true,
+            at: reading.at,
+            ...reading.error === undefined ? {} : { error: reading.error },
+        };
+    }
+    if (forced && reading.error !== undefined) {
+        return { balance: null, stale: true, at: reading.at, error: reading.error };
+    }
+    return undefined;
+}
+/**
+ * 自动签到后强刷余额的**单次上限**（毫秒，2026-12-12 独立对抗审计 P2）。
+ *
+ * 比客户端手动路径的 15 秒宽 5 秒：宿主侧这一发是**逐账号串行**的余额查询
+ * （多账号渠道天然更慢），15 秒在多账号时容易误判成「卡住」。
+ */
+const AUTO_CHECKIN_BALANCE_REFRESH_TIMEOUT_MS = 20_000;
+/**
+ * ★★ 自动签到后的**余额强刷**（2026-12-12 独立对抗审计 P2，issue #241 的另一半）。
+ *
+ * ## 为什么是「调同一个端点」而不是另写一份刷新
+ *
+ * 手动一键签到走的是客户端 → `credits.balances` + `{ force: true, afterMutation: true }`：
+ * `afterMutation` 屏障（先等领取前已在飞的查询结束）与 `force` 强刷全在端点里。
+ * 自动签到在**宿主侧**执行（同一进程、同一份共享余额缓存），故这里直接调
+ * **同一个**端点、带**同样的**载荷 —— 零复制，两条路的语义不可能漂移。
+ *
+ * ## 失败与超时纪律（为什么必须自己兜底）
+ *
+ * - `handleMethod` 的第三个形参在现实现里**未被使用**（命名 `_signal`）⇒ 只传
+ *   `AbortSignal` 不会真的中止请求，必须自己 race 一个上限。
+ * - 用 `setTimeout` 而不是 `AbortSignal.timeout()`：**后者给不了句柄**，
+ *   每轮会留一个孤儿定时器（`CHECKIN_SAVE_TIMEOUT_MS` 那条兜底踩过同款）。
+ * - 失败/超时**只记日志、不上抛**：余额是只读刷新，绝不能影响签到结果与水位线
+ *   （水位线没推进 ⇒ 下一轮重打**写操作**签到，代价高得多）。
+ *
+ * @param dispatch - 内部方法派发器（生产传 `handleMethod`）。
+ * @param warn - 日志出口（生产传 `ctx.logger?.warn`）。
+ * @returns `AutoCheckinDeps.refreshBalances` 的实现。
+ */
+export function createCheckinBalanceRefresh(dispatch, warn) {
+    return (provider) => {
+        let timer;
+        const timeout = new Promise((_resolve, reject) => {
+            timer = setTimeout(() => reject(new Error(`余额强刷超时（${AUTO_CHECKIN_BALANCE_REFRESH_TIMEOUT_MS / 1000} 秒未响应）`)), AUTO_CHECKIN_BALANCE_REFRESH_TIMEOUT_MS);
+            timer.unref?.();
+        });
+        return Promise.race([
+            dispatch('credits.balances', { provider, force: true, afterMutation: true }),
+            timeout,
+        ])
+            .then(() => { }, (error) => {
+            warn(`[jet-hub] 自动签到后强刷 ${provider} 余额失败（签到结果不受影响）：${String(error)}`);
+        })
+            .finally(() => {
+            // ⚠️ 必须清：`Promise.race` 只决定「谁先 settle」，不会清另一侧。
+            if (timer !== undefined)
+                clearTimeout(timer);
+        });
+    };
+}
 export async function collectCreditBalances(accounts, product, deps) {
     // 同 collectClaimResults：显式包装，避免 `as unknown as` 掩盖签名差异。
     const fetcher = deps.fetcher ?? fetch;
@@ -986,6 +1077,12 @@ export async function collectCreditBalances(accounts, product, deps) {
         let error;
         let extra;
         /**
+         * 共享缓存是否已经对**本账号**给过确定结论（有读数、或 `force` 下确定失败）。
+         *
+         * ⚠️ 只影响「要不要再回源一次」这一条判据（见下方 `if (balance === null && !cachedSettled)`）。
+         */
+        let cachedSettled = false;
+        /**
          * ★ 先吃共享读数（2026-10-16）：命中即**零网络请求**。
          *
          * ⚠️ **必须排在解析凭据之前**：缓存命中时我们压根不需要凭据 ——
@@ -1004,6 +1101,22 @@ export async function collectCreditBalances(accounts, product, deps) {
             const cached = await deps.readCachedBalance(entry.id, { force: deps.force === true });
             if (cached !== undefined) {
                 balance = cached.balance;
+                /**
+                 * ★ **缓存层已经给过确定结论 ⇒ 本账号不再回源**
+                 *（2026-12-12 独立对抗审计 P1-3）。
+                 *
+                 * `readCachedBalance` 返回 `undefined` 之外的东西，意味着它**要么**拿到了
+                 * 可用的读数、**要么**（`force` 下）本次已经回源并确定失败。两种都不该
+                 * 再 `fetchBalance` 一次：
+                 *
+                 * - 有读数 ⇒ `balance !== null`，本来就进不去下面的回源分支；
+                 * - `force` 下失败（`balance === null` + `error`）⇒ 再回源一次就是
+                 *   **同一个请求打两遍**（探针实测 `fetchCount = 2/账号`，上游 503 时翻倍）。
+                 *
+                 * ⚠️ **非 force 路径不受影响**：那里失败读数一律返回 `undefined`
+                 *   （「缓存未命中 ⇒ 回源」的既有语义），故 `cachedSettled` 仍是 `false`。
+                 */
+                cachedSettled = true;
                 /**
                  * ★★★ **只有「真实失败」才设 `error`，缓存命中不设**
                  *（2026-11-21 真实回归修复）。
@@ -1055,11 +1168,15 @@ export async function collectCreditBalances(accounts, product, deps) {
                  * 且他在 2026-11-21 明确说：「期间都是后台静默完成，**前端也不必要显示任何信息**」。
                  */
                 if (cached.stale && cached.error !== undefined) {
-                    error = `本次查询失败，显示的是 ${new Date(cached.at).toLocaleString('zh-CN')} 的数据（${cached.error}）`;
+                    // ⚠️ `balance === null` 是「`force` 下本次回源确定失败」（P1-3 新增的那一格）：
+                    //    此刻**没有**旧值可展示，文案不能再写「显示的是 HH:MM 的数据」。
+                    error = cached.balance === null
+                        ? `余额查询失败（${cached.error}）`
+                        : `本次查询失败，显示的是 ${new Date(cached.at).toLocaleString('zh-CN')} 的数据（${cached.error}）`;
                 }
             }
         }
-        if (balance === null) {
+        if (balance === null && !cachedSettled) {
             try {
                 let resolved = await deps.resolve(credentialRef(entry.credentialRef));
                 /**
@@ -1113,7 +1230,7 @@ export async function collectCreditBalances(accounts, product, deps) {
                             error = '余额查询失败';
                     }
                     else {
-                        balance = await fetchBalance(credential, product);
+                        balance = await fetchBalance(credential, product, entry.id);
                         // 查询函数以 null 表示"查不到"（网络/业务码异常），与"余额为 0"不同
                         if (balance === null)
                             error = '余额查询失败';
@@ -2043,6 +2160,11 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
         //    漏登记的症状与国内站逐字相同：积分行报「未登录」而上游其实只需一次
         //    refresh，且**日志零字**（issue IKKHL5 的形态）。
         'magicrewintl',
+        // Today（国内版 / 国际版）不进自愈集合（PR #185 审结补正）：
+        // 浏览器 session cookie 凭据无 OAuth refresh 端点，短寿命 API JWT 仅在请求期
+        // 内存按需换取，refreshAccountCredential 只做零网络的对账，不发 HTTP 亦不写池。
+        // 与 doubao / agnescode 同型：余额能读不等于凭据能续 ⇒ 显式豁免于
+        // credits-balance-self-heal.spec.ts。
         // ⚠️ **本 fork 独有**（modelscope，2026-10-17 改判）**仍刻意不在本表里**：
         //    ⚠️ 原注释写「它是 `balance: false`（魔搭没有额度 API）⇒ 积分端点压根不会
         //    为它走这条链」——**那条已被证伪**：魔搭**有**魔粒余额端点
@@ -2494,7 +2616,11 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                 //    { mode:'browser' }` 分支同样登记 `magicrewBrowserLoginPendingAt`。
                 //    漏这一家 ⇒ 宿主崩溃/重启后那张「凭据未配置」的幽灵卡片**永不收口**，
                 //    用户只能自己删号（且删除会连带清掉可能已写好的凭据）。
-                && entry.provider !== MARVIS.id)
+                && entry.provider !== MARVIS.id
+                // ⚠️ QuWork（2026-12-08）同款：`account.create { mode:'browser' }` 也登记
+                //    `magicrewBrowserLoginPendingAt`；漏这一家会让「登录中途关窗」的占位卡片
+                //    永不收口。
+                && entry.provider !== QURWORK.id)
                 continue;
             // 判据 1：有在途任务 ⇒ 用户可能正在窗口里登录，绝不碰。
             if (magicrewBrowserLoginInFlight.has(entry.id))
@@ -2708,13 +2834,6 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
      */
     const magicrewProfileTried = new Set();
     /**
-     * ⚠️⚠️ **豆包（Doubao）扫码登录的在途任务**（与 `magicrewBrowserLoginInFlight`
-     * 同型，2026-11-03 接入）：`account.create`（`mode: 'browser'`）起一轮
-     * 「开可见浏览器 → 等用户扫码 → `Storage.getCookies` 读 cookie+设备身份 → 落库」，
-     * `login.poll` 单飞 `await` 它（客户端 1 秒一拍、无闸门，两拍重叠会开两个窗口）。
-     */
-    const doubaoLoginInFlight = new Map();
-    /**
      * 网页版登录占位条目的**最短保留时长**（收口阈值）。
      *
      * 客户端自己的轮询上限是 5 分钟、宿主侧等待上限 4 分钟（
@@ -2739,6 +2858,31 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
      */
     const LOGIN_FAILURE_LIMIT = 256;
     /**
+     * 失败收尾路径专用：dispose 后日志通道不可用时静默，绝不让收尾函数把进程带走。
+     *
+     * ## 为什么需要（issue #233 第 3 点）
+     *
+     * `ctx.credentials` 与 `ctx.logger` 都是 cordis 注入服务，走**同一套**
+     * inactive-context 机制：宿主 shutdown / fiber 失活之后，取用注入服务会**同步**
+     * 抛 `cannot get required service "..." in inactive context`。
+     * `ctx.credentials` 的取值已在 `loginCredentialLanded` 里罩进 try/catch（d4887314）；
+     * 而 `failLogin` 收尾路径上的 `ctx.logger.warn(...)` 仍在保护之外 —— `failLogin`
+     * 是十余处 `void failLogin(...)` / `.catch()` 的收尾目标，它一抛就**同步逃逸**成
+     * unhandled rejection，被宿主判成 fatal load failure ⇒ 整机退出。
+     * 收尾函数**不该**因为「记日志失败」而把进程带走。
+     *
+     * ⚠️ 用 `?.` 双保险：logger 本身缺席（单测桩）或没有 `warn` 方法时也静默，
+     *   与文件里其它 `ctx.logger?.warn?.(...)` 的取向一致。
+     * ⚠️ 只覆盖 `failLogin` 收尾路径，**不扩散**到模块内其它 logger 调用
+     *   （那些不在 dispose 竞态的收尾腿上，扩大改动面没有收益）。
+     */
+    function safeWarn(message) {
+        try {
+            ctx.logger?.warn?.(message);
+        }
+        catch { /* 忽略：dispose 后日志通道不可用 */ }
+    }
+    /**
      * 归一化异常为可读文案。
      *
      * ⚠️ **必须显式挡 `undefined` / `null`**：`String(undefined)` 不报错，会拼出
@@ -2758,6 +2902,37 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
      * 与后续轮询读表，必须是**逐字相同**的一句话 —— 两处各写一份必然漂移，
      * 用户会看到「第一次说 A、再点一次说 B」。
      */
+    /**
+     * ★★★ **Gemini 登录失败的可操作包装**（2026-11-26，issue #170）。
+     *
+     * ## 报障
+     *
+     * 面板只显示「登录失败：**fetch failed**。请重新点击「+ 新建账号」。」
+     * —— 两句话**都是死路**：`fetch failed` 不带任何原因（真因在 `error.cause`），
+     * 而 Gemini 登录失败**重试一百次也不会成功**（Google 在墙外、插件进程不读系统代理）。
+     *
+     * ## 修法
+     *
+     * 1. 用 `geminiNetworkHint`（全仓唯一一份判据）把「为什么」和「怎么办」接上 ——
+     *    文案明写「浏览器能授权是因为浏览器读系统代理，插件进程不读」，
+     *    这正是用户最困惑的那一点（浏览器明明成功了）。
+     * 2. 标 `markLoginNeedsExternalAction` ⇒ `loginFailureMessage` 会**去掉**
+     *    「请重新点击「+ 新建账号」」那半句假出路（与 OfficeAce / AStudio 同款）。
+     *
+     * ⚠️ hint 为 `undefined`（不是网络类失败）⇒ **原样返回**，不加任何东西
+     *   —— 「拿不准就别标」是 `login-failure.ts` 的既定纪律。
+     */
+    function geminiLoginFailure(error) {
+        // ① 先走全仓唯一判据（吃 cause 链的错误码，更有信息量）；
+        // ② 拿不到码、但确实是 `fetch failed` ⇒ 用 Gemini 专属兜底
+        //    （用户报障截图里正是**裸**的 `fetch failed`，不加这条修复会静默空跑）。
+        const hint = geminiNetworkHint(error, false)
+            ?? (isBareFetchFailure(error) ? GEMINI_LOGIN_NETWORK_FALLBACK : undefined);
+        if (hint === undefined)
+            return error;
+        const base = error instanceof Error ? error : new Error(String(error));
+        return markLoginNeedsExternalAction(new Error(`${base.message}；${hint}`));
+    }
     function loginFailureMessage(reason) {
         const text = loginReasonText(reason);
         // ⚠️⚠️ **「请重新点击「+ 新建账号」」只在重试可能有意义时才加**（2026-10-20 用户报障）。
@@ -2868,6 +3043,17 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
      * ⚠️ 只有「一次都没读失败」才允许回 `'no'`：候选 ref 有多个（entry + pending），
      *    其中一个成功读到「没有」、另一个读失败时，仍是 `'unknown'`
      *   （"确证"必须是全部确证）。
+     *
+     * ## ⚠️ 调用面比「登录失败」宽得多（issue #233 真机日志）
+     *
+     * 本函数是 `failLogin` 的第一道判据，但**不要**把 `failLogin` 的调用面
+     * 理解成"网络失败重试耗尽"那种收窄场景：报障者提供的真机崩溃日志显示，
+     * **崩溃前 2 小时没有任何 `fetch failed`**（refresh-journal 最后一条
+     * minimax ENOTFOUND 距崩溃约 2 小时，且崩溃前后巡逻无新条目），
+     * 调用栈也只有 `failLogin → loginCredentialLanded`、**无第二层包装**。
+     * ⇒ `failLogin` 的真实调用面更宽：它也可能是超时 / 清理 / 上一轮延迟收尾
+     * 的路径。因此本函数在**任何** `failLogin` 分支下都不允许在 dispose 之后抛错
+     * —— 守卫必须在这里，而不是依赖调用方恰好是「网络失败」。
      */
     async function loginCredentialLanded(accountId) {
         const refs = new Set();
@@ -2930,11 +3116,32 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
             })();
             if (own !== undefined)
                 return 'yes';
-            const resolved = await ctx.credentials.resolve(credentialRef(name)).catch(() => {
-                // ⚠️ **不要**把失败并进 `undefined`（那样就退化成"没有凭据"）。
-                readFailed = true;
-                return undefined;
-            });
+            /**
+             * ⚠️⚠️ **`ctx.credentials` 的取值本身也会同步抛，`.catch()` 接不住**
+             *（GitHub issue #233；真实 P0：宿主 shutdown 竞态下整机退出）。
+             *
+             * 宿主 shutdown / fiber 失活之后，cordis 的注入服务在取用时是**同步**抛
+             * `cannot get required service "credentials" in inactive context`。
+             * 旧写法把属性取值放在 Promise **之前**
+             *（`ctx.credentials.resolve(...).catch(...)`）⇒ 那一抛发生在 Promise
+             * 产生之前，**根本走不到 `.catch()`**，于是从本函数逃逸成一条
+             * unhandled rejection，被宿主当成 fatal load failure ⇒ 整个进程退出。
+             *
+             * ⇒ 与上面 `own` 分支**同一取向、同一形态**：把取值一起罩进 try/catch。
+             * 读失败 ⇒ `readFailed = true` ⇒ 本函数最终回 `'unknown'`
+             *（**不是** `'no'`：`failLogin` 据此走「不删账号、只记终态」的安全腿）。
+             * ⚠️ 不得退回 `.catch()` —— 它只接 Promise 的拒绝，接不住 getter 的同步 throw。
+             */
+            const resolved = await (async () => {
+                try {
+                    return await ctx.credentials.resolve(credentialRef(name));
+                }
+                catch {
+                    // ⚠️ **不要**把失败并进 `undefined`（那样就退化成"没有凭据"）。
+                    readFailed = true;
+                    return undefined;
+                }
+            })();
             if (resolved !== undefined && resolved.value.length > 0)
                 return 'yes';
         }
@@ -2952,15 +3159,23 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
      */
     async function failLogin(accountId, error) {
         const landed = await loginCredentialLanded(accountId);
+        /**
+         * ⚠️ **失败收尾路径上的日志一律走 `safeWarn`**（issue #233 第 3 点，已保护）。
+         *    `ctx.credentials` 已由 `loginCredentialLanded` 的 try/catch 挡住；
+         *    `ctx.logger` 与它同走 cordis inactive-context 机制（dispose 后取用会**同步**抛），
+         *    若裸调 `ctx.logger.warn` 同样会从那十余处 `void failLogin(...)` 逃逸成
+         *    unhandled rejection ⇒ 宿主判 fatal load failure ⇒ 整机退出。收尾函数不该把
+         *    进程带走，故 `failLogin` 内**所有** logger 调用都经 `safeWarn`。
+         */
         if (landed === 'yes') {
-            ctx.logger.warn(`[jet-hub] ${accountId} 登录已拿到凭据、后续记账失败（按成功处理：不记失败、不删账号）：`
+            safeWarn(`[jet-hub] ${accountId} 登录已拿到凭据、后续记账失败（按成功处理：不记失败、不删账号）：`
                 + `${loginReasonText(error)}`);
             return undefined;
         }
         const entry = poolEntryOf(accountId);
         if (entry === 'unknown' || landed === 'unknown') {
             // 读不到池 / 读不到凭据库（实现抛错 / 替身缺方法）：**不当成失败去删**（不可逆）。
-            ctx.logger.warn(`[jet-hub] ${accountId} 登录收尾时读不到${entry === 'unknown' ? '账号池' : '凭据库'}，`
+            safeWarn(`[jet-hub] ${accountId} 登录收尾时读不到${entry === 'unknown' ? '账号池' : '凭据库'}，`
                 + `已记终态但**不删账号**（宁可留卡片）：${loginReasonText(error)}`);
             return recordLoginFailure(accountId, error);
         }
@@ -3396,8 +3611,10 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
         store: createAutoCheckinStore(ctx),
         listProviderIds: async () => {
             const accounts = await pool.listAllAccounts();
-            return [...new Set(accounts.map((entry) => entry.provider))].sort();
+            const candidates = [...new Set(accounts.map((entry) => entry.provider))].sort();
+            return selectCheckinProviders(pool, candidates, autoCheckin.state().onlyOpenProviders, (message) => ctx.logger?.warn?.(message));
         },
+        hasAccountCandidates: async () => (await pool.listAllAccounts()).length > 0,
         claim: (provider) => handleMethod('credits.claimAll', { provider }).then((result) => {
             // ⚠️ 自动签到路径**绕过**了 RPC 请求入口那处清理（它直接调 `handleMethod`）
             //    ⇒ 必须在这里也清一次，否则「启动时自动签到成功 → 用户马上用 auto」
@@ -3405,6 +3622,28 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
             modelAdapters?.['aggregate']?.clearExpiryCache?.();
             return result;
         }),
+        /**
+         * ★★ **自动签到领到新积分后强刷余额**（2026-12-12 独立对抗审计 P2，issue #241 的另一半）。
+         *
+         * ## 为什么直接在这里调端点（不需要给客户端发信号）
+         *
+         * 自动签到与余额缓存**都在宿主进程里**：本文件装配执行体（`createAutoCheckin`），
+         * `src/balance-cache.ts` 是同一进程的共享缓存。故这里直接调**同一个**
+         * `credits.balances` 端点、带**同样的** `{ force: true, afterMutation: true }`
+         * 载荷 —— 与手动一键签到（客户端 `checkinAll`）**逐字同一条代码路径**：
+         * `afterMutation` 屏障、`force` 强刷、只对真领到的渠道刷，全部复用，零复制。
+         * 客户端下一次读余额（打开面板 / 切渠道 / 手动刷新）就命中新值。
+         *
+         * ## 超时与失败纪律
+         *
+         * - `handleMethod` 的第三个形参在现实现里**未被使用**（命名 `_signal`），
+         *   只传 `AbortSignal` 不会真的中止请求 ⇒ 要「不拖住自动签到」只能自己 race
+         *   一个**带 `clearTimeout` 的上限**（`AbortSignal.timeout()` 给不了句柄，
+         *   每轮会留一个孤儿定时器）。
+         * - 失败/超时**只记日志**：余额是只读刷新，绝不能影响签到结果与水位线
+         *   （水位线没推进 ⇒ 下一轮重打**写操作**签到，代价高得多）。
+         */
+        refreshBalances: createCheckinBalanceRefresh((method, payload) => handleMethod(method, payload), (message) => ctx.logger?.warn?.(message)),
         warn: (message) => ctx.logger?.warn?.(message),
     });
     // 启动时排定一轮（延迟 30s；内部自己判开关与「今天是否已跑」）。
@@ -3929,6 +4168,14 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
             if (handled !== undefined)
                 return handled;
         }
+        if (method.startsWith('network.')) {
+            const settings = await handleNetworkSettingsRpc(pool, method, payload);
+            if (settings !== undefined)
+                return settings;
+            const probe = await handleNetworkProbeRpc(ctx, pool, method, payload);
+            if (probe !== undefined)
+                return probe;
+        }
         // ⚠️ **本 fork 独有**（modelscope，2026-10-17 审计 P0 修复）：魔搭与 opencode
         //    同属「不跳浏览器、手工粘贴 API Key」的 provider ⇒ 走各自的前缀改道分支。
         //    ⚠️ 本分支此前**不存在**，而 `handleModelscopeRpc` 已导出却零调用点 ⇒
@@ -4062,6 +4309,16 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
             if (handled !== undefined)
                 return handled;
         }
+        if (method.startsWith('today.')) {
+            const handled = await handleTodayRpc(ctx, pool, method, payload, TODAY);
+            if (handled !== undefined)
+                return handled;
+        }
+        if (method.startsWith('todayintl.')) {
+            const handled = await handleTodayRpc(ctx, pool, method, payload, TODAY_INTL, undefined, { fetchFor: (accountId) => getChannelFetcher(TODAY_INTL.id, accountId) });
+            if (handled !== undefined)
+                return handled;
+        }
         switch (method) {
             case 'account.list': {
                 const req = payload;
@@ -4091,7 +4348,8 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                  */
                 if (req.provider === 'magicrew' || req.provider === 'magicrewintl'
                     || req.provider === MONKEYCODE.id || req.provider === MONKEYCODE_INTL.id
-                    || req.provider === BAIZHI.id) {
+                    || req.provider === BAIZHI.id
+                    || req.provider === QURWORK.id) {
                     await sweepAbandonedMagicrewBrowserLogins();
                 }
                 const accounts = await pool.listAccounts(req.provider);
@@ -5038,6 +5296,104 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     return { ok: true, value: { accountId: id, loginUrl: '' } };
                 }
                 /**
+                 * QuWork（`qurwork`，2026-12-08）**网页登录**（`mode: 'browser'`）
+                 * —— 两步式的第一步。
+                 *
+                 * 与 baizhi / monkeycode 同构：
+                 * ① 先登记占位条目（`login.poll` 靠它知道 id 存在）；
+                 * ② 后台任务开可见浏览器，等用户在 `quwork.cn/chat/login` 登完，
+                 *    从 `localStorage['quwork-chat-auth'].session.llmToken` 读回模型令牌；
+                 * ③ 立刻返回 `{ accountId, loginUrl: '' }`，客户端走 `login.poll` 轮询。
+                 *
+                 * ⚠️ **绝不 await 用户**：登录是分钟级的，同步等会让客户端按钮闸门
+                 *    提前释放，用户再点一次就开第二个窗口。
+                 * ⚠️ 失败 / 未完成一律走 `failLogin`：它先判「凭据是否其实已落库」，
+                 *    再记终态供 `login.poll` 报出原因并清掉占位条目。
+                 */
+                if (provider === QURWORK.id && req.mode === 'browser') {
+                    await pool.addAccount({
+                        id,
+                        provider: QURWORK.id,
+                        nickname: QURWORK.displayName,
+                        enabled: true,
+                        credentialRef: refName,
+                        // `llm_token` 没有换发端点 ⇒ 诚实标记为不可续期。
+                        refreshable: false,
+                        createdAt: Date.now(),
+                    });
+                    magicrewBrowserLoginPendingAt.set(id, Date.now());
+                    const task = (async () => {
+                        let credential;
+                        try {
+                            credential = await auths.qurwork.loginViaBrowser();
+                        }
+                        catch (error) {
+                            const message = await failLogin(id, error);
+                            return message === undefined
+                                ? { done: true, success: true }
+                                : { done: true, success: false, error: message };
+                        }
+                        if (credential === undefined) {
+                            const message = await failLogin(id, new Error('网页登录未完成（超时或窗口已关闭）'));
+                            return message === undefined
+                                ? { done: true, success: true }
+                                : { done: true, success: false, error: message };
+                        }
+                        // 这一步之后凭据已在库里 ⇒ 任何失败都不得再删号（`failLogin` 自己会判）。
+                        /**
+                         * ⚠️ 判重按 **`user_id`**：`llm_token` 虽然看起来长期有效，但上游有权
+                         * 在重新登录时换发；拿它当身份会在「同一账号重登」时多出一张卡
+                         * （AutoClaw / MonkeyCode 都踩过同型事故）。拿不到 `user_id` 时
+                         * **不做判重**（宁可多一张卡，也不误并两个不同账号）。
+                         */
+                        const duplicateUser = credential.user_id;
+                        let duplicate;
+                        if (typeof duplicateUser === 'string' && duplicateUser !== '') {
+                            for (const entry of pool.listAccountsByProvider(QURWORK.id)) {
+                                if (entry.id === id)
+                                    continue;
+                                const raw = await ctx.credentials.resolve(credentialRef(entry.credentialRef));
+                                if (raw === undefined)
+                                    continue;
+                                try {
+                                    const parsed = JSON.parse(raw.value);
+                                    if (parsed.user_id === duplicateUser) {
+                                        duplicate = { id: entry.id, credentialRef: entry.credentialRef };
+                                        break;
+                                    }
+                                }
+                                catch {
+                                    continue;
+                                }
+                            }
+                        }
+                        if (duplicate !== undefined) {
+                            rememberLoginMergedRedirect(id, duplicate.id);
+                            // ⚠️ 先删自己的占位条目，再写旧卡：`removeAccount` 会 unset 自己的 ref，
+                            //    反过来会误删刚写进旧卡的那份凭据。
+                            await pool.removeAccount(id);
+                            await ctx.credentials.set(credentialRef(duplicate.credentialRef), JSON.stringify(credential));
+                            await pool.updateAccount(duplicate.id, { nickname: qurworkDisplayName(credential) });
+                            return { done: true, success: true };
+                        }
+                        await ctx.credentials.set(credentialRef(refName), JSON.stringify(credential));
+                        await pool.updateAccount(id, { nickname: qurworkDisplayName(credential) });
+                        return { done: true, success: true };
+                    })();
+                    magicrewBrowserLoginInFlight.set(id, task);
+                    void (async () => {
+                        try {
+                            await task;
+                        }
+                        catch {
+                            // 上面两个分支都把异常收成了返回值；仍兜住以免跳过清理。
+                        }
+                        magicrewBrowserLoginInFlight.delete(id);
+                        magicrewBrowserLoginPendingAt.delete(id);
+                    })();
+                    return { ok: true, value: { accountId: id, loginUrl: '' } };
+                }
+                /**
                  * ⚠️ 超级麦吉（Magicrew）**没有「手机号 + 密码」登录**（2026-10-29 删除）。
                  *
                  * 上游 `phone_password` 端点确实存在（magpie 的 `api.mjs` 实测过 200），但
@@ -5058,24 +5414,97 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     };
                 }
                 /**
-                 * ⚠️⚠️ **豆包（Doubao）扫码登录**（`mode: 'browser'`，2026-11-03 接入）。
+                 * ## 豆包（Doubao）登录：**无浏览器两条腿**（2026-11-25 起）
                  *
-                 * 与 magicrew 的 `mode: 'browser'` 同型三段式：
-                 * ① 占位条目（先登记再开窗，`login.poll` 靠它知道「id 存在」）；
-                 * ② 后台任务：`DoubaoLoginSession.open()`（可见窗口 + 一次性 profile）→
-                 *    `waitForCredential()`（轮询 `sessionid`，最长 4 分钟）→ 落库 → 回填；
-                 * ③ 立刻返回 `{ accountId, loginUrl: '' }`。
+                 * | mode | 形态 | 需要浏览器 |
+                 * |---|---|---|
+                 * | `'qr'`（**缺省**） | 宿主调 passport 接口取码 → 面板内画二维码 → 轮询扫码状态 | **不需要** |
+                 * | `'cookie'`（2026-11-26） | 用户粘贴浏览器里的 `Cookie` 头 → 解析 `sessionid` → 落库 | **不需要** |
                  *
-                 * ⚠️ **账号隔离**：每次登录一个全新临时 profile ⇒ 该账号的 cookie 与
-                 *    device_id/web_id 都是**本账号自己的**（一次性 profile 天然产出独立
-                 *    设备身份，实测见 `doubao-login.ts` 的端到端验证）。
+                 * ⚠️ 2026-11-25 起**浏览器腿已删除**：这条实现需要运行环境里有可驱动的
+                 *    Chromium，容器 / 无桌面服务器上不可用（不特指某一种部署形态）。
                  *
-                 * ⚠️ **判重**：cookie 里的 `sessionid` 值即账号指纹 —— 同一账号重复登录
-                 *    只刷新既有条目，不造第二张卡。
-                 *
-                 * ⚠️ 失败收尾走 `failLogin`（不自己 `removeAccount`）。
+                 * ⚠️ 为什么后来加了 `'cookie'`：豆包扫码在**扫码后**强制要求 SDK 现场算的
+                 *    `sign` / `qs` / `a_bogus`（三者绑定当次请求的 query，纯 HTTP 造不出来），
+                 *    无浏览器环境必然卡在 `error_code=2156 服务繁忙`。扫码前一切正常，因此
+                 *    症状是「二维码能出、能扫、扫完永远不消失」。粘 cookie 不经过 passport
+                 *    的强校验，是同一份登录态的另一条入口。
                  */
-                if (provider === 'doubao' && req.mode === 'browser') {
+                /**
+                 * 落库（两条腿共用）：按 `sessionid` 判重 → 刷新既有条目或写自己的 ref。
+                 *
+                 * ⚠️ 判重键是 **`sessionid`**（账号稳定身份），不是整串 cookie：重登会换
+                 * `ttwid` / `sid_tt` 等，拿整串判重会「每登一次多一张卡」。
+                 */
+                const landDoubaoCredential = async (credential) => {
+                    const fingerprint = doubaoSessionIdOf(credential);
+                    if (fingerprint !== undefined) {
+                        for (const existing of pool.listAccountsByProvider('doubao')) {
+                            if (existing.id === id)
+                                continue;
+                            let existingFingerprint;
+                            try {
+                                const resolved = await ctx.credentials.resolve(credentialRef(existing.credentialRef));
+                                existingFingerprint = resolved === undefined
+                                    ? undefined
+                                    : doubaoSessionIdOf(JSON.parse(resolved.value));
+                            }
+                            catch {
+                                existingFingerprint = undefined;
+                            }
+                            if (existingFingerprint !== fingerprint)
+                                continue;
+                            await ctx.credentials.set(credentialRef(existing.credentialRef), JSON.stringify(credential));
+                            await pool.updateAccount(existing.id, { nickname: '豆包账号' });
+                            await ctx.credentials.unset(credentialRef(refName)).catch(() => undefined);
+                            await pool.removeAccount(id).catch(() => undefined);
+                            return;
+                        }
+                    }
+                    await ctx.credentials.set(credentialRef(refName), JSON.stringify(credential));
+                    await pool.updateAccount(id, { nickname: '豆包账号' });
+                };
+                /**
+                 * ★★ **豆包 cookie 导入**（`mode: 'cookie'`，2026-11-26）。
+                 *
+                 * 用户在自己浏览器登录 www.doubao.com 后，把 `Cookie` 头整段粘进面板；
+                 * 这里解析 `sessionid`（账号稳定身份）、探活一次、然后与扫码腿共用
+                 * `landDoubaoCredential` 落库（同一 `sessionid` 会刷到既有卡上，不重复建号）。
+                 *
+                 * 探活是**只读**的（`landing/get`，不发签到）：有效会话回 `code:0`，
+                 * 失效会话回 `710012001 登录已过期`。⚠️ 探活**失败但不确定**时放行 ——
+                 * 一次网络抖动不该把有效 cookie 拒掉，真失效留到首次签到暴露。
+                 */
+                if (provider === 'doubao' && req.mode === 'cookie') {
+                    const log = (message) => { ctx.logger?.info?.(`[jet-hub] ${message}`); };
+                    const cookie = normalizePastedCookie(req.cookie);
+                    if (cookie.length === 0) {
+                        return {
+                            ok: false,
+                            error: { code: 'bad-request', message: '没有收到 cookie 内容：请把浏览器里的 Cookie 请求头整段粘贴进来（形如 sessionid=…; ttwid=…）' },
+                        };
+                    }
+                    const sessionid = doubaoSessionIdOf({ cookie });
+                    if (sessionid === undefined) {
+                        return {
+                            ok: false,
+                            error: { code: 'bad-request', message: '粘贴的 cookie 里没有 sessionid（豆包靠它识别登录态）。请确认是在已登录 www.doubao.com 的浏览器里复制的 Cookie 头。' },
+                        };
+                    }
+                    const credential = { cookie, accountKey: sessionid };
+                    // 探活 = 一次只读的签到状态请求（带 `a_bogus`，由 node:vm 沙箱签），
+                    // 只为识别「cookie 已过期」。网络/签名不稳一律放行，不拦用户建号。
+                    const { probeDoubaoSession } = await import('./doubao-signin.js');
+                    const probe = await probeDoubaoSession(JSON.stringify(credential), { log });
+                    if (probe.sessionOk === false) {
+                        return {
+                            ok: false,
+                            error: {
+                                code: 'bad-request',
+                                message: `豆包认为这份 cookie 已失效（${probe.code ?? '?'} ${probe.message ?? ''}）。请重新登录 www.doubao.com 后再复制一份新的 Cookie。`,
+                            },
+                        };
+                    }
                     await pool.addAccount({
                         id,
                         provider: 'doubao',
@@ -5085,107 +5514,54 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         refreshable: false,
                         createdAt: Date.now(),
                     });
-                    const task = (async () => {
-                        const { DoubaoLoginSession } = await import('./doubao-login.js');
-                        /**
-                         * ⚠️⚠️ **`open()` 必须在 `try` 之内**（PR #29 审计返工，2026-11-13）。
-                         *
-                         * 首版是 `const session = await DoubaoLoginSession.open(…)` 写在 `try`
-                         * **外面**。而 `open()` 会抛的**最常见**情形恰恰是「用户机器上没有
-                         * Chrome / 豆包客户端」（`doubao-login.ts` 的
-                         * `doubaoLoginBrowserExecutable()` 返回 `undefined` ⇒ 直接 throw），
-                         * 其次是 CDP 30 秒未就绪。那时的实际后果是**三条同时发生**：
-                         *
-                         * 1. `failLogin` **不会被调用** ⇒ 占位账号（无凭据）永久留在池里，
-                         *    用户看到一张点不开的「豆包账号」卡片；
-                         * 2. 外层那条 `void (async () => { … })()` 的 catch 是**空块**（只有一句
-                         *    注释）⇒ 把 rejection **静默吞掉** ⇒ 日志零字，无从诊断；
-                         * 3. `doubaoLoginInFlight` 已被删 ⇒ `login.poll` 恒回 `{ done: false }`
-                         *    ⇒ 客户端转圈满 **5 分钟**（客户端自己的轮询上限）才报超时。
-                         *
-                         * 合起来正是本仓库登记过的缺陷形态：「登录失败只剩静默转圈 5 分钟」
-                         * + 幽灵账号（`docs/agent-notes/protocol-wire.md` 的 Issue IKLI7J）。
-                         *
-                         * 现在整段罩在一个 `try` 里：任何一步失败（开窗 / 扫码等待 / 落库 /
-                         * 回填）都走 `failLogin` 记终态（它自己先判 `loginCredentialLanded`：
-                         * **凭据已在 ⇒ 就当成功、不删号**），`finally` 收窗。
-                         */
-                        // ⚠️ 不能用 `InstanceType<typeof DoubaoLoginSession>` —— 它的构造器是
-                        //    **private**（只允许走静态 `open()`），`InstanceType` 的约束会拒绝。
-                        let session;
-                        try {
-                            session = await DoubaoLoginSession.open({
-                                log: (message) => { ctx.logger?.info?.(`[jet-hub] ${message}`); },
-                            });
-                            const credential = await session.waitForCredential(240_000);
-                            if (credential === undefined) {
-                                throw new Error('扫码登录未完成（超时或窗口已关闭）');
-                            }
-                            // 判重：sessionid 指纹命中既有条目 ⇒ 只刷新它，删掉占位条目。
-                            const fingerprint = doubaoSessionIdOf(credential);
-                            if (fingerprint !== undefined) {
-                                for (const existing of pool.listAccountsByProvider('doubao')) {
-                                    if (existing.id === id)
-                                        continue;
-                                    let existingFingerprint;
-                                    try {
-                                        const resolved = await ctx.credentials.resolve(credentialRef(existing.credentialRef));
-                                        existingFingerprint = resolved === undefined
-                                            ? undefined
-                                            : doubaoSessionIdOf(JSON.parse(resolved.value));
-                                    }
-                                    catch {
-                                        existingFingerprint = undefined;
-                                    }
-                                    if (existingFingerprint !== fingerprint)
-                                        continue;
-                                    await ctx.credentials.set(credentialRef(existing.credentialRef), JSON.stringify(credential));
-                                    await pool.updateAccount(existing.id, { nickname: '豆包账号' });
-                                    await ctx.credentials.unset(credentialRef(refName)).catch(() => undefined);
-                                    await pool.removeAccount(id).catch(() => undefined);
-                                    return { done: true, success: true };
-                                }
-                            }
-                            // 新账号：凭据写到自己的 ref。
-                            await ctx.credentials.set(credentialRef(refName), JSON.stringify(credential));
-                            await pool.updateAccount(id, { nickname: '豆包账号' });
-                            return { done: true, success: true };
-                        }
-                        catch (error) {
-                            const message = await failLogin(id, error);
-                            return message === undefined
-                                ? { done: true, success: true }
-                                : { done: true, success: false, error: message };
-                        }
-                        finally {
-                            // 无论成败都收窗（杀进程 + 删一次性 profile）。
-                            session?.close();
-                        }
-                    })();
-                    doubaoLoginInFlight.set(id, task);
-                    void (async () => {
-                        // ⚠️ 走到这里说明 `failLogin` **自己**抛了（它已在上面把业务失败收成返回值）：
-                        //    记一条 warn 再吞，绝不静默（否则又是「日志零字 + 转圈 5 分钟」）。
-                        try {
-                            await task;
-                        }
-                        catch (error) {
-                            ctx.logger?.warn?.(`[jet-hub] 豆包登录收尾异常（${id}）：${String(error)}`);
-                        }
-                        doubaoLoginInFlight.delete(id);
-                    })();
+                    /**
+                     * ## ⚠️ **写凭据失败必须撤卡**（2026-11-26 双审 P2，已实测复现）
+                     *
+                     * 顺序是「先 `pool.addAccount` 建卡、再 `landDoubaoCredential` 写凭据」。
+                     * 旧代码**没有兜底**：`landDoubaoCredential` 一旦抛错（磁盘满、凭据库只读、
+                     * `credentialRef` 冲突……），卡片已经落库而凭据没有 ⇒ 界面上留一张
+                     * **永远点不动的幽灵卡**，且：
+                     *
+                     * - 旧扫码路径有 `failLogin` 兜底，本分支是新写的、**没有接那条腿**；
+                     * - `doubao` 也**不在**统一收口白名单里（那白名单只管别的 provider）。
+                     *
+                     * ⇒ 这里显式 try/catch，失败就把刚建的卡**撤掉**，并如实回 `ok:false`。
+                     *   宁可让用户重贴一次，也不要留一张坏卡 —— 后者用户根本不知道该怎么办。
+                     */
+                    try {
+                        await landDoubaoCredential(credential);
+                    }
+                    catch (error) {
+                        await pool.removeAccount(id).catch(() => undefined);
+                        log('[doubao-cookie] 凭据写入失败，已撤回刚建的占位卡片');
+                        return {
+                            ok: false,
+                            error: {
+                                code: 'store-failed',
+                                message: `cookie 已解析成功，但写入凭据库失败：${error instanceof Error ? error.message : String(error)}。请检查磁盘空间/权限后重试。`,
+                            },
+                        };
+                    }
+                    log(`[doubao-cookie] 已导入 cookie（sessionid 判重）${probe.sessionOk === true ? '，探活通过' : '，未探活成功（按放行处理）'}`);
                     return { ok: true, value: { accountId: id, loginUrl: '' } };
                 }
                 /**
-                 * 豆包只有扫码登录（`mode: 'browser'`）一条路 —— 不带 mode 落到这里
-                 * ⇒ 明确报错，不静默降级。
+                 * 豆包**只有粘 cookie 一条路**（`mode: 'cookie'`，2026-11-26）。
+                 *
+                 * 原来的「面板内扫码」已于 2026-11-26 整体删除：豆包 passport 在**扫码后**
+                 * 强制要求 SDK 现场算的 `sign` / `qs` / `a_bogus`（三者绑定当次请求的
+                 * query），纯 HTTP 环境造不出来 ⇒ 必然卡在 `error_code=2156 服务繁忙`。
+                 * 四种请求形态逐一实测过，全部 2156；把浏览器原始签名抄过来也不认。
+                 *
+                 * ⇒ 这里对「不传 mode / `qr` / `browser`」的老客户端**明确报错**，告诉它
+                 *   改用 `mode: 'cookie'`，不静默降级、也不假装还在扫码。
                  */
                 if (provider === 'doubao') {
                     return {
                         ok: false,
                         error: {
                             code: 'bad-request',
-                            message: '豆包请用「扫码登录」（会打开浏览器窗口，用手机豆包 App 扫码）',
+                            message: '豆包只支持粘贴 cookie 登录（`mode: "cookie"`）：扫码登录已移除（扫码后上游强制要求签名，纯 HTTP 无法完成）。请点「+ 新建账号」→ 在弹窗里粘贴浏览器 Cookie。',
                         },
                     };
                 }
@@ -5195,10 +5571,11 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                 // 参数、X-Product-Code、User-Agent），全部由 product 承载。
                 const product = productById(provider);
                 if (product !== undefined) {
+                    const loginFetcher = product.id === 'workbuddy' ? getChannelFetcher('workbuddy', id) : undefined;
                     let state;
                     let authUrl;
                     try {
-                        const authState = await fetchAuthState(undefined, undefined, product);
+                        const authState = await fetchAuthState(loginFetcher, undefined, product);
                         state = authState.state;
                         // WorkBuddy 的登录 URL 需要追加 version 与 loginSessionId
                         authUrl = decorateLoginUrl(authState.authUrl, product);
@@ -5219,7 +5596,12 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         createdAt: Date.now(),
                     });
                     // 后台异步执行完整登录流程，使用同一个 state
-                    runBuddyLoginFlow({ openBrowser: () => { }, state, product }).then(async (flow) => {
+                    runBuddyLoginFlow({
+                        openBrowser: () => { },
+                        state,
+                        product,
+                        ...(loginFetcher === undefined ? {} : { fetcher: loginFetcher }),
+                    }).then(async (flow) => {
                         await ctx.credentials.set(ref, flow.access);
                         (product.id === CODEBUDDY.id ? buddy : workbuddy).scheduleRefresh();
                         const credential = parseBuddyCredential(flow.access);
@@ -5511,16 +5893,10 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                      *    继承只在**恰好一个账号带代理**时生效（多个时无法判断该继承哪个，
                      *    宁可直连也不要猜错出口把凭据发到错误的代理上）。
                      */
-                    const existingQoderProxies = new Set((await pool.listAccountsByProvider(provider))
-                        .map((e) => asProxyText(e.qoderProxy))
-                        .filter((p) => p.trim() !== ''));
-                    const requestedQoderProxy = typeof req.qoderProxy === 'string' ? req.qoderProxy.trim() : '';
-                    const inheritedQoderProxy = existingQoderProxies.size === 1
-                        ? [...existingQoderProxies][0]
+                    // 仅国际版 Qoder（qoder）支持代理；严禁从池内已有账号借用兜底，未配置时回到渠道级/全局默认（默认直连）。
+                    const qoderProxyInput = product.id === QODER.id && typeof req.qoderProxy === 'string'
+                        ? req.qoderProxy.trim()
                         : '';
-                    const qoderProxyInput = requestedQoderProxy !== ''
-                        ? requestedQoderProxy
-                        : inheritedQoderProxy;
                     // 先登记启用的占位条目（无凭据），使前端 login.poll 能立即看到该账号；
                     // 登录成功后再回填昵称/有效期等真实字段。
                     await pool.addAccount({
@@ -5532,37 +5908,25 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         refreshable: false,
                         createdAt: Date.now(),
                     });
-                    /**
-                     * ⚠️⚠️ **写池前必须过 `normalizeProxy`**（2026-10-25 合并审计 P2 修法）。
-                     *
-                     * 改前这里只 `trim()` 就把载荷写进池。而 `types.ts` 的
-                     * `RpcCreateAccountRequest.qoderProxy` 注释**明文承诺**「来自客户端自报的
-                     * RPC 载荷（无 schema 校验）⇒ 读取侧必须过 `normalizeProxy` 归一」——
-                     * 注释与实现相反（与 PR !145 审计修过的 minimaxintl 那条**逐格同因**）。
-                     *
-                     * 后果（**不可自愈**）：`ftp://host:21` 这类串落盘后，该账号**每一条链路**
-                     * 取 fetcher 时都抛「代理地址无效 — 不支持的协议 ftp」⇒ 该账号永久不可用，
-                     * 且面板上看不出原因。当前客户端不传该字段，但它是**已文档化的入参**。
-                     *
-                     * ⚠️ 与 minimaxintl 分支同一处置：**拒绝整轮登录**并给出可操作原因
-                     * （而不是静默降级直连 —— 用户明确想走代理时，静默直连会让他以为配好了）。
-                     */
-                    if (qoderProxyInput !== '') {
-                        const normalizedQoderProxy = normalizeProxy(qoderProxyInput);
-                        if (!normalizedQoderProxy.ok) {
-                            // 删掉刚建的占位条目：不留「有账号但配置非法」的幽灵卡片。
-                            void pool.removeAccount(id).catch(() => { });
-                            return {
-                                ok: false,
-                                error: {
-                                    code: 'bad-request',
-                                    message: `出口代理地址无效：${normalizedQoderProxy.reason}`,
-                                },
-                            };
+                    if (product.id === QODER.id && qoderProxyInput !== '') {
+                        if (qoderProxyInput.toLowerCase() === 'direct') {
+                            await pool.setQoderProxy(id, 'direct');
                         }
-                        // ⚠️ 走 `setQoderProxy` 而不是直接往 `addAccount` 塞字段：那里有
-                        // 「空串删键 + 最新快照合并」的既有口径，直接塞会绕过它们。
-                        await pool.setQoderProxy(id, normalizedQoderProxy.proxy.url);
+                        else {
+                            const normalizedQoderProxy = normalizeProxy(qoderProxyInput);
+                            if (!normalizedQoderProxy.ok) {
+                                // 删掉刚建的占位条目：不留「有账号但配置非法」的幽灵卡片。
+                                void pool.removeAccount(id).catch(() => { });
+                                return {
+                                    ok: false,
+                                    error: {
+                                        code: 'bad-request',
+                                        message: `出口代理地址无效：${normalizedQoderProxy.reason}`,
+                                    },
+                                };
+                            }
+                            await pool.setQoderProxy(id, normalizedQoderProxy.proxy.url);
+                        }
                     }
                     // ⚠️ **现在才 startLogin**（顺序见上）：池里已有带代理的占位条目，
                     // 解析器按 `accountId` 就能取到出口。
@@ -5847,58 +6211,31 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                      * `minimax-intl.spec.ts` 的登录组替身只有 `listAccounts`）——
                      * 读不到池时**宁可跳过继承**，也不能让登录直接崩。
                      */
-                    if (minimaxProduct.id === MINIMAX_INTL.id
-                        && typeof pool.listAccountsByProvider === 'function') {
-                        const existingIntlProxies = new Set((await pool.listAccountsByProvider(MINIMAX_INTL.id))
-                            .map((e) => asProxyText(e.minimaxIntlProxy))
-                            .filter((p) => p.trim() !== ''));
-                        // ⚠️ `typeof` 与 `trim()` 是**防御**：载荷无 schema 校验
-                        // （同 `accioRegion` 的注释）。不传时 `req.minimaxIntlProxy`
-                        // 是 `undefined` ⇒ 走继承那一级。
-                        const requestedIntlProxy = typeof req.minimaxIntlProxy === 'string'
+                    // 严格三级优先级：账号级（仅本次创建显式指定时写入）→ 渠道级（channels.minimaxintl.proxy / C2A_PROXY_MINIMAXINTL）→ 全局默认，
+                    // 不再从池内已有 MiniMax 国际站账号借用代理。
+                    if (minimaxProduct.id === MINIMAX_INTL.id) {
+                        const intlProxyInput = typeof req.minimaxIntlProxy === 'string'
                             ? req.minimaxIntlProxy.trim()
                             : '';
-                        const inheritedIntlProxy = existingIntlProxies.size === 1
-                            ? [...existingIntlProxies][0]
-                            : '';
-                        const intlProxyInput = requestedIntlProxy !== '' ? requestedIntlProxy : inheritedIntlProxy;
-                        /**
-                         * ⚠️⚠️ **必须过 `normalizeProxy` 才能写池**（PR !145 审计 P1 修法）。
-                         *
-                         * `types.ts` 的 `RpcCreateAccountRequest.minimaxIntlProxy` 注释明文承诺
-                         * 「来自客户端自报的 RPC 载荷（无 schema 校验）⇒ 读取侧必须过
-                         * `normalizeProxy` 归一，非法值一律拒绝（与 `accioRegion` 同一条纪律）」，
-                         * 而原实现只 `trim()` 就写池 —— **注释与实现相反**。
-                         *
-                         * 后果（**不可自愈**）：非法串（如 `ftp://host:21`）落盘后，该账号的
-                         * **每一条链路**（登录 / 续期 / 目录 / 身份 / 推理 / 积分 / 探测）都会在
-                         * `createMinimaxFetcherResolver` 的 `normalizeProxy` 处**抛错**
-                         * （见 `minimax-proxy.ts` 的模块头：那里刻意选择抛错而非静默直连）。
-                         * 用户只能手动改代理或删号重登；而登录期那条抛错还会被 `catch` 成
-                         * 「无法启动 MiniMax 登录（设备码申请失败）」——**文案指错了方向**。
-                         *
-                         * ⚠️ 与 `minimaxintl.setProxy` 端点（`minimax-rpc.ts`）**必须同口径**：
-                         * 那里早就归一化了。同一字段两个写入入口两套判据，正是本仓库
-                         * 「同义判据两份实现必然漂移」红线。
-                         *
-                         * ⚠️ 继承来的值来自池、而池里的值已由 `setProxy` 归一化 ⇒ 它**必然合法**，
-                         * 故归一化失败只可能是载荷那条腿（用户/脚本手填），
-                         * 此时**拒绝整个登录**并给出可操作原因，而不是把脏值写进池。
-                         */
                         if (intlProxyInput !== '') {
-                            const normalized = normalizeProxy(intlProxyInput);
-                            if (!normalized.ok) {
-                                // ⚠️ 删掉刚建的占位条目：不留「有账号但配置非法」的幽灵卡片。
-                                void pool.removeAccount(id).catch(() => { });
-                                return {
-                                    ok: false,
-                                    error: {
-                                        code: 'bad-request',
-                                        message: `出口代理地址无效：${normalized.reason}`,
-                                    },
-                                };
+                            if (intlProxyInput.toLowerCase() === 'direct') {
+                                await pool.setMinimaxIntlProxy(id, 'direct');
                             }
-                            await pool.setMinimaxIntlProxy(id, normalized.proxy.url);
+                            else {
+                                const normalized = normalizeProxy(intlProxyInput);
+                                if (!normalized.ok) {
+                                    // ⚠️ 删掉刚建的占位条目：不留「有账号但配置非法」的幽灵卡片。
+                                    void pool.removeAccount(id).catch(() => { });
+                                    return {
+                                        ok: false,
+                                        error: {
+                                            code: 'bad-request',
+                                            message: `出口代理地址无效：${normalized.reason}`,
+                                        },
+                                    };
+                                }
+                                await pool.setMinimaxIntlProxy(id, normalized.proxy.url);
+                            }
                         }
                     }
                     let minimaxStarted;
@@ -6214,16 +6551,15 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     //
                     // ⚠️ `typeof` 与 `trim()` 是**防御**：载荷无 schema 校验
                     // （同 `accioRegion` 的注释）。
-                    const existingGeminiProxies = new Set((await pool.listAccountsByProvider(GEMINI.id))
-                        .map((e) => asProxyText(e.geminiProxy))
-                        .filter((p) => p.trim() !== ''));
+                    // 严格三级优先级：账号级（仅本次创建显式指定时写入）→ 渠道级（channels.gemini.proxy / C2A_PROXY_GEMINI）→ 全局默认，
+                    // 不再从池内已有 Gemini 账号借用或继承代理。
                     const requestedGeminiProxy = typeof req.geminiProxy === 'string' ? req.geminiProxy.trim() : '';
-                    const inheritedGeminiProxy = existingGeminiProxies.size === 1
-                        ? [...existingGeminiProxies][0]
-                        : '';
-                    const geminiProxyInput = requestedGeminiProxy !== ''
-                        ? requestedGeminiProxy
-                        : inheritedGeminiProxy;
+                    if (requestedGeminiProxy !== '' && requestedGeminiProxy.toLowerCase() !== 'direct') {
+                        const checked = normalizeProxy(requestedGeminiProxy);
+                        if (!checked.ok) {
+                            throw new Error(`Gemini 代理地址无效（${checked.reason}）`);
+                        }
+                    }
                     await pool.addAccount({
                         id,
                         provider: GEMINI.id,
@@ -6233,8 +6569,11 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         refreshable: false,
                         createdAt: Date.now(),
                     });
-                    if (geminiProxyInput !== '')
-                        await pool.setGeminiProxy(id, geminiProxyInput);
+                    if (requestedGeminiProxy !== '') {
+                        await pool.setGeminiProxy(id, requestedGeminiProxy.toLowerCase() === 'direct'
+                            ? 'direct'
+                            : normalizeProxy(requestedGeminiProxy).proxy.url);
+                    }
                     let geminiStarted;
                     try {
                         // ⚠️ **必须传 `accountId`**（Gitee issue IKLTZ2）：换 token 那一次
@@ -6271,7 +6610,9 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     }).catch((error) => {
                         ctx.logger.warn(`[jet-hub] background ${GEMINI.id} login failed for ${id}: ${String(error)}`);
                         // 登录失败：记终态原因（供 login.poll 报给前端）+ 移除占位条目，不留幽灵账号
-                        void failLogin(id, error);
+                        // ★ 附可操作提示 + 去掉假出路（issue #170）：`fetch failed` 本身零信息量，
+                        //   而「重新点新建账号」对墙外失败是死路（Google 在墙外，插件进程不走系统代理）。
+                        void failLogin(id, geminiLoginFailure(error));
                     });
                     return { ok: true, value: { accountId: id, loginUrl: geminiStarted.loginUrl } };
                 }
@@ -6937,8 +7278,37 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                  */
                 const mine = all.filter((a) => a.provider === req.provider && a.enabled !== false);
                 /**
-                 * ★★★ **子代理会话：显示它实际使用的账号位次**
-                 *（2026-11-24 用户需求）。
+                 * ⚠️⚠️ **这里曾堆了三段互相矛盾的 JSDoc，已重写为下面这一段**（2026-11-27）。
+                 *
+                 * ⚠️ 是「重写」不是「合并成一个块」—— 上面 `mine` 那段 JSDoc 仍在（它讲的是
+                 * 「两边同口径只数启用账号」，与本段无关），本段替换的是**原先堆在这里的三段**。
+                 *
+                 * | 段 | 曾声称 | 实际 |
+                 * |---|---|---|
+                 * | 1 | 「子代理的账号记在 `pinnedAccountId` 里，用 pin 的 id 当起点」| ❌ 该机制已删 |
+                 * | 2 | 「三级优先级：`userPickedAccountId` > `pinnedAccountId` > `preferredRotationFor`」| ❌ 前两级已删 |
+                 * | 3 | 「统一存在 `preferredRotation`」| ◐ **仅「有档位的付费腿」成立**（见下）|
+                 *
+                 * ⚠️ **第 3 段那句话也是过度概括**（2026-11-27 正向审计实测）：真正落到
+                 * `preferredRotation` 的**只有「有档位的付费腿」**。其余三处各有去路 ——
+                 *
+                 * | 情形 | 实际存哪 |
+                 * |---|---|
+                 * | 无档位 provider | `setSubagentStartPosition`（**生产零读者**）|
+                 * | codearts / officeace | **逐请求现算**，不落盘 |
+                 * | buddy 免费腿 | **不落盘**（`:774`）|
+                 *
+                 * ⇒ 引用这句话时要带这个限定，别当成「所有 provider 都统一了」。
+                 *
+                 * 前两段是 `ff7cf8f9`（「子代理起点统一为 preferredRotation —— 净删 1422 行」）
+                 * **之前**的形态。`AccountPool` 上已无 `pinSubagentAccount` /
+                 * `setUserPickedAccount`（`subagent-dead-residuals.spec.ts` 有守卫盯着）。
+                 *
+                 * ⇒ 三段叠罗汉正是「同一语义多套说法」的温床：读代码的人无法判断哪份可信。
+                 *   **过时注释比没有注释更糟。**
+                 */
+                /**
+                 * ★★★ **子代理起点只读 `preferredRotation` 一处**（2026-11-25 重构后）。
                  *
                  * ## 用户原话
                  *
@@ -6947,57 +7317,12 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                  * >   ……我想要子代理对话页面，达到跟主代理对话页面一样的效果，
                  * >   从页面就能看出这个对话是跟哪个帐号在进行的」
                  *
-                 * ## 缺陷
+                 * ## 实现
                  *
-                 * `preferredRotation` 是**按 sessionId 单独配置**的表 —— 用户只会在
-                 * **主代理**会话里选起点，子代理的 sessionId 永远不在那张表里
-                 * ⇒ `preferredRotationFor()` 返回 `undefined` ⇒ 胶囊显示「默认」
-                 * ⇒ 用户看不出子代理在用哪个号。
-                 *
-                 * ## 修法
-                 *
-                 * 子代理的账号是**自动分配**的（`subagentAssignments[provider][sid]`），
-                 * 记在 `pinnedAccountId` 里。⇒ 该会话是子代理时，用 pin 的 id 当
-                 * 「起点」去算位次。
-                 *
-                 * ## ⚠️ 三态语义（必须与胶囊的既有渲染对齐）
-                 *
-                 * | 情况 | `selectedPosition` | 胶囊显示 |
-                 * |---|---|---|
-                 * | 主代理 + 选了起点 | 位次数字 | 「位次 N」|
-                 * | 主代理 + 没选 | `null` | 「默认」|
-                 * | **子代理 + 已 pin** | **位次数字** | **「位次 N」** ← 本改动 |
-                 * | 子代理 + 未 pin（首轮还没选）| `null` | 「默认」|
-                 *
-                 * ⚠️ **只读、不写**：主代理那条腿仍走 `preferredRotationFor`，本改动
-                 * 不碰 `preferredRotation` 表（否则会把「自动分配」污染成「用户选择」，
-                 * 下次主代理打开下拉框会看到一个它没选过的值）。
-                 *
-                 * ⚠️ **优先级**：子代理的 pin **优先于** `preferredRotationFor`
-                 * —— 万一某子代理的 sessionId 恰好也在 `preferredRotation` 里（不可能
-                 * 但防御），行为应是「显示它实际用的号」，而不是「用户给它选的起点」。
+                 * 子代理的起点（含「用户手选」）**统一存在 `preferredRotation`** ——
+                 * 与主代理**同一个地方** ⇒ 读它一处即可，没有第二级、第三级。
                  */
-                /**
-                 * ★★★ **三级优先级，与 `credential-resolver.ts` 逐字同构**
-                 *（2026-11-24 用户定 B 方案）。
-                 *
-                 * | 级 | 来源 | 含义 |
-                 * |---|---|---|
-                 * | ① | `userPickedAccountId` | **用户手动选的** |
-                 * | ② | `pinnedAccountId` | 系统拉起时固定/重算的 |
-                 * | ③ | `preferredRotationFor` | 主代理那条腿（子代理恒 undefined）|
-                 *
-                 * ⚠️ 顺序**必须与 resolver 一致**，否则会出现「弹窗显示位次 3、
-                 * 实际用位次 5」这种自相矛盾的界面 —— 用户会以为保存失败了。
-                 *
-                 * ⚠️ 主代理没有分配记录 ⇒ 前两级都是 `undefined` ⇒ 走 `preferredRotationFor`
-                 *   （与改动前逐字相同，零回归）。
-                 */
-                const subagentAssign = pool.subagentAssignmentOf?.(req.provider, req.sessionId);
-                const subagentPin = subagentAssign?.userPickedAccountId ?? subagentAssign?.pinnedAccountId;
-                const selectedId = subagentPin !== undefined
-                    ? subagentPin
-                    : (pool.preferredRotationFor(req.provider, req.sessionId) ?? null);
+                const selectedId = pool.preferredRotationFor(req.provider, req.sessionId) ?? null;
                 /**
                  * ⚠️ **`selectedPosition` 是客户端要用的那个**（下拉框 value = 位次）。
                  *
@@ -7141,7 +7466,13 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                  * ⇒ 那时也不下发名字 ⇒ 显示 `位次 N`
                  *（但子代理首轮通常 `selectedPosition` 也是 `null` ⇒ 显示「默认」）。
                  */
-                const isSubagentSessionForBadge = subagentAssign !== undefined;
+                /**
+                 * ⚠️ **判据直接查分配表**（2026-11-25 重构后 `subagentAssign` 变量已删）。
+                 *
+                 * 分配表**只登记子代理** ⇒ 查得到就是子代理。
+                 * 主代理没有记录 ⇒ `undefined` ⇒ 不下发账号名（只显示位次）。
+                 */
+                const isSubagentSessionForBadge = pool.subagentAssignmentOf?.(req.provider, req.sessionId) !== undefined;
                 const selectedAccountName = selectedId === null || !isSubagentSessionForBadge
                     ? undefined
                     : (() => {
@@ -7272,78 +7603,35 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                 try {
                     await pool.setPreferredRotation(req.provider, req.sessionId, typeof req.position === 'number' ? req.position : null, tierAtSelection);
                     /**
-                     * ★★★ **子代理场景：把用户选择记进分配表**（2026-11-24 用户定 B 方案）。
+                     * ⚠️⚠️ **这里原来有一整段「必须额外写 `userPickedAccountId`」的 JSDoc，
+                     * 已删除**（2026-11-27）。
                      *
-                     * ## 为什么光写 `preferredRotation` 不够
+                     * ## 为什么删
                      *
-                     * 子代理的账号选择有**三级优先级**（见 `credential-resolver.ts`）：
-                     * `userPickedAccountId` > `pinnedAccountId` > `slot` 现算。
+                     * 它描述的是 `ff7cf8f9`（「子代理起点统一为 preferredRotation —— 净删 1422 行」）
+                     * **之前**的三级优先级：
                      *
-                     * 用户在本页面选起点时，`preferredRotation[provider][sid]` 会被写入 ——
-                     * 但 resolver **在 pin 命中时根本不看它**（pin 优先）⇒ 用户的选择
-                     * **静默无效**，弹窗还会立刻变回 pin 的位次（看起来像保存失败）。
+                     * ```
+                     * userPickedAccountId > pinnedAccountId > slot 现算
+                     * ```
                      *
-                     * ⇒ 必须额外写 `userPickedAccountId`（最高优先级）。
+                     * 而重构之后：
                      *
-                     * ## ⚠️ 位次 → 账号 id 的换算口径必须与 resolver 一致
+                     * - `AccountPool` 上**没有** `setUserPickedAccount` / `pinSubagentAccount`；
+                     * - 用户手选**直接写 `preferredRotation`**（就是上面那个 `setPreferredRotation`）；
+                     * - ⇒ 那段「必须额外写 `userPickedAccountId`」的论证**指向一个不存在的动作**。
                      *
-                     * 用 **全量启用账号**（`enabled !== false`，池序 1-based），
-                     * 与 `account.getRotation` 的 `mine`、resolver 的 `enabledIds`
-                     * **逐字同口径** —— 否则用户选「位次 3」，实际生效的是另一个号。
+                     * ## 为什么必须删（不是「留着无害」）
                      *
-                     * ## ⚠️ 非子代理（主代理）不写
+                     * 紧邻的那段注释（**不写行号** —— 它会随改动漂移，写死反而变成新的债）写着正确的话：
                      *
-                     * 主代理没有分配记录，`setUserPickedAccount` 会因
-                     * `assignments[sessionId] === undefined` 而原样返回 ⇒ 无副作用。
+                     * > 「子代理的起点（含「用户手选」）现在**统一存在这里** ——
+                     * >   与主代理同一个地方 ⇒ 不再有 `userPickedAccountId` 这一级」
+                     *
+                     * ⇒ 两段**自相矛盾**的注释挨在一起。这正是本仓反复记录的
+                     *   「同一语义两套说法」的温床：读代码的人无法判断哪份是对的。
+                     *   **过时注释比没有注释更糟。**
                      */
-                    if (typeof req.position === 'number') {
-                        const allForPick = await pool.listAllAccounts();
-                        const pickId = allForPick
-                            .filter((a) => a.provider === req.provider && a.enabled !== false)[req.position - 1]?.id;
-                        /**
-                         * ⚠️⚠️ **位次越界必须报错，不能静默跳过**（2026-11-24 第四轮审计）。
-                         *
-                         * ## 原缺陷
-                         *
-                         * 上一版写的是 `if (pickId !== undefined) { …写… }` —— `pickId` 越界时
-                         * **什么都不做、还回 `ok: true`**。
-                         *
-                         * ## 为什么这很糟
-                         *
-                         * 用户选了「位次 5」而池里只剩 3 个号时：
-                         * 1. `preferredRotation` 已被写入（上面那段）；
-                         * 2. `userPickedAccountId` **没写** ⇒ 子代理仍用旧 pin；
-                         * 3. 界面回 `selected: preferredRotationFor(…)` ⇒ **显示新位次**。
-                         *
-                         * ⇒ **界面说生效了、实际没生效**，且零报错 —— 与「set 了不生效」
-                         *    那类缺陷同形（本 PR 已修过两次同一形态）。
-                         *
-                         * ⚠️ 宁可拒绝这次写入，让用户看到「位次超出范围」，
-                         *    也不接受一个「只写了一半」的部分成功。
-                         */
-                        if (pickId === undefined) {
-                            const enabledCount = allForPick
-                                .filter((a) => a.provider === req.provider && a.enabled !== false).length;
-                            return {
-                                ok: false,
-                                error: {
-                                    code: 'bad-request',
-                                    message: `位次 ${req.position} 超出范围（当前 ${enabledCount} 个启用账号）`,
-                                },
-                            };
-                        }
-                        await pool.setUserPickedAccount?.(req.provider, req.sessionId, pickId);
-                    }
-                    else {
-                        /**
-                         * `position === null` ⇒ 用户点了「恢复默认」⇒ **清除**手动选择
-                         * （回落到 pin 的语义）。
-                         *
-                         * ⚠️ 传 `undefined` 而不是 `''`：与 `setUserPickedAccount` 的
-                         * 「清除」语义对齐（它自己也会把空串归一成清）。
-                         */
-                        await pool.setUserPickedAccount?.(req.provider, req.sessionId, undefined);
-                    }
                 }
                 catch (error) {
                     return {
@@ -7352,17 +7640,16 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     };
                 }
                 /**
-                 * ⚠️ 返回值里的 `selected` 必须反映**实际生效**的那个号。
+                 * ⚠️ **返回值直接读 `preferredRotationFor`**（2026-11-25 重构）。
                  *
-                 * 子代理场景下用户刚写的 `userPickedAccountId` 优先级最高
-                 * ⇒ 回传它（而不是 `preferredRotationFor`），否则弹窗会显示
-                 * 「你选了位次 3，但选中态还是位次 5」这种自相矛盾的界面。
+                 * 子代理的起点（含「用户手选」）现在**统一存在这里** ——
+                 * 与主代理同一个地方 ⇒ 不再有 `userPickedAccountId` 这一级
+                 * ⇒ 回传的 `selected` 就是**实际生效**的那个号。
                  */
-                const userPickedNow = pool.subagentAssignmentOf?.(req.provider, req.sessionId)?.userPickedAccountId;
                 return {
                     ok: true,
                     value: {
-                        selected: userPickedNow ?? (pool.preferredRotationFor(req.provider, req.sessionId) ?? null),
+                        selected: pool.preferredRotationFor(req.provider, req.sessionId) ?? null,
                         /** ⚠️ 回传落盘后的档位（客户端据此确认新规则已生效）。 */
                         tierAtSelection: pool.rotationStartTierFor(req.provider, req.sessionId) ?? null,
                     },
@@ -7650,7 +7937,9 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         || entry.provider === MONKEYCODE_INTL.id
                         // ⚠️ 百智云的 `account.create { mode:'browser' }` 也进这张表
                         //    （`baizhi.startSession` 用的是 `baizhiSessionInFlight`，另一张）。
-                        || entry.provider === BAIZHI.id) {
+                        || entry.provider === BAIZHI.id
+                        // ⚠️ QuWork 的 `account.create { mode:'browser' }` 同样进这张表。
+                        || entry.provider === QURWORK.id) {
                         const shared = magicrewBrowserLoginInFlight.get(req.accountId);
                         if (shared !== undefined)
                             return { ok: true, value: await shared };
@@ -7667,16 +7956,12 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         return { ok: true, value: { done: false } };
                     }
                     /**
-                     * ⚠️ 豆包扫码登录（2026-11-03）：与 magicrew 同型 —— `await` 在途任务
-                     * （单飞），表里没有就回 `{done:false}` 交给客户端 5 分钟表收口。
-                     * 豆包占位条目**没有** TTL 收口器：任务结束（成功/失败）时 `failLogin`
-                     * 或判重路径会处理它；宿主重启后表空了 ⇒ 浏览器窗口也没了
-                     * （进程随宿主树退出）⇒ 用户重新点登录即可，占位条目由用户手删。
+                     * 豆包（`mode: 'cookie'`）：导入是一次同步完成的，**不存在**「占位条目
+                     * 在、凭据还没到」的在途形态。走到这里说明那张占位卡是异常残留
+                     * （宿主重启 / 导入中断）⇒ 回 `{done:false}` 让客户端自己的 5 分钟表
+                     * 收口，判据保持"不猜成功也不猜失败"。
                      */
                     if (entry.provider === 'doubao') {
-                        const shared = doubaoLoginInFlight.get(req.accountId);
-                        if (shared !== undefined)
-                            return { ok: true, value: await shared };
                         return { ok: true, value: { done: false } };
                     }
                     return { ok: true, value: { done: false } };
@@ -8247,7 +8532,20 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                             // ★ per-provider 窗口（2026-11-19）：走 resolveCreditWindow 唯一取值点。
                             // ⚠️ 必须与选号路径同源，否则「面板说临期、选号当短期」。
                             const w = resolveCreditWindow(provider, safeCreditWindowReader(pool));
-                            return { windowDays: w.windowDays, imminentDays: w.imminentDays };
+                            /**
+                             * ★★★ **两个积分阈值必须一起回传**（2026-11-27 上游审计 D2/D5）。
+                             *
+                             * ⚠️ 不回传的后果：客户端拿不到 ⇒ 回落 0 ⇒ **所有客户端档位判据
+                             *   都退化成「阈值关闭」** ⇒ 面板显示与实际选号分叉。
+                             * ⚠️ 与上面两个天数**必须成对**（同一条理由：只给一半会让
+                             *   前端一半按旧口径、一半按新口径）。
+                             */
+                            return {
+                                windowDays: w.windowDays,
+                                imminentDays: w.imminentDays,
+                                imminentFloor: w.imminentFloor,
+                                expiringFloor: w.expiringFloor,
+                            };
                         })()
                         : {}),
                 });
@@ -8498,7 +8796,7 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                 //    `undefined`，是历史形态）。
                 const value = await collectCreditsStatus(accounts, undefined, {
                     resolve: (ref) => ctx.credentials.resolve(ref),
-                    fetchStatus: (credential) => statusImpl.fetchStatus(credential, callContext),
+                    fetchStatus: (credential, _product, accountId) => statusImpl.fetchStatus(credential, accountId === undefined ? callContext : { ...callContext, accountId }),
                     warn: (msg) => ctx.logger?.warn?.(msg),
                 });
                 return { ok: true, value: { accounts: value } };
@@ -8516,6 +8814,18 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
             // ⚠️ **表从 `auths` 现造，不查全局注册表**（与 `credits.balances` 同法，
             //   理由见 `registerJetHubRpc` 的注释与设计复审 C1）：本函数持有本次注册的
             //   auth 实例，查全局表会让测试无法注入桩、并重开「位置/时序错位」那扇门。
+            // 手动全部签到先读取目标；onlyOpenProviders=false 时保持原候选集合。
+            case 'credits.claimTargets': {
+                const req = payload;
+                if (!Array.isArray(req.providers) || req.providers.some((id) => typeof id !== 'string' || id.length === 0)) {
+                    return {
+                        ok: false,
+                        error: { code: 'bad-request', message: 'providers 必须是字符串数组' },
+                    };
+                }
+                const providers = await selectCheckinProviders(pool, req.providers, autoCheckin.state().onlyOpenProviders, (message) => ctx.logger?.warn?.(message));
+                return { ok: true, value: { providers } };
+            }
             case 'credits.claimAll': {
                 const req = payload;
                 /**
@@ -8613,7 +8923,8 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         // 否则一键领取对 qoder 恒失败、对中国版恒成功，看上去像「厂商
                         // 不让我们领」。代理按账号取，与中国版直连互不干扰。
                         claim: async (credential, _product, entry) => {
-                            const outcome = await claimQoderDailyCheckin(credential, product, qoderFetchForAccount(entry.id));
+                            const qoderFetcher = product.id === QODER.id ? qoderFetchForAccount(entry.id) : undefined;
+                            const outcome = await claimQoderDailyCheckin(credential, product, qoderFetcher);
                             // 记下每笔的到期，供「资源包」逐笔到期推算；失败不影响领取结果。
                             if (outcome.kind === 'claimed' && outcome.grants !== undefined) {
                                 await recordQoderGrants(ctx.credentials, entry.credentialRef, outcome.grants)
@@ -8735,14 +9046,18 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                             //  workbuddy 国际版靠它区分「本次真领到 / 已领过」与
                             //  「活动未开 / 领取失败」—— 后者绝不能再发活跃上报（那会在用户
                             //  账号里造会话）；漏传的症状是「四种结局行为逐字相同」且零日志。
-                            afterClaimNote: (credential, _product, entry, outcome) => impl.afterClaimNote(credential, entry, undefined, outcome),
+                            afterClaimNote: (credential, _product, entry, outcome) => {
+                                const accountId = entry?.id;
+                                const noteCall = accountId === undefined ? callContext : { ...callContext, accountId };
+                                return impl.afterClaimNote(credential, entry, noteCall, outcome);
+                            },
                         },
                     // ⚠️ 预检优先用 `claimStatus`，缺席时回落到 `fetchStatus`
                     //（buddy / minimax 的预检与面板读数是同一个端点，只声明一次）。
                     ...(impl.claimStatus ?? impl.fetchStatus) === undefined
                         ? {}
                         : {
-                            fetchStatus: (credential) => (impl.claimStatus ?? impl.fetchStatus)(credential, callContext),
+                            fetchStatus: (credential, _product, accountId) => (impl.claimStatus ?? impl.fetchStatus)(credential, accountId === undefined ? callContext : { ...callContext, accountId }),
                         },
                     // 成长中心任务：与签到**共用这一趟逐账号循环**（见 CreditsEndpointDeps
                     // .afterClaim），故凭据只解析一遍。
@@ -9115,14 +9430,13 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         // 直连只要 160ms ⇒ 只能按账号配，不能用全局环境变量（那会让
                         // 中国版也一起去挤代理）。配了代理却没接这一格的症状是
                         // 「面板里 10.8 秒才报错、报的还是没有代理的超时」——割裂且极难对应。
-                        const detailed = await fetchQoderBalanceDetailed(credential, product, {
-                            fetcher: qoderFetchForAccount(account.id),
-                        });
+                        const qoderFetcher = product.id === QODER.id ? qoderFetchForAccount(account.id) : undefined;
+                        const detailed = await fetchQoderBalanceDetailed(credential, product, qoderFetcher === undefined ? {} : { fetcher: qoderFetcher });
                         // 资源包逐笔到期：先网页会话明细，再本地领取记录（见 `qoder-web-usage.ts`）。
                         const webStore = await loadQoderWebStore(ctx.credentials, account.credentialRef);
                         let addOnDetail;
                         if (detailed.balance !== null && webStore.cookie !== undefined) {
-                            const web = await fetchQoderWebPackages(webStore.cookie, product, qoderFetchForAccount(account.id));
+                            const web = await fetchQoderWebPackages(webStore.cookie, product, qoderFetcher);
                             // `nowMs` 显式传：`splitAddOnQuota` 要用它滤掉「状态 ACTIVE 但已过期」的行。
                             if (web.ok)
                                 addOnDetail = { kind: 'web', packages: web.packages, nowMs: Date.now() };
@@ -9201,7 +9515,20 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                             // ★ per-provider 窗口（2026-11-19）：与选号路径同源（resolveCreditWindow）。
                             ...(() => {
                                 const w = resolveCreditWindow(req.provider, safeCreditWindowReader(pool));
-                                return { windowDays: w.windowDays, imminentDays: w.imminentDays };
+                                /**
+                               * ★★★ **两个积分阈值必须一起回传**（2026-11-27 上游审计 D2/D5）。
+                               *
+                               * ⚠️ 不回传的后果：客户端拿不到 ⇒ 回落 0 ⇒ **所有客户端档位判据
+                               *   都退化成「阈值关闭」** ⇒ 面板显示与实际选号分叉。
+                               * ⚠️ 与上面两个天数**必须成对**（同一条理由：只给一半会让
+                               *   前端一半按旧口径、一半按新口径）。
+                               */
+                                return {
+                                    windowDays: w.windowDays,
+                                    imminentDays: w.imminentDays,
+                                    imminentFloor: w.imminentFloor,
+                                    expiringFloor: w.expiringFloor,
+                                };
                             })(),
                         },
                     };
@@ -9296,16 +9623,35 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                             // ★ per-provider 窗口（2026-11-19）：与选号路径同源。
                             ...(() => {
                                 const w = resolveCreditWindow(req.provider, safeCreditWindowReader(pool));
-                                return { windowDays: w.windowDays, imminentDays: w.imminentDays };
+                                /**
+                               * ★★★ **两个积分阈值必须一起回传**（2026-11-27 上游审计 D2/D5）。
+                               *
+                               * ⚠️ 不回传的后果：客户端拿不到 ⇒ 回落 0 ⇒ **所有客户端档位判据
+                               *   都退化成「阈值关闭」** ⇒ 面板显示与实际选号分叉。
+                               * ⚠️ 与上面两个天数**必须成对**（同一条理由：只给一半会让
+                               *   前端一半按旧口径、一半按新口径）。
+                               */
+                                return {
+                                    windowDays: w.windowDays,
+                                    imminentDays: w.imminentDays,
+                                    imminentFloor: w.imminentFloor,
+                                    expiringFloor: w.expiringFloor,
+                                };
                             })(),
                         },
                     };
                 }
-                // ⚠️ 2026-11-22 更正：豆包**现在有真实余额端点**了。
-                // `src/doubao-credits.ts` 的 `fetchDoubaoBalanceDetailed` 已改为真读
-                // `POST /alice/commerce/sale/subscription/quota/summary/`（当时实测 200，
-                // 回「活动赠送额度 total_amount:"1,600"」）。故移除旧的「无余额概念 ⇒ 短路空列表」
-                // 逻辑：让豆包走下面的查表分派，面板能读到真实额度。
+                // ⚠️ 2026-11-26 更正：豆包走**额度面板同款接口**，`quota/summary` 那条只是误判。
+                //
+                // 历史两层错误，都已作废：
+                //   1. 2026-11-13 认定「豆包没有余额概念」⇒ 错，面板上有额度；
+                //   2. 2026-11-22 认定 `quota/summary` 能读余额（实测 200，但登录态下 `data` 全空）
+                //      ⇒ 也错，那个端点拿不到读数。
+                //
+                // 真相（抓面板原生请求核对）：余额在
+                //   `POST /alice/commerce/sale/subscription/overview/`（body `{"product_line":"membership"}`）
+                // 的 `data.quota_balance_overview` 里。故 `src/doubao-credits.ts` 的
+                // `fetchDoubaoBalanceDetailed` 改打这条，下面的查表分派直接把真数字带回面板。
                 // 注册表里仍保留 `credits.balance: true`（签到 claimAll 依赖它，两条硬不变式）。
                 // ── 查表分派 ──
                 // ⚠️ 表由 `registerJetHubEndpoints` 从 `auths` 现造（**不是**形参，
@@ -9316,6 +9662,11 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                 const impl = creditsOf(credits, req.provider);
                 if (impl === undefined) {
                     return { ok: false, error: { code: 'bad-request', message: `unsupported provider: ${req.provider}` } };
+                }
+                // 写操作后的强刷不能复用领取前已在飞的旧查询；等待时保留缓存与成功值兜底。
+                // 只等待本次余额目标，停用账号仍按原列表参与；普通读取不经过此屏障。
+                if (req.force === true && req.afterMutation === true) {
+                    await balanceCacheOf()?.waitForPending(req.provider, accounts.map((account) => account.id));
                 }
                 // ⚠️ 包一层适配：runtime 的签名是 `(credential, call)`，
                 //    `collectCreditBalances` 的入参签名是 `(credential, product)`。
@@ -9331,7 +9682,9 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         },
                     ...impl.fetchBalance === undefined
                         ? {}
-                        : { fetchBalance: (credential) => impl.fetchBalance(credential, callContext) },
+                        : {
+                            fetchBalance: (credential, _product, accountId) => impl.fetchBalance(credential, accountId === undefined ? callContext : { ...callContext, accountId }),
+                        },
                     // ⚠️ 回写共享读数（规格 §5.7）：`provider` 由本端点提供 —— 
                     //    `collectCreditBalances` 自己不知道 provider（它的入参是账号数组）。
                     ...balanceCacheOf() === undefined
@@ -9370,7 +9723,8 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                                 // ⚠️ 槽里必须带凭据：`fetchBalanceReading` 靠它发请求
                                 //    （`entry.credential === undefined` ⇒ 直接抛「凭据未提供」）。
                                 { credential: await resolveCredentialForCache(accountId) }, { force: forced });
-                                if (reading.value === undefined)
+                                const mapped = cachedBalanceOf(reading, forced);
+                                if (mapped === undefined)
                                     return undefined;
                                 /**
                                  * ★★★ **记录「本次是否有账号来自磁盘缓存」**
@@ -9396,12 +9750,7 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                                 if (reading.stale === true && reading.error === undefined) {
                                     sawDiskCacheHit = true;
                                 }
-                                return {
-                                    balance: reading.value,
-                                    stale: reading.stale,
-                                    at: reading.at,
-                                    ...reading.error === undefined ? {} : { error: reading.error },
-                                };
+                                return mapped;
                             },
                         },
                     warn: (msg) => ctx.logger?.warn?.(msg),
@@ -9438,7 +9787,20 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         // ★ per-provider 窗口（2026-11-19）：与选号路径同源。
                         ...(() => {
                             const w = resolveCreditWindow(req.provider, safeCreditWindowReader(pool));
-                            return { windowDays: w.windowDays, imminentDays: w.imminentDays };
+                            /**
+                             * ★★★ **两个积分阈值必须一起回传**（2026-11-27 上游审计 D2/D5）。
+                             *
+                             * ⚠️ 不回传的后果：客户端拿不到 ⇒ 回落 0 ⇒ **所有客户端档位判据
+                             *   都退化成「阈值关闭」** ⇒ 面板显示与实际选号分叉。
+                             * ⚠️ 与上面两个天数**必须成对**（同一条理由：只给一半会让
+                             *   前端一半按旧口径、一半按新口径）。
+                             */
+                            return {
+                                windowDays: w.windowDays,
+                                imminentDays: w.imminentDays,
+                                imminentFloor: w.imminentFloor,
+                                expiringFloor: w.expiringFloor,
+                            };
                         })(),
                     }
                     : {
@@ -11062,7 +11424,11 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
             // ── 供应商自定义显示顺序（「供应商开关」弹窗的拖拽排序）──
             case 'provider.getOrder': {
                 // 与 provider.status 同级的轻量读取：池内进程内存副本，无任何 IO。
-                const value = { order: pool.providerOrder() };
+                const value = {
+                    order: pool.providerOrder(),
+                    // 与顺序一起回传：客户端只需一次往返就能决定 rail 已关闭组怎么排。
+                    closedFollowsOrder: pool.closedProviderFollowsOrder(),
+                };
                 return { ok: true, value };
             }
             case 'provider.setOrder': {
@@ -11080,6 +11446,23 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                 await pool.setProviderOrder(req.order);
                 ctx.logger.info(`[jet-hub] 已更新供应商自定义显示顺序（${req.order.length} 项）`);
                 return { ok: true, value: undefined };
+            }
+            case 'provider.setClosedFollowsOrder': {
+                const req = payload;
+                if (typeof req?.enabled !== 'boolean') {
+                    return {
+                        ok: false,
+                        error: { code: 'bad-request', message: 'enabled 必须是布尔值' },
+                    };
+                }
+                // 只改 rail 已关闭组的展示顺序；分组判据、开关状态与持久化的
+                // providerOrder 本身都不受影响（弹窗侧自 2026-10-26 起无条件跟随）。
+                await pool.setClosedProviderFollowsOrder(req.enabled);
+                ctx.logger.info(`[jet-hub] ${req.enabled ? '打开' : '关闭'}「已关闭供应商跟随手动排序」`);
+                const value = {
+                    enabled: pool.closedProviderFollowsOrder(),
+                };
+                return { ok: true, value };
             }
             // ── 聚合 provider 的设置面板（`src/aggregate-adapter.ts`）──
             //
@@ -11849,6 +12232,15 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     imminentDays: resolved.imminentDays,
                     source: resolved.source,
                     clamped: resolved.clamped,
+                    /**
+                     * ★★★ **两个积分阈值必须回传**（2026-11-27 上游审计 D2）。
+                     *
+                     * 不回传的后果（审计实测）：面板回填**恒空** ⇒ 用户看不到自己设过的值；
+                     * 更糟的是「清除」判据依赖它 ⇒ **已存的阈值清不掉**
+                     *（清空/填 0 都不发 payload ⇒ 后端保持原值 ⇒ 面板空着但仍降级）。
+                     */
+                    imminentFloor: resolved.imminentFloor,
+                    expiringFloor: resolved.expiringFloor,
                     // ★ 子代理设置（没配则省略，保持响应形状与改动前一致）
                     ...(() => {
                         const sub = pool.subagentRotationFor(req.provider);
@@ -11869,6 +12261,14 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                  */
                 const windowRaw = req.windowDays;
                 const imminentRaw = req.imminentDays;
+                /**
+                 * ★★★ **积分阈值**（2026-11-27 用户需求）。
+                 *
+                 * ⚠️ 与窗口天数**共用同一个校验器**（都是「非负有限数字」）——
+                 * 两条独立的校验必然漂移，且这里没有「阈值有别的合法域」可言。
+                 */
+                const imminentFloorRaw = req.imminentFloor;
+                const expiringFloorRaw = req.expiringFloor;
                 const bad = (name, raw) => (raw === undefined || raw === null)
                     ? null
                     : (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0
@@ -11876,12 +12276,32 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         : null);
                 const badWindow = bad('windowDays', windowRaw);
                 const badImminent = bad('imminentDays', imminentRaw);
-                const badField = badWindow ?? badImminent;
+                const badImminentFloor = bad('imminentFloor', imminentFloorRaw);
+                const badExpiringFloor = bad('expiringFloor', expiringFloorRaw);
+                const badField = badWindow ?? badImminent ?? badImminentFloor ?? badExpiringFloor;
                 if (badField !== null) {
                     return { ok: false, error: { code: 'bad-request', message: badField } };
                 }
                 const windowDays = windowRaw === undefined || windowRaw === null ? undefined : windowRaw;
                 const imminentDays = imminentRaw === undefined || imminentRaw === null ? undefined : imminentRaw;
+                /**
+                 * ⚠️ **阈值 `0` 与「不传」在语义上不同**：
+                 *
+                 * | 传入 | 含义 |
+                 * |---|---|
+                 * | `undefined` / `null` | **不动**（合并语义，与 windowDays 一致）|
+                 * | **`0`** | **关掉阈值**（用户主动清除）|
+                 * | `> 0` | 设该下限 |
+                 *
+                 * ⇒ `0` 必须能真正写进去，**不能**被归一成 `undefined`（那会让用户
+                 *   **永远关不掉已设的阈值** —— 面板空着、实际还在降级）。
+                 */
+                const imminentFloor = imminentFloorRaw === undefined || imminentFloorRaw === null
+                    ? undefined
+                    : imminentFloorRaw;
+                const expiringFloor = expiringFloorRaw === undefined || expiringFloorRaw === null
+                    ? undefined
+                    : expiringFloorRaw;
                 /**
                  * 合并语义：只传一个字段时另一个**保持原值**（不是清空）。
                  * 两个都不传 ⇒ 整条删键（恢复默认）。
@@ -11907,12 +12327,28 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     return { ok: false, error: { code: 'internal', message: '账号池不支持按渠道读取分档窗口，无法安全执行「只改一个字段」的部分更新（另一个字段会被覆盖）。请升级宿主后重试。' } };
                 }
                 const current = safeCreditWindowReader(pool)(req.provider);
-                const next = windowDays === undefined && imminentDays === undefined
-                    ? undefined
-                    : {
+                /**
+                 * ★★★ **两个阈值也参与「是否有窗口改动」的判据**（2026-11-27）。
+                 *
+                 * ⚠️ 若不参与：「只改阈值」的请求会被判成 `next === undefined`
+                 *   ⇒ 与「恢复默认」同形 ⇒ **阈值被静默丢弃**（而且窗口天数被删键）。
+                 *   这正是 2026-11-24 那个「只改子代理设置，窗口天数回归默认」缺陷的
+                 *   同一形态 —— 新增字段时必须回头看这条判据。
+                 */
+                const hasAnyWindowField = windowDays !== undefined || imminentDays !== undefined
+                    || imminentFloor !== undefined || expiringFloor !== undefined;
+                const next = hasAnyWindowField
+                    ? {
                         ...(windowDays === undefined ? current?.windowDays === undefined ? {} : { windowDays: current.windowDays } : { windowDays }),
                         ...(imminentDays === undefined ? current?.imminentDays === undefined ? {} : { imminentDays: current.imminentDays } : { imminentDays }),
-                    };
+                        /**
+                         * ⚠️ 阈值的合并语义与天数**逐字同构**：不传 ⇒ 保持原值。
+                         * ⚠️ 但**没有 `=== 0 就省略`** 那层：`0` 是合法的「关掉」，必须写进去。
+                         */
+                        ...(imminentFloor === undefined ? current?.imminentFloor === undefined ? {} : { imminentFloor: current.imminentFloor } : { imminentFloor }),
+                        ...(expiringFloor === undefined ? current?.expiringFloor === undefined ? {} : { expiringFloor: current.expiringFloor } : { expiringFloor }),
+                    }
+                    : undefined;
                 /**
                  * ⚠️⚠️ **两个天数都没传时的两种语义必须分开**（2026-11-24 真缺陷）。
                  *
@@ -12115,6 +12551,9 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                     imminentDays: resolved.imminentDays,
                     source: resolved.source,
                     clamped: resolved.clamped,
+                    /** ★ 阈值回传（与 `credits.window.get` 同源，见那里的注释）。 */
+                    imminentFloor: resolved.imminentFloor,
+                    expiringFloor: resolved.expiringFloor,
                     ...(() => {
                         const sub = pool.subagentRotationFor(req.provider);
                         return sub === undefined ? {} : { subagent: sub };
@@ -12659,6 +13098,23 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         const value = { autoCheckin: await autoCheckin.dismiss() };
                         return { ok: true, value };
                     }
+                }
+                if (req.onlyOpenProviders !== undefined) {
+                    if (typeof req.onlyOpenProviders !== 'boolean') {
+                        return {
+                            ok: false,
+                            error: { code: 'bad-request', message: 'onlyOpenProviders 必须是布尔值' },
+                        };
+                    }
+                    if (req.enabled !== undefined || req.dismiss !== undefined || req.times !== undefined || req.jitterMinutes !== undefined) {
+                        return {
+                            ok: false,
+                            error: { code: 'bad-request', message: '一次请求只能改一件事：onlyOpenProviders 不能与其它字段同时下发' },
+                        };
+                    }
+                    await autoCheckin.setOnlyOpenProviders(req.onlyOpenProviders);
+                    const value = { autoCheckin: autoCheckin.state() };
+                    return { ok: true, value };
                 }
                 /**
                  * 写两个执行时刻（`HH:MM`，UTC+8）。

@@ -20,6 +20,7 @@
  *
  * @module src/agnescode-credits.ts
  */
+import { getChannelFetcher } from './channel-http-client.js';
 import { fetchAgnescodeBalance } from './agnescode.js';
 import { parseAgnescodeCredential } from './agnescode.js';
 /** 计价单位（与上游目录/余额页一致）。 */
@@ -48,7 +49,7 @@ function packageOf(name, remaining, expiryUnknown) {
  * `credential` 是**已落库的 JSON 字符串**（`ProviderCredits` 的通用契约：
  * 端点表把 `entry.credentialRef` 解析出来的原值直接传进来）。
  */
-export async function fetchAgnescodeBalanceDetailed(product, credential, fetcher = globalThis.fetch) {
+export async function fetchAgnescodeBalanceDetailed(product, credential, fetcher = getChannelFetcher(product.id)) {
     const text = typeof credential === 'string'
         ? credential
         // 万一上层给的是已解析对象（其它 provider 的形态），回退成 JSON 再走同一条解析。

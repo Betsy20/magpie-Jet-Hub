@@ -115,8 +115,17 @@ export const JetHubQoderPlugin = byId.get('jet-hub-qoder')
 /** 本体 `qodercn`（magpie id `jet-hub-qodercn`）。 */
 export const JetHubQodercnPlugin = byId.get('jet-hub-qodercn')
 
+/** 本体 `qurwork`（magpie id `jet-hub-qurwork`）。2026-12-13 上游新增。 */
+export const JetHubQurworkPlugin = byId.get('jet-hub-qurwork')
+
 /** 本体 `raccoon`（magpie id `jet-hub-raccoon`）。 */
 export const JetHubRaccoonPlugin = byId.get('jet-hub-raccoon')
+
+/** 本体 `today`（magpie id `jet-hub-today`）。2026-12-13 上游新增，国内站。 */
+export const JetHubTodayPlugin = byId.get('jet-hub-today')
+
+/** 本体 `todayintl`（magpie id `jet-hub-todayintl`）。国际站，独立账号体系。 */
+export const JetHubTodayintlPlugin = byId.get('jet-hub-todayintl')
 
 /** 本体 `trae`（magpie id `jet-hub-trae`）。 */
 export const JetHubTraePlugin = byId.get('jet-hub-trae')

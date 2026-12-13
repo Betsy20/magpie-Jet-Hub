@@ -55,14 +55,30 @@ import { maskModelscopeKey } from './modelscope.js';
  */
 const KEY_PATTERN = /^ms-[A-Za-z0-9_-]{16,}$/;
 /** 账号 id / credentialRef 由 Key 尾段派生，使重复 Key 落到同一账号。 */
-export function modelscopeSlotNamesOf(apiKey) {
+export function modelscopeSlotNamesOf(apiKey, region) {
     const tail = apiKey.slice(-8);
+    /**
+     * ⚠️ **国内站保持旧形态（存量兼容）**，国际站加 `-intl` / `_INTL` 后缀。
+     *
+     * 两个理由：
+     * 1. 存量账号的 id / credentialRef 已落盘，改形态会让它们变成「新账号」
+     *    （旧条目变孤儿、模型选择器里那条账号消失）；
+     * 2. **同一个 Key 在两站必须是两个账号**（两站额度桶不同）。若 id 不含站点，
+     *    先加国内再加国际会命中「重复 Key 复用」分支 ⇒ 国际站账号**永远加不进去**。
+     */
+    const isIntl = region === 'intl';
     return {
-        id: `${MODELSCOPE.id}-${tail.toLowerCase()}`,
+        id: isIntl
+            ? `${MODELSCOPE.id}-${tail.toLowerCase()}-intl`
+            : `${MODELSCOPE.id}-${tail.toLowerCase()}`,
         // ⚠️ 前缀必须是 `MODELSCOPE` —— `jet-hub-store.ts` 的
         // `REF_PREFIX_TO_PROVIDER` 按它反推 provider，漏登记会让
         // `MODELSCOPE_ACCOUNT_*` 的账号在 `state.json` 缺失时**静默消失**。
-        refName: `MODELSCOPE_ACCOUNT_${tail.toUpperCase()}`,
+        // ⚠️ 国际站也必须保持 `MODELSCOPE_ACCOUNT_` 前缀 —— `REF_PREFIX_TO_PROVIDER`
+        //    按前缀反推 provider，换前缀会让该账号在 `state.json` 缺失时静默消失。
+        refName: isIntl
+            ? `MODELSCOPE_ACCOUNT_${tail.toUpperCase()}_INTL`
+            : `MODELSCOPE_ACCOUNT_${tail.toUpperCase()}`,
     };
 }
 /**
@@ -88,7 +104,17 @@ export async function handleModelscopeRpc(ctx, pool, method, payload) {
                     return fail('API Key 形状不对（应以 ms- 开头、至少 20 位；'
                         + '可在 https://modelscope.cn/my/myaccesstoken 生成）');
                 }
-                const { id, refName } = modelscopeSlotNamesOf(apiKey);
+                /**
+                 * ⚠️ **非法 region 必须报错，不能静默落国内**（对抗审计 P2，2026-12-04）。
+                 *
+                 * 静默回退的后果是「用户以为自己加的是国际站，实际加的是国内站」——
+                 * 面板上看不出差别，直到第一条请求 401。
+                 */
+                if (req.region !== undefined && req.region !== 'cn' && req.region !== 'intl') {
+                    return fail('站点参数只能是「国内」或「国际」');
+                }
+                const region = req.region === 'intl' ? 'intl' : 'cn';
+                const { id, refName } = modelscopeSlotNamesOf(apiKey, region);
                 // ⚠️ 重复 Key 必须**复用**同一账号：同 Key 加两次会让用户误以为是
                 // 两个独立额度桶，实际请求仍会打到同一份额度上（并在限额时一起被跳过）。
                 if (pool.listAccountsByProvider(MODELSCOPE.id).some((a) => a.id === id)) {
@@ -96,11 +122,14 @@ export async function handleModelscopeRpc(ctx, pool, method, payload) {
                 }
                 const nickname = typeof req.nickname === 'string' && req.nickname.trim().length > 0
                     ? req.nickname.trim()
-                    : `ModelScope ${apiKey.slice(-6)}`;
+                    // ★ 默认昵称带站点标记：两站都能用同一个 Key，卡片上不标就分不清谁是谁（对抗审计 P2）
+                    : `ModelScope ${apiKey.slice(-6)}${region === 'intl' ? '（国际）' : ''}`;
                 await ctx.credentials.set(credentialRef(refName), JSON.stringify({
                     // ⚠️ 字段名必须是 `access_token`（AccountPool 身份反查用，见 modelscope.ts）。
                     access_token: apiKey,
                     nickname,
+                    // ★ 站点写进凭据：adapter / credits / checkin 都从这里取 host
+                    ...region === 'intl' ? { region } : {},
                 }));
                 await pool.addAccount({
                     id,
@@ -128,12 +157,23 @@ export async function handleModelscopeRpc(ctx, pool, method, payload) {
                 const old = pool.listAccountsByProvider(MODELSCOPE.id).find((a) => a.id === req.accountId);
                 if (!old)
                     return fail(`未找到账号 ${req.accountId}`);
-                const { id, refName } = modelscopeSlotNamesOf(apiKey);
+                /**
+                 * ⚠️ **必须按该账号自己的站点算 id**：国际账号（id 以 `-intl` 结尾）若按国内
+                 * 口径计算会得到另一个 id ⇒ 命中「id 变了」分支 ⇒ 删旧建新（用户看到账号换了）。
+                 */
+                const editRegion = req.accountId.endsWith('-intl') ? 'intl' : 'cn';
+                const { id, refName } = modelscopeSlotNamesOf(apiKey, editRegion);
                 if (id === req.accountId) {
                     // ⚠️ 同一条 Key：只刷新凭据内容，**不动**账号（否则会先删后建、
                     //    期间面板上的这条账号会短暂消失，用户可能重复点击）。
                     await ctx.credentials.set(credentialRef(refName), JSON.stringify({
                         access_token: apiKey,
+                        /**
+                         * ★ **必须带 region**（issue #215，正向审计 P1-1）。
+                         * `credentials.set` 是**整值替换**：漏掉这个键 = 把国际账号
+                         * 静默退回国内站（现象是「改完 Key 就 401 / 目录变国内」）。
+                         */
+                        ...editRegion === 'intl' ? { region: 'intl' } : {},
                         // ⚠️ 昵称**沿用旧的**：改 Key 不该顺手把用户起的名字冲掉。
                         nickname: typeof old.nickname === 'string' && old.nickname.length > 0
                             ? old.nickname
@@ -152,6 +192,9 @@ export async function handleModelscopeRpc(ctx, pool, method, payload) {
                 }
                 await ctx.credentials.set(credentialRef(refName), JSON.stringify({
                     access_token: apiKey,
+                    // ★ 换 Key 分支同样必须带 region（新 id 带 `-intl`，凭据里却没 region ⇒
+                    //   「账号属于国际站、请求却打国内站」，是最难查的一种半改状态）
+                    ...editRegion === 'intl' ? { region: 'intl' } : {},
                     // ⚠️ 昵称**继承旧的**（含用户手改过的），别让改 Key 顺手改名。
                     nickname: typeof old.nickname === 'string' && old.nickname.length > 0
                         ? old.nickname
@@ -186,7 +229,12 @@ export async function handleModelscopeRpc(ctx, pool, method, payload) {
 }
 /** 供单测用：判断一个 ref 是否是本 provider 的账号 ref。 */
 export function isModelscopeAccountRef(ref) {
-    return /^MODELSCOPE_ACCOUNT_[0-9A-Za-z]+$/.test(ref);
+    /**
+     * ⚠️ 国际站账号 ref 带 `_INTL` 后缀（`MODELSCOPE_ACCOUNT_<TAIL>_INTL`，见
+     * `modelscopeSlotNamesOf`）—— 正则漏了它的表现是「该 ref 不被认作本 provider 账号」，
+     * 在合并导入 / 占用检查里被当成陌生 ref。
+     */
+    return /^MODELSCOPE_ACCOUNT_[0-9A-Za-z]+(_INTL)?$/.test(ref);
 }
 export { parseModelscopeCredential };
 //# sourceMappingURL=modelscope-rpc.js.map

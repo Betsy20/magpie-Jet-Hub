@@ -52,7 +52,7 @@
 import { modelscopeHeaders } from './modelscope.js';
 import { modelscopeDailyGrantExpiry } from './modelscope-checkin.js';
 import { roundCredits } from './credits.js';
-import { MODELSCOPE } from './modelscope-product.js';
+import { modelscopeSiteOf, MODELSCOPE } from './modelscope-product.js';
 /** 保留魔粒的小数部分；不是有限非负数时返回 `undefined`（表示「读不到」）。 */
 function readAmount(value) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
@@ -81,11 +81,14 @@ export async function fetchModelscopeBalanceDetailed(credential, product = MODEL
     }
     let response;
     try {
-        response = await fetch(product.balanceUrl, {
+        // ★ host 按**账号站点**解析（一个 provider 双站，issue #215）
+        response = await fetch(modelscopeSiteOf(credential?.region).balanceUrl, {
             method: 'GET',
             headers: {
                 ...modelscopeHeaders(apiKey, 'application/json'),
-                referer: 'https://www.modelscope.cn/my/overview',
+                // ★ Referer 也按站点（issue #215，正向审计 P1-2）：写死 `.cn` 会让国际站
+                //   看到一个「从国内站来的」来源；本仓未知它是否校验 referer，故按站给最稳。
+                referer: `${modelscopeSiteOf(credential?.region).siteBase}/my/overview`,
             },
             signal: AbortSignal.timeout(product.balanceTimeoutMs),
             redirect: 'error',
@@ -100,7 +103,7 @@ export async function fetchModelscopeBalanceDetailed(credential, product = MODEL
     }
     const text = await response.text().catch(() => '');
     if (response.status === 401) {
-        return { balance: null, error: 'API Key 无效或已失效（魔搭返回 401），请到 modelscope.cn 重新生成访问令牌' };
+        return { balance: null, error: `API Key 无效或已失效（魔搭返回 401），请到 ${modelscopeSiteOf(credential?.region).siteBase.replace('https://www.', '')} 重新生成访问令牌` };
     }
     let body;
     try {
@@ -117,7 +120,7 @@ export async function fetchModelscopeBalanceDetailed(credential, product = MODEL
         //    是端点侧拒绝（常见于账号未完善个人信息/未实名）。
         return {
             balance: null,
-            error: `魔搭未返回魔粒余额。若该账号刚注册，可能需要先在 modelscope.cn 完善个人信息并实名认证（平台规则：魔粒需个人信息完善后方可使用）`,
+            error: `魔搭未返回魔粒余额。若该账号刚注册，可能需要先在 ${modelscopeSiteOf(credential?.region).siteBase.replace('https://www.', '')} 完善个人信息并实名认证（平台规则：魔粒需个人信息完善后方可使用）`,
         };
     }
     const total = readAmount(body.data?.total_balance);
@@ -168,7 +171,8 @@ export async function fetchModelscopeBalanceDetailed(credential, product = MODEL
         }];
     // 余额是聚合标量，发放记录不能证明某笔还有多少剩余。
     const dailyGrantExpiresAt = available > 0
-        ? await modelscopeDailyGrantExpiry(apiKey).catch(() => undefined)
+        // ★ 站点随账号（一个 provider 双站，issue #215）
+        ? await modelscopeDailyGrantExpiry(apiKey, Date.now(), credential?.region).catch(() => undefined)
         : undefined;
     return {
         balance: {

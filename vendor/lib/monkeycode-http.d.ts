@@ -39,5 +39,8 @@
  * 只实现适配器真正用到的 Response 表面（`ok` / `status` / `headers` / `body` /
  * `text()`）；响应体流式桥接，不预先缓冲。
  */
-export declare function monkeycodeDirectFetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
+export declare function monkeycodeDirectFetch(input: string | URL | Request, init?: RequestInit, context?: {
+    channel?: string;
+    accountId?: string;
+}): Promise<Response>;
 //# sourceMappingURL=monkeycode-http.d.ts.map

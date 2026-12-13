@@ -69,6 +69,8 @@ export interface MonkeycodeCreditsDeps {
     readonly fetchImpl?: typeof fetch;
     /** 非致命问题（如订阅档位读取失败）的提示出口。 */
     readonly warn?: (message: string) => void;
+    /** 账号 id（仅国际版 monkeycodeintl 按账号选择代理用；国内版 monkeycode 恒直连）。 */
+    readonly accountId?: string;
 }
 /**
  * 该失败是「会话还没生效」（401/403），而不是真的出错。

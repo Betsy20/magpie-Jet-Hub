@@ -39,6 +39,7 @@
  *
  * @module src/modelscope.ts
  */
+import { type ModelscopeRegion } from './modelscope-product.js';
 /** 一份可持久化的魔搭凭据。 */
 export interface ModelscopeCredential {
     /**
@@ -49,6 +50,14 @@ export interface ModelscopeCredential {
     access_token: string;
     /** 展示名。 */
     nickname?: string;
+    /**
+     * ★ **该账号所属站点**（issue #215）：`'cn'` 国内（缺省）/ `'intl'` 国际。
+     *
+     * ⚠️ **缺省必须按国内处理**：存量凭据里没有这个字段，缺省成国际会让所有老账号
+     * 升级后立刻打到 `.ai` 并 401（静默）。
+     * ⚠️ 它决定**推理/目录/余额/签到**四条 URL 的 host，别在别处再硬编码 host。
+     */
+    region?: 'cn' | 'intl';
     /**
      * 毫秒时间戳字符串（若上游给出过有效期）。
      *
@@ -129,10 +138,15 @@ export declare function maskModelscopeKey(key: string | undefined | null): strin
  * @param accept  `'application/json'`（列举模型）或 `'text/event-stream'`（对话）。
  */
 export declare function modelscopeHeaders(apiKey: string, accept?: 'application/json' | 'text/event-stream'): Record<string, string>;
-/** 对话端点全 URL。 */
-export declare function modelscopeChatUrl(product?: import("./modelscope-product.js").ModelscopeProduct): string;
-/** 模型目录端点全 URL。 */
-export declare function modelscopeModelsUrl(product?: import("./modelscope-product.js").ModelscopeProduct): string;
+/**
+ * 对话端点全 URL。
+ *
+ * ⚠️ host 来自**账号的站点**（`modelscopeSiteOf(region)`），不是 `product.baseUrl` ——
+ * 后者是历史字段（保留作国内站默认值），一个 provider 双站后**必须按账号解析**。
+ */
+export declare function modelscopeChatUrl(product?: import("./modelscope-product.js").ModelscopeProduct, region?: ModelscopeRegion): string;
+/** 模型目录端点全 URL（host 同样按账号站点解析）。 */
+export declare function modelscopeModelsUrl(product?: import("./modelscope-product.js").ModelscopeProduct, region?: ModelscopeRegion): string;
 /**
  * 归一化模型 id。
  *

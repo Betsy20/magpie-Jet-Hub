@@ -49,7 +49,7 @@ import { LlmAdapter } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm';
 import type { Context } from '@deepseek-ai/cordis';
 import type { AccountPool } from './account-pool.js';
-import { type ModelscopeErrorInfo, type ModelscopeErrorKind, type ModelscopeProduct } from './modelscope-product.js';
+import { type ModelscopeErrorInfo, type ModelscopeErrorKind, type ModelscopeProduct, type ModelscopeRegion } from './modelscope-product.js';
 /** 目录条目（远端与兜底共用的输出形状）。 */
 export interface ModelscopeCatalogEntry {
     id: string;
@@ -61,7 +61,7 @@ export interface ModelscopeCatalogEntry {
 /** 清空目录缓存（RPC 的「刷新目录」与单测隔离用）。 */
 export declare function clearModelscopeCatalogCache(): void;
 /** 远端目录拉取（注入以便单测离线）。 */
-export type ModelscopeCatalogFetcher = (apiKey: string, signal?: AbortSignal) => Promise<Response>;
+export type ModelscopeCatalogFetcher = (apiKey: string, signal?: AbortSignal, region?: ModelscopeRegion) => Promise<Response>;
 /** 拉目录时的凭据提供者（返回 undefined 表示无可用账号）。 */
 export type ModelscopeCredentialProvider = () => Promise<{
     apiKey: string;
@@ -174,11 +174,16 @@ export declare const MODELSCOPE_RETIRED_MODEL_IDS: ReadonlySet<string>;
  * （opencode 的真机事故 2026-10-02：没有超时 → `listModels` 永不返回 →
  * **模型列表与徽标同时空白**）。有超时则超时后回退兜底表，UI 立刻可用。
  */
-export declare function loadModelscopeCatalog(fetchCatalog: ModelscopeCatalogFetcher, apiKey: string, ttlMs?: number, signal?: AbortSignal): Promise<readonly ModelscopeCatalogEntry[]>;
+export declare function loadModelscopeCatalog(fetchCatalog: ModelscopeCatalogFetcher, apiKey: string, ttlMs?: number, signal?: AbortSignal, region?: ModelscopeRegion): Promise<readonly ModelscopeCatalogEntry[]>;
 /** 一个可发起请求的槽（账号）。 */
 export interface ModelscopeSlot {
     readonly id: string;
     readonly apiKey: string;
+    /**
+     * ★ 该账号所属站点（issue #215）。缺省 `'cn'` —— 存量账号凭据里没有这个字段，
+     * 缺省成国际会让升级后所有老账号立刻打到 `.ai` 并 401。
+     */
+    readonly region?: ModelscopeRegion;
 }
 export interface ModelscopeAdapterOptions {
     /**

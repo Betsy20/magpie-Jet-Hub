@@ -160,7 +160,10 @@ export const DSH_PROVIDERS = [
   'qiniu',
   'qoder',
   'qodercn',
+  'qurwork',
   'raccoon',
+  'today',
+  'todayintl',
   'trae',
   'workbuddy',
   'zcode',
@@ -207,7 +210,12 @@ const NAMES = {
   qiniu: 'Qiniu (七牛云)',
   qoder: 'Qoder (国际版)',
   qodercn: 'Qoder (中国版)',
+  // 2026-12-13 上游 0.3.0-rc.1 新增（QuWork，网页登录 + OpenAI 兼容网关）。
+  qurwork: 'QuWork',
   raccoon: 'Raccoon (商汤)',
+  // 2026-12-13 上游 0.3.0-rc.1 新增（Today 国内站 / 国际站两个独立账号体系）。
+  today: 'Today (国内版)',
+  todayintl: 'Today (国际版)',
   trae: 'TRAE (字节)',
   workbuddy: 'WorkBuddy (国际版)',
   zcode: 'ZCode (智谱)',
@@ -253,6 +261,12 @@ const FALLBACK_MODELS = {
   'astudio/xopdsv4flash0731in': { name: 'AStudio · DeepSeek V4 Flash' },
   'modelscope/deepseek-ai/DeepSeek-V4.1-Flash': { name: 'ModelScope · DeepSeek V4.1 Flash' },
   'raccoon/sn-deepseek-v4-1-flash-1017': { name: 'Raccoon · DeepSeek V4.1 Flash' },
+  // 2026-12-13 上游 0.3.0-rc.1 新增：QuWork 的兜底取它 OpenAI 兼容网关里最便宜的那档
+  // （`QURWORK_FALLBACK_MODELS`，`qurwork-product.ts`），Today 两站取
+  // `TODAY_KNOWN_MODELS` 的第一条（`today-product.ts`）。
+  'qurwork/deepseek-flash': { name: 'QuWork · DeepSeek V4.1 Flash' },
+  'today/deepseek-v4.1-flash': { name: 'Today · DeepSeek V4.1 Flash' },
+  'todayintl/deepseek-v4.1-flash': { name: 'Today 国际 · DeepSeek V4.1 Flash' },
   'opencode/deepseek-v4.1-flash-free': { name: 'OpenCode · DeepSeek V4.1 Flash (free)' },
   'cline/cline-pass/deepseek-v4.1-flash': { name: 'Cline · DeepSeek V4.1 Flash' },
   'minimaxintl/MiniMax-M3': { name: 'MiniMax 国际 · M3' },

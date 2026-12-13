@@ -16,7 +16,8 @@
  * 复用的是 `src/sse.ts` 的三个工具函数（`readWithIdleTimeout` / `resolveToolPairing` /
  * `normalizeToolArguments` / `isTruncatedArguments`）——它们处理的是 OpenAI 协议层的通用陷阱。
  */
-import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { ToolCallId } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog, isCatalogFreshFor } from './model-catalog.js';
 import { reasoningRankOf } from './reasoning-ladder.js';
@@ -42,7 +43,7 @@ import { reportLedgerAccount } from './token-ledger.js';
 import { planSessionTitleThinking } from './session-title.js';
 // ⚠️ `detail` 那条腿**只留一份实现**（`openai-compat.ts`）：本仓库 6 份同义的
 // `errorDetail` 各写一条判据必然漂移（IKLBSH A1）。
-import { detailFieldText } from './openai-compat.js';
+import { carriesOffloadedImage, detailFieldText, OFFLOADED_IMAGE_TEXT } from './openai-compat.js';
 /** 本适配器注册的 provider 路由名。 */
 export const PROVIDER = 'trae';
 /**
@@ -231,6 +232,17 @@ function streamErrorCode(code) {
         return CONTEXT_WINDOW_EXCEEDED_CODE;
     if (code === 1005 || code === 4008)
         return 'QUOTA_EXCEEDED';
+    /**
+     * ★ `4027` = 工具定义不合规（`tools.N.function.parameters must be a JSON Schema of type object`）
+     * —— **确定性失败**，重试必然同样失败（GitHub #221）。
+     *
+     * 归进 `SERVER` 的代价不是「多等 6 次」：`dsh-peak-gate` 默认对 `SERVER` 重试，
+     * 实测同一个免费号被打了 **7 次一模一样的坏请求**（跨度 384s）——
+     * 本仓多处把「重复/并发请求踩风控 ⇒ 封号」当硬约束，所以这一格缺失
+     * 是把**请求级故障放大成账号级风险**。
+     */
+    if (code === 4027)
+        return 'INVALID_REQUEST';
     return 'SERVER';
 }
 /**
@@ -292,6 +304,14 @@ function userContentParts(content, imageUrls) {
             continue;
         }
         if (block.type === 'image') {
+            // ⚠️ 已折叠（image/offload）的图绝不能去查字节：它的字节可能已被截图清理
+            // 删除，读盘会抛 ATTACHMENT_NOT_FOUND 让整轮对话失败。改为占位文本下发，
+            // 与下方「字节解析不到」的 [image unavailable] 分支**同构**（同一形态已验证）。
+            if (block.offloaded === true) {
+                hasImage = true;
+                parts.push({ type: 'text', text: OFFLOADED_IMAGE_TEXT });
+                continue;
+            }
             hasImage = true;
             const url = block.attachment?.attachmentId === undefined
                 ? undefined
@@ -325,6 +345,12 @@ function collectImages(content, refs) {
             continue;
         const block = raw;
         if (block.type === 'image' && typeof block.attachment?.attachmentId === 'string') {
+            // ⚠️ 已折叠（image/offload）的图只以占位文本下发，字节可能已被清理
+            //（computer-use 的截图清理会删除它们）。若仍收集：① 字节已删时读盘抛
+            // ATTACHMENT_NOT_FOUND 让整轮失败；② 字节尚存时也会被原样重传，折叠
+            // 等于没生效。DSH 官方适配器同此纪律（先 projectOffloadedImages 再读）。
+            if (block.offloaded === true)
+                continue;
             refs.set(block.attachment.attachmentId, block.attachment);
             continue;
         }
@@ -376,7 +402,7 @@ function collectImages(content, refs) {
  * 空 Map **不能**降级为 undefined —— 那会让「图片存在但字节读取失败」的
  * `[image unavailable]` 占位符也被跳过，图片静默消失。
  */
-function serializeTraeMessages(messages, imageUrls) {
+export function serializeTraeMessages(messages, imageUrls) {
     const wire = [];
     // ⚠️ 先归一化 DSH 0.1.7 的消息形状（见 `message-shape.ts`）：0.1.7 把工具结果
     // 改为一等 `role:'tool'` 消息，不再有 `tool-result` 块。若不归一化，下面的
@@ -445,7 +471,13 @@ function serializeTraeMessages(messages, imageUrls) {
         // 图片由下面 `pendingToolImages` 挂到 `role:'tool'` **之后**；在这里一并收进来会把
         // 它们排到 tool 消息**之前**（成因见下 `deferred` 的注释与 4027 回归用例）。
         const outerContent = content.filter((block) => !(typeof block === 'object' && block !== null && block.type === 'tool-result'));
-        const parts = imageUrls === undefined ? undefined : userContentParts(outerContent, imageUrls);
+        // ⚠️⚠️ **`carriesOffloadedImage` 这个条件不是等效冗余**（P2-2，独立对抗审计）：
+        // 「全部图都被折叠」时 `collectImages` 收不到任何 ref ⇒ `imageUrls` 是
+        // `undefined` ⇒ 只看前一个条件就会发纯文本，而「折叠图 ⇒ 占位文本」的分支
+        // 永远执行不到 ⇒ 图被**无痕丢弃**。判据见 `openai-compat.ts`。
+        const parts = imageUrls === undefined && !carriesOffloadedImage(outerContent)
+            ? undefined
+            : userContentParts(outerContent, imageUrls ?? new Map());
         // ⚠️⚠️ **带工具结果时这条 user 消息必须延后到 `role:'tool'` 之后**：上游要求
         // tool 消息是「紧跟其 assistant `tool_calls` 的应答」，两者之间插任何消息
         // （哪怕只是本消息的正文或图片）都会被拒。
@@ -471,18 +503,39 @@ function serializeTraeMessages(messages, imageUrls) {
             // 丢弃孤儿工具结果：没有对应 tool_call 同样会被上游拒绝。
             if (!keepResultIds.has(String(result.toolCallId)))
                 continue;
-            const innerParts = imageUrls === undefined
+            /**
+             * ★★ 内层「全折叠」也要留占位（2026-12-11 独立对抗审计的残余缺口）。
+             *
+             * 修前判据只有 `imageUrls === undefined ? undefined : …`，而 `collectImages`
+             * 刻意跳过折叠图 ⇒ 工具结果里的图**全部**折叠时 `imageUrls` 是 `undefined`
+             * ⇒ `innerParts` 恒 `undefined` ⇒ 内层那条「折叠 ⇒ 占位文本」的分支
+             * （`userContentParts` 的递归）永远执行不到 ⇒ 模型收到 `(no output)`。
+             *
+             * ⚠️ trae 的**形态与另三家不同**（这里走 SOLO 转换、图片只取 `image_url`
+             * 进挂起表、文本另由 `contentToText` 取），所以不能照抄「join 所有 text」
+             * —— 那样会把**正常的**内层文本重复一遍。这里只在 `contentToText` 取不到
+             * 文本时，才用内层 parts 里的文本（折叠图的占位文本恰好只存在于内层 parts）。
+             */
+            const innerContent = Array.isArray(result.content) ? result.content : undefined;
+            const innerCarriesOffloaded = innerContent !== undefined && carriesOffloadedImage(innerContent);
+            const innerParts = innerContent === undefined || (imageUrls === undefined && !innerCarriesOffloaded)
                 ? undefined
-                : (Array.isArray(result.content) ? userContentParts(result.content, imageUrls) : undefined);
+                : userContentParts(innerContent, imageUrls ?? new Map());
             if (innerParts !== undefined) {
                 // 工具结果内嵌图片：该消息的 content 只能是字符串，图片挂到后续独立
                 // user 消息里（不能就地展开，否则违反 role:'tool' 的协议约束）。
                 pendingToolImages.push(...innerParts.filter((part) => part.type === 'image_url'));
             }
+            const innerText = (innerParts ?? [])
+                .filter((part) => part.type === 'text')
+                .map((part) => String(part.text))
+                .join('');
             wire.push({
                 role: 'tool',
                 tool_call_id: String(result.toolCallId),
-                content: contentToText(result.content) || (innerParts !== undefined ? TOOL_RESULT_IMAGE_TEXT : '(no output)'),
+                content: contentToText(result.content)
+                    || innerText
+                    || (innerParts !== undefined ? TOOL_RESULT_IMAGE_TEXT : '(no output)'),
             });
         }
         // 延后的正文/图片：排在 `role:'tool'` 之后（成因见上方 `deferred` 的注释）。
@@ -1316,7 +1369,8 @@ export class TraeAdapter extends LlmAdapter {
         // 一次性完成 OpenAI → SOLO 转换（含 messages 规范化、tools 序列化、
         // tool_choice 归一化、config_name 注入），并**按模型路由通道** ——
         // 同一模型只在列出它的通道里可调用（发错通道会得到流内 4001）。
-        const bodyObj = transformToSOLOBody(openaiBody, undefined, this.channelFor(options.model));
+        // ★ 第四参传 DSH 的会话 id（issue #218 ①：促销模型要求 **body** 里有 session_id）
+        const bodyObj = transformToSOLOBody(openaiBody, undefined, this.channelFor(options.model), options.sessionId);
         const body = JSON.stringify(bodyObj);
         // 4. 发送请求（401/403 时刷新一次凭据后重试）
         let response = await this.send(credential, body, options);

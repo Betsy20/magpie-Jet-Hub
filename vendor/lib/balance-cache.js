@@ -341,6 +341,11 @@ export function createBalanceCache(options) {
             }
             return out;
         },
+        async waitForPending(provider, accountIds) {
+            // 同步捕获全部目标的在途任务，避免逐个 await 时等到调用之后才开始的查询。
+            const pending = accountIds.map((id) => perAccount.get(keyOf(provider, id))?.waitForPending());
+            await Promise.all(pending);
+        },
         peek(provider, accountId) {
             return perAccount.get(keyOf(provider, accountId))?.peek()?.value;
         },

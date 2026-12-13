@@ -220,6 +220,49 @@ export declare function raccoonCredentialExpiresAtMs(credential: RaccoonCredenti
  */
 export declare function isRaccoonExpired(credential: RaccoonCredential): boolean;
 /**
+ * 从 JWT 读 `iat`（毫秒）。只用于**推算寿命**，读不到就返回 `undefined`。
+ */
+export declare function decodeJwtIatMs(token: string): number | undefined;
+/**
+ * ★★★ **该不该续期**：按**剩余寿命比例**提前，而不是「已过期才刷」（GitHub issue #219）。
+ *
+ * ## 为什么必须改成「提前」
+ *
+ * 报障者解码本机两个账号的 JWT 实测：**`access_token` 与 `refresh_token` 的
+ * `iat`/`exp` 完全一致**，寿命都是 **720h（30 天）**、**同一瞬间过期**。
+ *
+ * 而旧判据是「已过期才刷」（`isRaccoonExpired`，lead=0）—— 于是：
+ *
+ * | 时间 | 事件 |
+ * |---|---|
+ * | 登录当天 | 签发 720h token，exp = +30 天 |
+ * | 30 天里 | `isRaccoonExpired()` **恒 false** ⇒ `refreshAll` 每轮 `continue`，**refresh_token 一次没用过** |
+ * | 第 30 天 | access 到期，首次尝试续期 —— 但 refresh **同时也到期了** ⇒ `401 / 200003` |
+ *
+ * ⇒ **结构上没有任何时间窗**：只要两个 token 同寿命同到期，「过期才刷」永远赶不上。
+ * 用户侧表现是「用满 30 天必然要重登」，且**没有任何提前报错**。
+ *
+ * ⚠️ 旧注释写的「raccoon 的 access_token 寿命约 3 小时」**是错的**（实测 720h）——
+ * 那条错误假设直接导致了本次缺陷，已一并更正。
+ *
+ * ## 判据
+ *
+ * `now >= exp - lead`，其中 `lead = 寿命 × 20%`（720h ⇒ **提前 144h ≈ 6 天**），
+ * 并夹在 `[RACCOON_MIN_REFRESH_LEAD_MS, RACCOON_MAX_REFRESH_LEAD_MS]` 之间：
+ * - 短寿命凭据（若有）不会「一拿到就刷」；
+ * - 超长寿命凭据也不会等到最后一刻。
+ *
+ * 读不到 `iat`（非 JWT / 缺字段）⇒ 用**固定上限**兜底：宁可多刷一次，也不要再出现
+ * 「30 天后必死」这类**无窗口**失效。
+ */
+export declare function shouldRefreshRaccoon(credential: RaccoonCredential, now?: number): boolean;
+/** 提前续期的比例：寿命的 20%（720h ⇒ 144h）。 */
+export declare const RACCOON_REFRESH_LEAD_RATIO = 0.2;
+/** 提前量的下限：**不能**小于它，否则短寿命凭据会「一拿到就刷」。 */
+export declare const RACCOON_MIN_REFRESH_LEAD_MS: number;
+/** 提前量的上限：寿命读不到时的兜底（也是「不再出现无窗口失效」的保证）。 */
+export declare const RACCOON_MAX_REFRESH_LEAD_MS: number;
+/**
  * 凭据是否可静默续期。
  *
  * 判据是 `refresh_token` 非空 —— raccoon **有** refresh 端点

@@ -90,6 +90,7 @@ export declare class BuddyAuth extends Service {
     private active;
     constructor(ctx: Context, options?: {
         fetcher?: typeof fetch;
+        fetchFor?: (accountId: string) => typeof fetch;
         product?: BuddyProduct;
         serviceName?: string;
     });
@@ -183,6 +184,8 @@ export declare class BuddyAuth extends Service {
     private markCatalogIncomplete;
     /** 注入的 fetch（测试用）；默认为全局 fetch。 */
     private get fetchImpl();
+    /** 按账号解析 fetch：显式测试替身优先 > `fetchFor(accountId)` > 全局 `fetch`。 */
+    private fetcherForAccount;
 }
 /**
  * 构造腾讯系（buddy / workbuddy）适配器的 `refresh` 回调。

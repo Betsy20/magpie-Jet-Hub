@@ -11,6 +11,51 @@
 
 ## 1.0.0（未发布）
 
+- `feat(vendor)`: **同步上游到 `6e40c8e`（`0.3.0-rc.1`，182 个提交），接入 QuWork / Today 两站（家数 32 → 35）**。
+
+  `vendor/` 从 `3c99183` 升到 `6e40c8e940fd6f622e61a7504cf042262e656e63`：
+  `lib/` **1334 → 1431** 个文件（`.map` 666 → **714** 个 / 4.61 → **4.97 MiB**），
+  逐字节一致 **1418** 个、本仓补丁仍是 13 个文件 / 7 类。
+
+  - **新增 3 家真渠道**：`qurwork`（QuWork，网页登录 + OpenAI 兼容网关）、`today` 与
+    `todayintl`（Today 国内站 / 国际版，**独立账号体系**，两站共用一份图标）。上游
+    `PROVIDER_REGISTRY` 现在 35 个 id（`aggregate` 仍是有意不接的路由组）⇒ 真家 **35**。
+    9 处**功能性**同步点全改：`DSH_PROVIDERS` / `NAMES` / `FALLBACK_MODELS` / `index.mjs`
+    工厂导出 / `src/icons.mjs` 内联图标 / `snapshot-models.mjs` 显示名 / 两个测试常量 /
+    `README` 与 `docs/testing.md` 的家数。
+  - **图标直接取上游的 data URI**：Today 是 PNG、QuWork 是 SVG，上游
+    `plugin-src/client/provider-icons.js` 里现成有（`TODAY_ICON` / `QURWORK_ICON`），
+    原样内联，不手绘近似；Today 两站共用一张图，国际站套虚线地球环区分。
+  - **补丁重打只动了 6 个文件**：13 个补丁文件里，`leveldb-sstable.ts` /
+    `magicrew-browser-login.ts` / `magicrew-local-browser.ts` / `baizhi-rpc.ts` 这几处上游
+    0 次提交 ⇒ 对应 7 个产物逐字节未变，直接沿用；只有 `backup.*`（上游把它导出了
+    `identityKey`）、`gemini-oauth.*`（改用 `getChannelFetcher`）、`jet-hub-rpc.js`
+    （29 次提交）和 `types.d.ts`（7 次提交）按新产物手工重打。补丁语义一字未改
+    （常量拆段 / `keepDisabledModels` / 三态 `closeProvider ? true : 'keep'` /
+    `closeProvider?: boolean`），`PATCH_SHA256` 与 `verify-vendor.mjs` 的 EXPECT 数字已同步；
+    `node scripts/verify-vendor.mjs <upstream>` 全绿（1418 一致 + 13 补丁）。
+  - **上游 `tsc` 这次是干净的**（`npm install` 的 `&&` 链一次跑完、exit 0），不再需要
+    分步补跑 `copy-assets` / `client/build` / `sync-bootstrap-lib`。旧快照那条「125 条
+    `TS2345`」的欠账已在 0.3.0 修掉，`docs/vendor.md` 已按事实改写。
+  - **测试适配三处**：`t-rpc-cover` 的本体方法总数 117 → **133**（新增 today 两站 8 个、
+    `network.settings.*` 6 个、以及 `credits.claimTargets` / `provider.setClosedFollowsOrder`
+    等主 switch 方法），后两个按「交给 magpie 界面」逐条写进 `DELEGATED`；该测试的
+    解析器补上第三种写法 —— 上游 0.3.0 起 `network-settings-rpc.js` 不再用 `switch/case`，
+    改成「allow-list 数组 + `if (method === 'x')` 链」，且方法名带两级点
+    （`network.settings.get`），旧正则同时漏了这两点。`t-console-credits` 的源码切片
+    窗口不再写死 1200 字符（上游塞了三段长注释，`windowDays` 被挤出窗口 ⇒ 假红），
+    改成切到 handler 自己的 `return { ok: true, value }`。`t-new-account` 把三家的兜底 id
+    加进快照白名单。
+  - **三家暂无模型快照**：`page/models.js` 仍是 `1d12f80` 那次的产物（29 家 / 979 个模型），
+    `qurwork` / `today` / `todayintl` 只登记了兜底条目。拿到对应凭据后重跑
+    `scripts/snapshot-models.mjs`，并把 `t-new-account.mjs` 的 `SNAPSHOT_MISSING` 三条删掉。
+  - **seam 依赖跟到 0.3.0**：`@deepseek-ai/cordis` `^4.0.5 → ^4.2.0`，
+    `@deepseek-ai/dsh-{commands,credentials,llm}` `^0.2.1-rc.2 → ^0.3.0-rc.1`。
+    必须整组一起动：`dsh-commands@0.3.0-rc.1` 的 peer 要求 `cordis ~4.2.0`，而
+    `dsh-agent@0.2.1-rc.2` 的 peer 又钉死 `dsh-llm@0.2.1-rc.2`，只升一半会 ERESOLVE
+    （实测两次冲突）。换完 `node scripts/test-all.mjs` 仍是 38 通过 —— 顺带覆盖了
+    0.3.0 的 seam 契约。
+
 - `feat(vendor)`: **同步上游到 `3c99183`（`0.2.1-rc.5`，365 个提交），接入豆包 / AgnesCode 三家渠道（家数 29 → 32）**。
 
   `vendor/` 从 `1d12f80` 升到 `3c9918367baf7d26cc09528156c0afaf50849630`：

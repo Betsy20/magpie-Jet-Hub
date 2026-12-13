@@ -60,6 +60,7 @@
  * 确认（响应 `id !== null`），再补一次 `confirm` —— 这一步是 IDE 的行为，
  * 漏掉会让积分停在「待确认」而不入账。
  */
+import { getChannelFetcher } from './channel-http-client.js';
 import { signRequestHuawei } from './sign.js';
 /**
  * snap-access 网关基址。
@@ -501,7 +502,7 @@ function parseCreditBalance(metrics, packageEndDate) {
  *
  * 需要**失败原因**时用 {@link fetchCodeArtsAccountInfoDetailed}。
  */
-export async function fetchCodeArtsAccountInfo(credential, fetcher = fetch) {
+export async function fetchCodeArtsAccountInfo(credential, fetcher = getChannelFetcher('codearts')) {
     const result = await fetchCodeArtsAccountInfoDetailed(credential, fetcher);
     return result.ok ? result.info : null;
 }
@@ -512,7 +513,7 @@ export async function fetchCodeArtsAccountInfo(credential, fetcher = fetch) {
  * 签名错误或凭据过期，把它们统一压成一句笼统文案，会让用户与排查者都拿不到
  * 线索（本仓库在 `credits.ts` / `lobsterai-credits.ts` 都刻意保留原始错误消息）。
  */
-export async function fetchCodeArtsAccountInfoDetailed(credential, fetcher = fetch) {
+export async function fetchCodeArtsAccountInfoDetailed(credential, fetcher = getChannelFetcher('codearts')) {
     const url = `${CODEARTS_SNAP_ENGINE_URL}${CODEARTS_PACKAGE_INFO_PATH}`;
     const result = await signedSnapRequest('GET', url, credential, undefined, fetcher);
     if (!result.ok)
@@ -560,12 +561,12 @@ function parseActivity(item) {
  *
  * 需要**失败原因**时用 {@link fetchCodeArtsOpsActivitiesDetailed}。
  */
-export async function fetchCodeArtsOpsActivities(credential, fetcher = fetch) {
+export async function fetchCodeArtsOpsActivities(credential, fetcher = getChannelFetcher('codearts')) {
     const result = await fetchCodeArtsOpsActivitiesDetailed(credential, fetcher);
     return result.ok ? result.activities : null;
 }
 /** 查询活动列表，失败时保留底层原因。 */
-export async function fetchCodeArtsOpsActivitiesDetailed(credential, fetcher = fetch) {
+export async function fetchCodeArtsOpsActivitiesDetailed(credential, fetcher = getChannelFetcher('codearts')) {
     const url = `${CODEARTS_SNAP_ENGINE_URL}${CODEARTS_OPS_DELIVERY_PATH}?channel=${CODEARTS_OPS_CHANNEL}`;
     const result = await signedSnapRequest('GET', url, credential, undefined, fetcher);
     if (!result.ok)
@@ -614,7 +615,7 @@ export function findDailyCheckinActivity(activities) {
  * 该码必须如实判为 `already-claimed` 而不是 `failed` —— 否则用户重复点击会看到
  * 一个并不存在的故障。
  */
-export async function claimCodeArtsDailyCheckin(credential, fetcher = fetch) {
+export async function claimCodeArtsDailyCheckin(credential, fetcher = getChannelFetcher('codearts')) {
     const infoResult = await fetchCodeArtsAccountInfoDetailed(credential, fetcher);
     if (!infoResult.ok) {
         // 透传底层 code（401/403 ⇒ 凭据过期 ⇒ 上层可自愈重试；-1 ⇒ 网络/解析故障）。
@@ -703,7 +704,7 @@ export async function claimCodeArtsDailyCheckin(credential, fetcher = fetch) {
  * ⚠️ 网络/解析/非 2xx 一律归 `failed` 而不抛错：调用方（`llm-adapter.ts` 的
  * benefit 分支）只关心「领到了没有」，领不到就退回原有的去头降级。
  */
-export async function claimCodeArtsBenefit(credential, fetcher = fetch, 
+export async function claimCodeArtsBenefit(credential, fetcher = getChannelFetcher('codearts'), 
 /**
  * ⚠️ **必须接调用方的 signal**（2026-10-27 审计修）。
  *

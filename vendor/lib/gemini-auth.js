@@ -20,6 +20,7 @@ import { refreshAccountWithReconcile, shouldRefreshNow, syncAccountExpiry, } fro
 import { SerialQueue } from './serial-queue.js';
 import { GEMINI, GEMINI_OAUTH_TIMEOUT_MS, geminiAccountLabel, geminiCredentialExpiresAtMs, isGeminiRefreshable, parseGeminiCredential, } from './gemini.js';
 import { credentialFromGeminiGrant, fetchGeminiUserInfo, refreshGeminiCredential, startGeminiOAuthFlow, } from './gemini-oauth.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { geminiNetworkHint } from './gemini-proxy.js';
 /**
  * 把诊断提示接在一段文案后面（`undefined` 时不加任何东西）。
@@ -85,23 +86,23 @@ export class GeminiAuth extends Service {
         this.credentialRefName = product.defaultCredentialRef;
     }
     get fetchImpl() {
-        return this.options.fetchImpl ?? fetch;
+        return this.options.fetchImpl ?? getChannelFetcher('gemini');
     }
-    /**
-     * 取某账号的 fetcher（Gitee issue IKLTZ2）。
-     *
-     * ⚠️ **空账号 id = 直连**：`refresh()` 的单凭据兜底路径拿不到账号 id，
-     * 此时不查池（查了也是空）⇒ 退回全局 fetch。
-     *
-     * ⚠️ `fetchImpl`（单测替身）**优先**于 `fetchFor`：否则单测注入的替身会被
-     * 生产接线里的账号解析器顶掉，用例就测不到真正被调用的那条腿了。
-     */
     fetcherFor(accountId) {
         if (this.options.fetchImpl !== undefined)
             return this.options.fetchImpl;
         if (this.options.fetchFor !== undefined)
             return this.options.fetchFor(accountId);
-        return fetch;
+        return getChannelFetcher('gemini', accountId);
+    }
+    loginFetcherFor(accountId) {
+        if (this.options.fetchImpl !== undefined)
+            return this.options.fetchImpl;
+        if (this.options.loginFetchFor !== undefined)
+            return this.options.loginFetchFor(accountId);
+        if (this.options.fetchFor !== undefined)
+            return this.options.fetchFor(accountId);
+        return getChannelFetcher('gemini', accountId);
     }
     queueFor(refName) {
         let queue = this.refreshQueues.get(refName);
@@ -135,7 +136,7 @@ export class GeminiAuth extends Service {
      */
     async startLogin(options = {}) {
         const started = await startGeminiOAuthFlow({
-            fetcher: this.fetcherFor(options.accountId ?? ''),
+            fetcher: this.loginFetcherFor(options.accountId ?? ''),
             ...this.options.callbackPort === undefined ? {} : { callbackPort: this.options.callbackPort },
             // 身份正常情况下从令牌响应的 `id_token` 解出（零额外请求）；这里的
             // userinfo 只是兜底。**兜底失败必须留日志** —— 2026-10-03 用户报障

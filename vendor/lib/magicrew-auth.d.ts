@@ -170,6 +170,8 @@ export interface MagicrewRefreshState {
     refreshToken?: string;
     apiKey?: string;
     apiKeyExpiresAt?: number;
+    /** 当前状态绑定的账号 ID（用于按账号选择隔离出口代理）。 */
+    accountId?: string;
     /**
      * **上次写回失败时，凭据库里那条已被消费的旧 token**（`undefined` = 库与内存一致）。
      *
@@ -214,12 +216,15 @@ export interface MagicrewRefreshState {
  */
 export declare function createMagicrewRefreshOnce(deps: {
     fetchImpl?: typeof fetch;
+    fetchFor?: (accountId: string) => typeof fetch;
     product?: MagicrewProduct;
 }): (state: MagicrewRefreshState) => Promise<MagicrewGatewayKey | undefined>;
 /** `MagicrewAuth` 的注入项（测试全套可注入）。 */
 export interface MagicrewAuthOptions {
     readonly product?: MagicrewProduct;
     readonly fetchImpl?: typeof fetch;
+    /** 按账号解析隔离代理/直连 fetcher（优先级：fetchImpl > fetchFor(accountId) > global fetch）。 */
+    readonly fetchFor?: (accountId: string) => typeof fetch;
     /** 告警出口；缺省走 `ctx.logger?.warn`（单测注入以便断言「不许静默」）。 */
     readonly warn?: (message: string) => void;
     /**
@@ -317,6 +322,8 @@ declare module '@deepseek-ai/cordis' {
  */
 export declare class MagicrewAuth extends Service {
     readonly product: MagicrewProduct;
+    private readonly explicitFetchImpl;
+    private readonly fetchFor;
     private readonly fetchImpl;
     private readonly warnImpl;
     private readonly store;
@@ -495,7 +502,8 @@ export declare class MagicrewAuth extends Service {
      * ⚠️ 动态 `import()` 是刻意的：`magicrew-catalog.ts` 只在**真的拉目录**时才需要，
      * 而本文件在插件启动路径上。
      */
-    fetchCatalogModels(jwt: string, organizationCode: string): Promise<readonly import("./magicrew-catalog.js").MagicrewCatalogModel[]>;
+    private fetcherForAccount;
+    fetchCatalogModels(jwt: string, organizationCode: string, accountId?: string): Promise<readonly import("./magicrew-catalog.js").MagicrewCatalogModel[]>;
     /** 读当前凭据（账号池未提供 ref 时用默认 ref）。 */
     currentCredential(refName?: string): Promise<MagicrewCredential | undefined>;
     /** 凭据库：注入的替身优先，否则用宿主 `ctx.credentials`（与 `astudio-auth.ts:451` 同款）。 */

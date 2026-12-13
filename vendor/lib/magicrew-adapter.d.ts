@@ -61,6 +61,10 @@ export type MagicrewReadImage = (attachment: unknown) => Promise<{
 export interface MagicrewAdapterOptions {
     readonly product?: MagicrewProduct;
     readonly fetchImpl?: typeof fetch;
+    /** 按账号解析隔离代理/直连 fetcher（优先级：fetchImpl > fetchFor(accountId) > global fetch）。 */
+    readonly fetchFor?: (accountId: string) => typeof fetch;
+    /** 获取本次选中的账号 ID（供 fetchFor 惰性解析使用）。 */
+    readonly currentAccountId?: () => string | undefined;
     readonly warn?: (message: string) => void;
     readonly now?: () => number;
     readonly accountPool?: AccountPool;
@@ -82,6 +86,9 @@ export interface MagicrewAdapterOptions {
 }
 export declare class MagicrewAdapter extends LlmAdapter {
     private readonly product;
+    private readonly explicitFetchImpl;
+    private readonly fetchFor;
+    private readonly currentAccountIdImpl;
     private readonly fetchImpl;
     private readonly warnImpl;
     private readonly nowImpl;
@@ -149,6 +156,7 @@ export declare class MagicrewAdapter extends LlmAdapter {
      * 与 `opencode-adapter.ts:671` 的先例同形（独立 `AbortController` +
      * `AbortSignal.any` 合并调用方 signal + 超时后**抛出 controller 的 reason**）。
      */
+    private fetcherForCurrentAccount;
     private fetchChat;
     private requestBody;
     /**

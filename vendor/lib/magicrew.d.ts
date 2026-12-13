@@ -55,6 +55,10 @@ export interface MagicrewServiceOptions {
      */
     readonly auth?: MagicrewAuth;
     readonly fetchImpl?: typeof fetch;
+    /** 按账号解析隔离代理/直连 fetcher（优先级：fetchImpl > fetchFor(accountId) > global fetch）。 */
+    readonly fetchFor?: (accountId: string) => typeof fetch;
+    /** 获取本次选中的账号 ID（供 fetchFor 惰性解析使用）。 */
+    readonly currentAccountId?: () => string | undefined;
     readonly warn?: (message: string) => void;
     /**
      * 读图入口（`ctx.attachments.readImage` 的桥接）—— **必须能透到适配器**。
@@ -94,6 +98,9 @@ export interface MagicrewServiceOptions {
 export declare class MagicrewService {
     readonly product: MagicrewProduct;
     readonly adapter: MagicrewAdapter;
+    private readonly explicitFetchImpl;
+    private readonly fetchFor;
+    private readonly currentAccountIdImpl;
     private readonly fetchImpl;
     private readonly warnImpl;
     /** 注入的时钟；未注入时为 `undefined`（交给 `magicrewExpiry` 的 `Date.now()` 缺省）。 */
@@ -101,6 +108,7 @@ export declare class MagicrewService {
     /** 登录实现的宿主（`auth.ts` 的 `MagicrewAuth.login`）；本 service 只做薄委托。 */
     private readonly auth;
     constructor(options?: MagicrewServiceOptions);
+    private fetcherForAccount;
     /**
      * 从本机浏览器读取已登录的凭据（**不开窗口**）—— **薄委托**给
      * {@link MagicrewAuth.importFromLocalBrowser}。

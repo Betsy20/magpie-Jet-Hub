@@ -7,7 +7,8 @@
  * 端点：https://copilot.tencent.com/v2/chat/completions
  * 模型列表：静态默认（对齐 /v3/config craft agent models）+ 登录后的动态拉取
  */
-import { attributionHeaders, CONTEXT_WINDOW_EXCEEDED_CODE, isContextWindowExceededError, LlmAdapter, LlmError, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
+import { attributionHeaders, CONTEXT_WINDOW_EXCEEDED_CODE, isContextWindowExceededError, LlmAdapter, ReasoningEffortId, } from '@deepseek-ai/dsh-llm';
 import { createModelCatalog, isCatalogFreshFor } from './model-catalog.js';
 import { RemoteCatalogGate } from './remote-catalog-gate.js';
 import { broadcastCatalogChanged } from './catalog-broadcast.js';
@@ -17,7 +18,7 @@ import { HTTP_HEADER_DOMAIN, HTTP_HEADER_PRODUCT, HTTP_HEADER_PRODUCT_CODE, budd
 import { CODEBUDDY, resolveUserAgent } from './product.js';
 import { normalizeHarnessMessages } from './message-shape.js';
 import { projectRequestImage } from './image-budget.js';
-import { createBlankReasoningSuppressor, createDsmlMarkerNormalizer, createReasoningLoopDetector, fixDsmlMarkers, hasUsableToolName, classifyToolArguments, toolArgsInvalidBlocks, toolArgsInvalidIsSoleOutput, isProseTruncatedByStopString, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, splitThinkTaggedContent, stripBareThinkCloseTagIfEnabled, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled, toolArgsInvalidFailure } from './sse.js';
+import { collapseRepeatedToolName, createBlankReasoningSuppressor, createDsmlMarkerNormalizer, createReasoningLoopDetector, fixDsmlMarkers, hasUsableToolName, classifyToolArguments, toolArgsInvalidBlocks, toolArgsInvalidIsSoleOutput, isProseTruncatedByStopString, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, splitThinkTaggedContent, stripBareThinkCloseTagIfEnabled, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled, toolArgsInvalidFailure } from './sse.js';
 import { registerAdapterIdempotent, } from './llm-register-compat.js';
 import { reportLedgerAccount } from './token-ledger.js';
 import { planSessionTitleThinking } from './session-title.js';
@@ -30,7 +31,8 @@ import { planSessionTitleThinking } from './session-title.js';
 import { rewriteTencentContentFingerprints } from './openai-gateway/tencent-fingerprint.js';
 // ⚠️ `detail` 那条腿**只留一份实现**（`openai-compat.ts`）：本仓库 6 份同义的
 // `errorDetail` 各写一条判据必然漂移（IKLBSH A1）。
-import { detailFieldText, TOOL_RESULT_IMAGE_TEXT } from './openai-compat.js';
+import { carriesOffloadedImage, detailFieldText, OFFLOADED_IMAGE_TEXT, TOOL_RESULT_IMAGE_TEXT, } from './openai-compat.js';
+import { getChannelFetcher } from './channel-http-client.js';
 import { readCacheTokenCount } from './cache-token-count.js';
 // ⚠️ 原生搜索的错误码与错误类型从**契约文件**取（`native-search-contract.ts`）：
 //    取数虽已下沉到本适配器，但「同一种失败在任何渠道报同一个码」这条不能破 ——
@@ -214,7 +216,7 @@ function contentToText(content) {
  * system，这里是首条兜底）。两处各写各的，改一处不要顺手改另一处。
  */
 const LEADING_SYSTEM_PLACEHOLDER = 'You are a helpful assistant.';
-function serializeMessages(messages, imageUrls, provider) {
+export function serializeMessages(messages, imageUrls, provider) {
     const wire = [];
     // 工具结果内嵌图片（read_image 等）不能并入 `role:'tool'` 消息：OpenAI 兼容
     // 协议要求每条 tool 消息紧跟其 assistant tool_call，中间插入任何消息都会 400。
@@ -345,9 +347,18 @@ function serializeMessages(messages, imageUrls, provider) {
         // 图片静默消失；只有部分失败时（map 非空）才会出现占位符 —— 同一故障两种
         // 表现。保留空 Map 可让 `userContentParts` 统一产出占位符。
         const regularImageUrls = imageUrls;
-        const parts = regularImageUrls === undefined
+        /**
+         * ⚠️⚠️ **第二个条件 `carriesOffloadedImage` 不是等效冗余**（P2-2，独立对抗审计）。
+         *
+         * 整段历史的图**全部**被 `image/offload` 折叠时，`collectImages` 一个 ref 都
+         * 收不到（它刻意跳过折叠图）⇒ `imageUrls === undefined` ⇒ 只看第一个条件就会
+         * 走纯文本路径，而 `userContentParts` 里「折叠图 ⇒ 占位文本」的分支
+         * **永远执行不到** ⇒ 图被**无痕丢弃**（模型连「有张图被省略」都不知道）。
+         * 判据与说明见 `openai-compat.ts` 的 `carriesOffloadedImage`。
+         */
+        const parts = regularImageUrls === undefined && !carriesOffloadedImage(regular)
             ? undefined
-            : userContentParts(regular, regularImageUrls);
+            : userContentParts(regular, regularImageUrls ?? new Map());
         // ⚠️⚠️ **两条互斥分支**（Issue IKLIFH 的落点）：
         //
         // | 本条形态                | 处置                                                  |
@@ -419,8 +430,20 @@ function serializeMessages(messages, imageUrls, provider) {
             // 图片挂起到其后的 user 消息 —— 与原实现相比，这里补上了递归分支，
             // 否则图片会被 contentToText 静默丢弃（只留元数据文本）。
             let resultText = '(no output)';
-            if (regularImageUrls !== undefined && Array.isArray(result.content)) {
-                const resultParts = userContentParts(result.content, regularImageUrls);
+            if ((regularImageUrls !== undefined
+                || (Array.isArray(result.content) && carriesOffloadedImage(result.content)))
+                && Array.isArray(result.content)) {
+                /**
+                 * ★★ 内层「全折叠」也要留占位（2026-12-11 独立对抗审计的残余缺口）。
+                 *
+                 * `regularImageUrls` 就是 `imageUrls`（见上方赋值处），而 `collectImages`
+                 * 刻意跳过折叠图 ⇒ 工具结果里的图**全部**折叠时它是 `undefined`
+                 * ⇒ 内层「折叠 ⇒ 占位文本」的分支（`userContentParts` 的递归）永远执行不到
+                 * ⇒ 模型收到 `(no output)`，真相是「输出里有一张图被省略」。
+                 *
+                 * 与共享实现（`openai-compat.ts`）及 `lobsterai` / `trae` 三处**同口径**。
+                 */
+                const resultParts = userContentParts(result.content, regularImageUrls ?? new Map());
                 if (resultParts !== undefined) {
                     pendingToolImages.push(...resultParts.filter((part) => part.type !== 'text'));
                     const joined = resultParts
@@ -1558,6 +1581,176 @@ function errorDetail(body) {
  */
 const GATEWAY_PROMPT_TOO_LONG = /\bprompt\s+is\s+too\s+long\b[\s\S]{0,40}?\b\d[\d,]*\s+tokens?\s*>/i;
 /**
+ * ★★★ **还原网关 JSON 的 HTML 转义**（GitHub issue #212）。
+ *
+ * 腾讯网关是 Go 服务，`json.Marshal` 默认把 `<` `>` `&` 转义成 `\u003c` `\u003e` `\u0026`。
+ * 原始响应体里那条报文实际长这样（注意是**转义序列**，不是字面 `>`）：
+ *
+ *     {"code":11115,"msg":"prompt is too long: 100001 tokens \u003e 100000 maximum"}
+ *
+ * 而 `GATEWAY_PROMPT_TOO_LONG` 要求**字面 `>`** ⇒ 不命中 ⇒ 归成 `INVALID_REQUEST`。
+ * 后果不对称（见 `httpErrorCode` 的注释）：会话每轮报废，用户只能换 provider。
+ *
+ * ⚠️ 用户看到的提示却像是溢出 —— `errorDetail()` 走 `JSON.parse`，`\u003e` 会被解回 `>`。
+ * 「提示像溢出、系统当非法请求」是最容易把排查带偏的一格。
+ */
+export function unescapeGatewayJson(body) {
+    if (!body.includes('\\u00'))
+        return body;
+    return body
+        .replace(/\\u003c/gi, '<')
+        .replace(/\\u003e/gi, '>')
+        .replace(/\\u0026/gi, '&');
+}
+/**
+ * 带**上限数字**的溢出报文 —— 用来区分「上下文窗口溢出」与「图片预算超限」。
+ *
+ * ⚠️ 必须在 `unescapeGatewayJson()` **之后**匹配（见上一条）。
+ */
+const GATEWAY_TOO_LONG_WITH_LIMIT = /\bprompt\s+is\s+too\s+long\b[\s\S]{0,40}?\b\d[\d,]*\s+tokens?\s*>\s*([\d,]+)\s*maximum/i;
+/**
+ * 腾讯网关**单次请求的图片视觉 token 预算**（不是上下文窗口）。
+ *
+ * 依据：同一会话纯文本 prompt 到 345,687 token 仍被接受，而 `src/product.ts` 给该模型声明
+ * 1,000,000 窗口 ⇒ `100000` 只能是**图片侧预算**；`100001` 是 `limit + 1` 的常量哨兵。
+ *
+ * ⚠️ **不要从 `@deepseek-ai/dsh-llm` import `IMAGE_OFFLOAD_REQUIRED_CODE`**：
+ * 本仓 peer 允许 `^0.1.2`，那些版本没有该导出，而 **ESM 命名导入缺失是加载期 SyntaxError**
+ * （整个 jet hub 挂掉）。跨版本协议常量**写死**更安全。
+ */
+export const IMAGE_REQUEST_BUDGET_TOKENS = 100_000;
+/** 与宿主协议对齐的字面量（写死理由见上一条注释）。 */
+const IMAGE_OFFLOAD_REQUIRED_CODE = 'IMAGE_OFFLOAD_REQUIRED';
+/**
+ * 折叠后**保留**的安全图片张数。
+ *
+ * 推导：单张按 `DEFAULT_IMAGE_PIXEL_BUDGET / 410`（最坏折算）≈ 1561 视觉 token
+ * ⇒ 10 万预算约 64 张；折半取 32 留文本侧余量，下限 8 张。
+ * ⇒ 每次折叠后 `retained` 必然**下降**（收敛，不会无限重试）。
+ */
+const IMAGE_SAFE_COUNT = 32;
+/** 统计历史里**仍然存在**的图片块（按 `attachmentId` 去重，与 `collectImages` 同口径）。 */
+function retainedImageCount(messages) {
+    const seen = new Set();
+    for (const message of messages) {
+        if (typeof message !== 'object' || message === null)
+            continue;
+        const content = message.content;
+        if (!Array.isArray(content))
+            continue;
+        for (const raw of content) {
+            if (typeof raw !== 'object' || raw === null)
+                continue;
+            const block = raw;
+            if (block.type !== 'image')
+                continue;
+            /**
+             * ⚠️⚠️ **已折叠的图不算「还会发出去」**（issue #212 作者真机实测，seq 17024-17038）。
+             *
+             * 图片折叠插件(`dsh-compaction-image-offload`)折一张图的方式是**给块打
+             * `offloaded: true`**，块本身**仍留在 messages 里**（DSH 在下发前用
+             * `projectOffloadedImages` 换成占位文本）。若这里不跳过它：
+             *
+             * | seq | 事件 | 上报 retained | 折叠 |
+             * |---|---|---|---|
+             * | 17025 | 失败 | 45 | — |
+             * | 17026 | offload | — | 折 13 |
+             * | 17028 | 失败 | **仍 45** | — |
+             * | 17029 | offload | — | 又折 13 |
+             *
+             * ⇒ **数字纹丝不动 ⇒ 反复折同一批图，直到重试预算耗尽**。实测累计折了 47 张、数字没变。
+             *
+             * 一般化纪律：**「还要折几张」的判据必须与「DSH 实际下发的内容」一致**，
+             * 不能与「事件里的原始块」一致。
+             */
+            if (block.offloaded === true)
+                continue;
+            const id = block.attachment?.attachmentId;
+            if (typeof id === 'string')
+                seen.add(id);
+        }
+    }
+    return seen.size;
+}
+/**
+ * ★★★ **11133 的子原因之一：会话历史里的工具配对坏了**（GitHub issue #213）。
+ *
+ * ## 为什么必须单独认出来
+ *
+ * 报障者用真实凭据实测，`11133` 至少有**三个成因完全不同**的子原因：
+ *
+ * | 上游 msg | 真因 | 处置 |
+ * |---|---|---|
+ * | **`Invalid request parameters`** | **历史里 tool 配对坏了**（孤儿 tool 结果 / `tool_call_id` 不匹配 / 多轮中夹着孤儿） | **改历史（新建会话）** |
+ * | `the request parameters were rejected by the model provider` | `tool_calls[].function.name` 为空串 | 修序列化 |
+ * | `extError.code = model_param_invalid` | `reasoning_effort` 枚举非法 | 改参数 |
+ *
+ * ⇒ **不可合并判据**：前者的修法是「新建会话」，后两者改历史毫无用处。
+ * 故这里**只认五个词 `Invalid request parameters`**，不泛化到 11133 全体。
+ *
+ * ## 危害（作者的既有记录）
+ *
+ * 坏块一旦落进历史，**之后每轮都被拒**（历史每轮重放），而 `INVALID_REQUEST`
+ * 不在 `DEFAULT_RETRYABLE_CODES`、也不触发压缩 ⇒ 会话每轮报废，
+ * 用户看到的是上游原话「Invalid request parameters」⇒ 会去反复改代理、重登账号、换模型，**全是错方向**。
+ *
+ * ⇒ 本判据**不改变错误码**（`INVALID_REQUEST` 是对的：重试与压缩都救不了），
+ * 只把文案换成**可行动的**（新建会话 + 说明为什么每轮都会复发）。
+ */
+function historyCorruptFailure(productId, status, body) {
+    if (status !== 400)
+        return undefined;
+    const text = unescapeGatewayJson(body);
+    if (!/\b11133\b/.test(text))
+        return undefined;
+    // ⚠️ 只看这五个词：另外两支（name:'' / model_param_invalid）文案不同，处置也不同
+    if (!/Invalid request parameters/i.test(text))
+        return undefined;
+    return new LlmError(`${productId}: 会话历史里的工具调用记录不完整（工具结果找不到对应的调用），本轮请求被上游拒绝。`
+        + '请**新建会话**后重试 —— 原会话的坏记录会在每轮重放时再次触发，改配置/换账号都无效。', 'INVALID_REQUEST', { status });
+}
+/**
+ * ★★★ **图片预算超限**必须走 `IMAGE_OFFLOAD_REQUIRED`，不能混进压缩（issue #212）。
+ *
+ * 三条恢复通道各自的门禁：
+ *
+ * | 通道 | 门禁 |
+ * |---|---|
+ * | 自动重试 | `DEFAULT_RETRYABLE_CODES`（不含本码）|
+ * | 溢出压缩 `dsh-compaction-basic` | `code === CONTEXT_WINDOW_EXCEEDED` |
+ * | 图片折叠 `dsh-compaction-image-offload` | `code === IMAGE_OFFLOAD_REQUIRED` **且**带 `failure.offloadImages` |
+ *
+ * ⇒ 归成 `CONTEXT_WINDOW_EXCEEDED` 也救不了：窗口是 1M，压的却是那 10 万图片预算。
+ * ⇒ 无图（`retained === 0`）时返回 `undefined`，交给调用方按溢出处理 —— 至少让压缩试一次。
+ */
+function imageOffloadFailure(productId, status, body, messages) {
+    if (status !== 400)
+        return undefined;
+    const matched = GATEWAY_TOO_LONG_WITH_LIMIT.exec(unescapeGatewayJson(body));
+    if (matched === null)
+        return undefined;
+    const limit = Number(String(matched[1]).replace(/,/g, ''));
+    if (limit !== IMAGE_REQUEST_BUDGET_TOKENS)
+        return undefined;
+    const retained = retainedImageCount(messages);
+    /**
+     * ⚠️⚠️ **到了安全线就停手，不要叠着折**（issue #212 作者真机实测）。
+     *
+     * 第一版写成「超了就砍到 32，已在阈值内则折半」⇒ 45 张一路折成 32→16→8→4→2→1→**0**，
+     * **视觉上下文全废、请求仍然失败**。折叠**不是无损**：被折的图对模型**永久不可见**，
+     * 只剩一段带本地路径的占位文本。
+     *
+     * ⇒ 只处理「明显超预算」；真到安全线以内还被拒，说明问题不在图片（多半是文本侧），
+     * 此时归 `CONTEXT_WINDOW_EXCEEDED` 交压缩才是对的。
+     */
+    if (retained <= IMAGE_SAFE_COUNT)
+        return undefined;
+    const offloadImages = retained - IMAGE_SAFE_COUNT;
+    return new LlmError(`${productId}: 本会话历史里还有 ${retained} 张图片，超出网关单次请求的图片预算`
+        + `（${IMAGE_REQUEST_BUDGET_TOKENS} 视觉 token，与上下文窗口无关）。`
+        + `请先折叠 ${offloadImages} 张再重试（/compact，或让图片折叠插件自动处理）。`, IMAGE_OFFLOAD_REQUIRED_CODE, { status, offloadImages });
+}
+/**
  * 漏判为什么必须修（后果是**不对称**的）：
  *
  * - `INVALID_REQUEST` **不在** harness 的 `DEFAULT_RETRYABLE_CODES`
@@ -1577,7 +1770,10 @@ function httpErrorCode(status, body) {
     if (status === 400) {
         // 先判上下文超限，再退回通用 INVALID_REQUEST。
         // 两条判据：harness 的通用分类器 + 本仓库补的网关措辞（见上）。
-        if (isContextWindowExceededError(body) || GATEWAY_PROMPT_TOO_LONG.test(body)) {
+        // ⚠️ 必须用**还原转义后**的报文：网关把 `>` 转义成 `\u003e`，对原始 body 跑正则恒不命中
+        // （issue #212 实测：字面 `>` → true、`\u003e` → false）⇒ 溢出被误报成 INVALID_REQUEST。
+        const unescaped = unescapeGatewayJson(body);
+        if (isContextWindowExceededError(body) || GATEWAY_PROMPT_TOO_LONG.test(unescaped)) {
             return CONTEXT_WINDOW_EXCEEDED_CODE;
         }
         return 'INVALID_REQUEST';
@@ -1694,6 +1890,14 @@ function userContentParts(content, imageUrls) {
             continue;
         }
         if (block.type === 'image') {
+            // ⚠️ 已折叠（image/offload）的图绝不能去查字节：它的字节可能已被截图清理
+            // 删除，读盘会抛 ATTACHMENT_NOT_FOUND 让整轮对话失败。改为占位文本下发，
+            // 与下方「字节解析不到」的 [image unavailable] 分支**同构**（同一形态已验证）。
+            if (block.offloaded === true) {
+                hasImage = true;
+                parts.push({ type: 'text', text: OFFLOADED_IMAGE_TEXT });
+                continue;
+            }
             hasImage = true;
             const url = block.attachment?.attachmentId === undefined
                 ? undefined
@@ -1751,6 +1955,12 @@ function collectImages(content, refs) {
             continue;
         const block = raw;
         if (block.type === 'image' && typeof block.attachment?.attachmentId === 'string') {
+            // ⚠️ 已折叠（image/offload）的图只以占位文本下发，字节可能已被清理
+            //（computer-use 的截图清理会删除它们）。若仍收集：① 字节已删时读盘抛
+            // ATTACHMENT_NOT_FOUND 让整轮失败；② 字节尚存时也会被原样重传，折叠
+            // 等于没生效。DSH 官方适配器同此纪律（先 projectOffloadedImages 再读）。
+            if (block.offloaded === true)
+                continue;
             refs.set(block.attachment.attachmentId, block.attachment);
             continue;
         }
@@ -1908,8 +2118,30 @@ export class BuddyAdapter extends LlmAdapter {
      * @param credential - `resolveCredentialFor` 的返回值（本方法自己收窄）。
      * @param signal - 取消信号（调用方传多 query 的 batch signal）。
      */
+    /** 按账号取 fetch：显式单测 `fetchImpl` 优先 > `fetchFor(accountId)` > 渠道隔离直连 `channelFetch`。 */
+    fetcherForAccount(accountId) {
+        if (this.options.fetchImpl !== undefined)
+            return this.options.fetchImpl;
+        const effectiveAccountId = accountId ?? this.options.accountIdOverride ?? '';
+        if (this.options.fetchFor !== undefined) {
+            return this.options.fetchFor(effectiveAccountId);
+        }
+        return getChannelFetcher(this.product.id, effectiveAccountId);
+    }
+    /** @deprecated 请优先通过 `fetcherForAccount` 使用；保留字段兼容单测内部访问。 */
     async searchOnce(query, credential, signal) {
-        return await performBuddySearch(query, credential, signal, this.product);
+        let searchAccountId = this.options.accountIdOverride ?? '';
+        if (searchAccountId === '' && this.options.fetchFor !== undefined && this.options.accountPool !== undefined) {
+            const token = typeof credential?.access_token === 'string'
+                ? credential.access_token
+                : '';
+            if (token.length > 0) {
+                searchAccountId = await this.options.accountPool
+                    .findAccountIdByCredential(this.product.id, token)
+                    .catch(() => '');
+            }
+        }
+        return await performBuddySearch(query, credential, signal, this.product, this.fetcherForAccount(searchAccountId));
     }
     /**
      * 该模型此刻是否**免费**（消耗 0 积分）。
@@ -2739,7 +2971,7 @@ export class BuddyAdapter extends LlmAdapter {
             //   不带该字段 → prompt_tokens=8027, prompt_cache_hit_tokens=0,    credit=0.34
             //   带该字段   → prompt_tokens=8027, prompt_cache_hit_tokens=7808, credit=0.02
             // 仅此一个字段的差异，费用差约 17 倍。同 key 重复请求稳定命中同一前缀。
-            prompt_cache_key: this.sessionId,
+            prompt_cache_key: options.sessionId ?? this.sessionId,
         };
         if (tools !== undefined && tools.length > 0)
             bodyObj.tools = tools;
@@ -2818,7 +3050,7 @@ export class BuddyAdapter extends LlmAdapter {
             bodyObj.max_tokens = maxTokens;
         const body = JSON.stringify(bodyObj);
         // 4. 发送请求（401/403 时刷新当前账号一次，仍失败则换号重试）
-        let response = await this.send(credential, body, options);
+        let response = await this.send(credential, body, options, currentAccountId);
         if (!response.ok && (response.status === 401 || response.status === 403)) {
             // ⚠️ 腾讯侧的安全策略拦截（`code:11140`）**也回 HTTP 403**。实测确认它是
             // **账号级**拦截（同一请求体在池里 7 个账号上「2 通 4 拦 1 限流」），因此
@@ -2928,7 +3160,7 @@ export class BuddyAdapter extends LlmAdapter {
             }
             if (refreshedCredential !== undefined && refreshedCredential.access_token.length > 0) {
                 credential = refreshedCredential;
-                response = await this.send(credential, body, options);
+                response = await this.send(credential, body, options, currentAccountId);
                 if (response.ok) {
                     yield* this.consumeSse(response, options, currentAccountId);
                     return;
@@ -2964,7 +3196,7 @@ export class BuddyAdapter extends LlmAdapter {
                     rotated = true;
                     credential = next.credential;
                     currentAccountId = next.entry.id;
-                    response = await this.send(credential, body, options);
+                    response = await this.send(credential, body, options, currentAccountId);
                     if (response.ok) {
                         yield* this.consumeSse(response, options, currentAccountId);
                         return;
@@ -3149,7 +3381,7 @@ export class BuddyAdapter extends LlmAdapter {
                         triedPolicy.add(next.entry.id);
                         credential = next.credential;
                         currentAccountId = next.entry.id;
-                        response = await this.send(credential, body, options);
+                        response = await this.send(credential, body, options, currentAccountId);
                         if (response.ok) {
                             yield* this.consumeSse(response, options, currentAccountId);
                             return;
@@ -3312,7 +3544,7 @@ export class BuddyAdapter extends LlmAdapter {
                         + `${waitMs}ms 后**在本账号**重试（第 ${attempt + 1}/${BUDDY_SATURATION_MAX_RETRIES} 次）`
                         + `—— 不换号、不写限流标记：饱和是模型级，池里其它账号会撞同一堵墙`);
                     await sleepMs(waitMs);
-                    response = await this.send(credential, body, options);
+                    response = await this.send(credential, body, options, currentAccountId);
                     if (response.ok) {
                         yield* this.consumeSse(response, options, currentAccountId);
                         return;
@@ -3460,7 +3692,7 @@ export class BuddyAdapter extends LlmAdapter {
                     tried.add(next.entry.id);
                     credential = next.credential;
                     currentAccountId = next.entry.id;
-                    response = await this.send(credential, body, options);
+                    response = await this.send(credential, body, options, currentAccountId);
                     if (response.ok) {
                         yield* this.consumeSse(response, options, currentAccountId);
                         return;
@@ -3531,6 +3763,14 @@ export class BuddyAdapter extends LlmAdapter {
                     //    途中**中断**，池里其余可用账号一个都试不到。
                     if (!isRateLimited(errorText, response.status)) {
                         // 新账号失败但不是限流：按原错误分类抛出，不要再吞成"均受限"
+                        // ★ 历史工具配对损坏 ⇒ 可行动文案（issue #213，码仍为 INVALID_REQUEST）
+                        const rotationCorrupt = historyCorruptFailure(this.product.id, response.status, errorText);
+                        if (rotationCorrupt !== undefined)
+                            throw rotationCorrupt;
+                        // ★ 图片预算超限必须走 IMAGE_OFFLOAD_REQUIRED（否则三条恢复通道全绕过，issue #212）
+                        const rotationOffload = imageOffloadFailure(this.product.id, response.status, errorText, options.messages);
+                        if (rotationOffload !== undefined)
+                            throw rotationOffload;
                         throw new LlmError(`${this.product.id}: ${errorDetail(errorText)}`, httpErrorCode(response.status, errorText), { status: response.status });
                     }
                     // ⑤ 仍是限流 → 继续下一轮（重置时间已在上方记录）。
@@ -3550,13 +3790,21 @@ export class BuddyAdapter extends LlmAdapter {
                 }
                 throw new LlmError(`${this.product.id}: 模型 ${options.model} 所有账号均受限，请稍后再试`, 'QUOTA_EXCEEDED');
             }
+            // ★ 单账号路径同样要判历史损坏（issue #213）
+            const singleCorrupt = historyCorruptFailure(this.product.id, response.status, errorText);
+            if (singleCorrupt !== undefined)
+                throw singleCorrupt;
+            // ★ 单账号路径同样要判：换号路径漏了这条，单账号用户就再也拿不到图片折叠信号（issue #212）
+            const singleOffload = imageOffloadFailure(this.product.id, response.status, errorText, options.messages);
+            if (singleOffload !== undefined)
+                throw singleOffload;
             throw new LlmError(`${this.product.id}: ${errorDetail(errorText)}`, httpErrorCode(response.status, errorText), { status: response.status });
         }
         // 5. 消费 SSE 流
         yield* this.consumeSse(response, options, currentAccountId);
     }
     /** 发起一次 chat 请求；网络失败映射为可重试的 TRANSPORT 错误。 */
-    async send(credential, body, options) {
+    async send(credential, body, options, accountId) {
         const headers = new Headers(attributionHeaders());
         headers.set('Authorization', `Bearer ${credential.access_token}`);
         headers.set('Accept', 'text/event-stream');
@@ -3734,7 +3982,8 @@ export class BuddyAdapter extends LlmAdapter {
         // 但 Headers 键大小写不敏感，set 能正常覆盖）。
         headers.set('User-Agent', resolveUserAgent(this.product, options.model));
         try {
-            return await this.fetchImpl(`${this.product.endpoint}/v2/chat/completions`, {
+            const activeFetcher = this.fetcherForAccount(accountId);
+            return await activeFetcher(`${this.product.endpoint}/v2/chat/completions`, {
                 method: 'POST',
                 headers,
                 body,
@@ -4024,7 +4273,8 @@ export class BuddyAdapter extends LlmAdapter {
                         // 直接覆盖会把首个分片解析出的真实工具名清空，导致
                         // `unknown tool ""`。只有非空名字才允许更新。
                         if (typeof call.function?.name === 'string' && call.function.name.length > 0) {
-                            block.name = call.function.name;
+                            // ⚠️ 归一畸形重复名（GitHub #201）
+                            block.name = collapseRepeatedToolName(call.function.name);
                         }
                         const fragment = call.function?.arguments ?? '';
                         block.text += fragment;
@@ -4501,7 +4751,7 @@ const NATIVE_SEARCH_MAX_RESULTS = 8;
  * @param product - 产品配置（决定 `{endpoint}/agenttool/v1/search` 的前缀与错误文案里的 id）。
  * @throws {WebNativeError} 无可用账号 / 上游非 2xx / 响应无法解析 / 超时。
  */
-export async function performBuddySearch(query, credential, signal, product) {
+export async function performBuddySearch(query, credential, signal, product, fetcher) {
     const accessToken = typeof credential?.access_token === 'string'
         ? credential.access_token
         : '';
@@ -4515,7 +4765,7 @@ export async function performBuddySearch(query, credential, signal, product) {
     // ⚠️ 响应体先过 `asRecord`：上游返回 JSON `null` 时直接读 `.results` 会抛
     //    `TypeError: Cannot read properties of null`（对抗性审查 F2），
     //    而我们想要的是「响应无法解析」这条业务错误。
-    const json = await postBuddySearchJson(endpoint, body, accessToken, product, signal);
+    const json = await postBuddySearchJson(endpoint, body, accessToken, product, signal, fetcher);
     const results = asRecord(json)?.results;
     if (!Array.isArray(results)) {
         throw new WebNativeError(`${product.id} returned an unparseable search response: "results" is not an array.\n\n`
@@ -4555,12 +4805,12 @@ const NATIVE_SEARCH_TIMEOUT_MS = 20_000;
  * 错误语义对齐官方：**直接抛**（工具层不包装，由宿主 `toolErrorResult` 统一转
  * `isError`），且文案带排障指引（端点、下一步动作、给模型的约束）。
  */
-async function postBuddySearchJson(endpoint, body, accessToken, product, signal) {
+async function postBuddySearchJson(endpoint, body, accessToken, product, signal, fetcher = getChannelFetcher(product.id)) {
     const timeout = AbortSignal.timeout(NATIVE_SEARCH_TIMEOUT_MS);
     const composed = AbortSignal.any([signal, timeout]);
     let response;
     try {
-        response = await fetch(endpoint, {
+        response = await fetcher(endpoint, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${accessToken}`,
@@ -4654,6 +4904,21 @@ async function readBuddyErrorDetail(response) {
  * - **结构共享友好**：没变就返回**原对象**（`===` 可判），避免整棵 schema 深拷贝；
  * - `\0` 判断用**字符串里真有那两个字符**（反斜杠 + `0`），不是 `\u0000`。
  */
+/**
+ * 该值是否「形似一个 schema 节点」（用于识别 DSH authoring 裸属性表，GitHub #221）。
+ *
+ * 判据刻意收窄到「对象 + 至少一个 schema 标志键」：
+ * 裸属性表的每个值都是 `{type:'string'}` / `{enum:[…]}` / `{$ref:'…'}` 这种形态，
+ * 而合法 schema 的根部**不会**长这样（那个位置是 `properties`）。
+ */
+function isSchemaLikeNode(value) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value))
+        return false;
+    const node = value;
+    return 'type' in node || 'enum' in node || '$ref' in node || 'const' in node
+        || 'description' in node || 'properties' in node || 'items' in node
+        || 'oneOf' in node || 'anyOf' in node || 'allOf' in node;
+}
 export function sanitizeToolSchema(node, isRoot = true) {
     if (node === null || typeof node !== 'object' || Array.isArray(node))
         return node;
@@ -4701,7 +4966,47 @@ export function sanitizeToolSchema(node, isRoot = true) {
     ];
     const hasConstraint = CONSTRAINT_KEYS.some((key) => key in out);
     if (out.type === undefined && !hasConstraint) {
-        out = { ...out, type: 'object', properties: {} };
+        /**
+         * ★★★ **DSH authoring 裸属性表**（GitHub #221）：
+         * `{url:{type:'string'}, page:{type:'integer'}}` —— 根部**没有任何 schema 关键字**，
+         * 但每个值都是「形似 schema 节点」的对象。
+         *
+         * ⚠️ 这是真实会出现的形状，不是用户乱写：DSH 有两条注册入口 ——
+         * `defineTool()`（authoring 裸属性表，宿主会编译）与 `ctx.tools.register()`
+         * （**已编译的** JSON Schema，宿主原样投影）。凡是绕过前者、按前者习惯写的插件，
+         * 发到线上的就是这个裸表。
+         *
+         * 旧实现把它当成「空对象 schema」⇒ 补出 `properties: {}`、原参数留在根部成为
+         * **未知关键字** ⇒ 模型看到「这个工具不收参数」，调用必然缺参，而且**没有任何报错**。
+         * 故障从「响的」变成「哑的」。
+         *
+         * ⇒ 只在**根级**、且**每个值都形似 schema 节点**时搬运一次（判据保守：
+         * 合法 schema 的根部不会是这个形状，`properties` 才是这个位置）。
+         */
+        const entries = Object.entries(out);
+        const looksLikePropertyMap = isRoot && entries.length > 0
+            && entries.every(([key, value]) => !key.startsWith('$') && isSchemaLikeNode(value));
+        if (looksLikePropertyMap) {
+            const properties = {};
+            const required = [];
+            for (const [key, value] of entries) {
+                const node = value;
+                // authoring 写法把 `required: true` 放在**参数节点**上；合法 JSON Schema 的
+                // `required` 在**根部**且是字符串数组 ⇒ 提升并就地删掉，否则子 schema 里那个键非法。
+                if (node.required === true) {
+                    required.push(key);
+                    const { required: _drop, ...rest } = node;
+                    properties[key] = rest;
+                }
+                else {
+                    properties[key] = node;
+                }
+            }
+            out = { type: 'object', properties, ...required.length > 0 ? { required } : {} };
+        }
+        else {
+            out = { ...out, type: 'object', properties: {} };
+        }
     }
     // ① `type:'object'` 缺 `properties` → 补空对象（腾讯校验器要求键存在）。
     //

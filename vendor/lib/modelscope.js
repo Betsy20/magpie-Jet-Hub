@@ -39,7 +39,7 @@
  *
  * @module src/modelscope.ts
  */
-import { MODELSCOPE } from './modelscope-product.js';
+import { modelscopeSiteOf, MODELSCOPE } from './modelscope-product.js';
 /**
  * 解析凭据里的过期时刻（毫秒）。
  *
@@ -142,13 +142,18 @@ export function modelscopeHeaders(apiKey, accept = 'text/event-stream') {
         authorization: `Bearer ${apiKey}`,
     };
 }
-/** 对话端点全 URL。 */
-export function modelscopeChatUrl(product = MODELSCOPE) {
-    return `${product.baseUrl}${product.chatPath}`;
+/**
+ * 对话端点全 URL。
+ *
+ * ⚠️ host 来自**账号的站点**（`modelscopeSiteOf(region)`），不是 `product.baseUrl` ——
+ * 后者是历史字段（保留作国内站默认值），一个 provider 双站后**必须按账号解析**。
+ */
+export function modelscopeChatUrl(product = MODELSCOPE, region) {
+    return `${modelscopeSiteOf(region).baseUrl}${product.chatPath}`;
 }
-/** 模型目录端点全 URL。 */
-export function modelscopeModelsUrl(product = MODELSCOPE) {
-    return `${product.baseUrl}${product.modelsPath}`;
+/** 模型目录端点全 URL（host 同样按账号站点解析）。 */
+export function modelscopeModelsUrl(product = MODELSCOPE, region) {
+    return `${modelscopeSiteOf(region).baseUrl}${product.modelsPath}`;
 }
 /**
  * 归一化模型 id。

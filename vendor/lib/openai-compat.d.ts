@@ -33,12 +33,53 @@
  * - **残缺参数不补 `{}`**：那会伪造出合法外观，让 harness 报 schema 错误而非
  *   重试；正确做法是判 `max-tokens` 让 dsh 重试。
  */
-import { LlmError } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import type { StreamChunk } from '@deepseek-ai/dsh-llm';
 /** 将消息内容载荷展平为纯文本字符串。 */
 export declare function contentToText(content: unknown): string;
 /** 工具结果内嵌图片的载体文本（与 buddy / lobsterai 适配器同名同义）。 */
 export declare const TOOL_RESULT_IMAGE_TEXT = "Attached image(s) from tool result:";
+/**
+ * 已折叠（`image/offload`）图片在模型请求里的占位文本。
+ *
+ * DSH 的 `dsh-compaction-image-offload` 折叠旧图片时只给 image 块打
+ * `offloaded: true`，块本身仍留在 messages 里；配套的截图清理会把这些截图的
+ * 字节从磁盘删掉（前提是「已折叠 = 不会再读字节」）。
+ *
+ * 因此适配器**必须**把这类块当文本下发，绝不能去读它的字节 ——
+ * 读已删对象会抛 `ATTACHMENT_NOT_FOUND` 让整轮对话失败。
+ *
+ * ⚠️ 只留一份实现：四份 `userContentParts` 各写一条文案必然漂移，
+ * 与 `TOOL_RESULT_IMAGE_TEXT` 同一条纪律。
+ */
+export declare const OFFLOADED_IMAGE_TEXT = "[image omitted to fit request image limits; ask the user to re-attach it if needed]";
+/**
+ * 内容块里是否出现**已折叠**（`offloaded: true`）的图片（递归下钻 `tool-result`）。
+ *
+ * ## ⚠️ 为什么需要它（P2-2：占位文本曾经是**死代码**）
+ *
+ * 四份 `serializeMessages` 的「有没有图」判据原先都是
+ * 「`imageUrls !== undefined`」（openai-compat 那份还多一条 `image_url` 内联块），
+ * 而调用方建 Map 的前提是 `collectImages` **真的收进了 ref** —— 而
+ * `collectImages` 对已折叠的图**刻意跳过**（见它的注释：字节可能已被清理）。
+ *
+ * ⇒ **整段历史的图全部被折叠**时：`imageRefs.size === 0` ⇒ 调用方传
+ * `imageUrls === undefined` ⇒ 序列化器直接走纯文本路径 ⇒
+ * `userContentParts` 里那条「已折叠 ⇒ 占位文本」的分支**永远执行不到**。
+ * 结果：图被**无痕丢弃**，模型连「有张图被省略了」都不知道 —— 违反本仓库
+ * 「绝不静默丢弃」的纪律（同一纪律的其他落点：`[image unavailable]` 占位符、
+ * `resultText` 不得落到 `(no output)`）。
+ *
+ * ⇒ 判据改成「有映射表 **或** 内容里本来就带 `image_url` 块 **或** 出现折叠图」。
+ *
+ * ⚠️ 判据用 `=== true`（**严格**）：`offloaded` 是 DSH 打的布尔标记，truthy
+ * 的字符串 `'true'` 不表示已折叠 —— 按 truthy 判会把**活图**当折叠图丢掉
+ * （那是比原来更糟的方向）。由 `offloaded-image-guard.spec.ts` 的严格性用例锁死。
+ *
+ * ⚠️ 必须**递归**下钻 `tool-result`：内层折叠图走的也是同一批占位分支，只扫
+ * 顶层会让「工具返回的截图被折叠」这一格仍然静默丢图。
+ */
+export declare function carriesOffloadedImage(content: readonly unknown[]): boolean;
 /**
  * 把 harness 内容块转成 OpenAI 多模态 parts。
  *

@@ -189,6 +189,7 @@ export function sanitizeAutoCheckin(raw) {
         // 「默认保持打开状态」相反。`'false'` / `0` 这些非布尔值一律按打开处理 ——
         // 它们不是用户点出来的值。
         enabled: record.enabled !== false,
+        ...(record.onlyOpenProviders === true ? { onlyOpenProviders: true } : {}),
         ...(record.modelscopeEnabled === false ? { modelscopeEnabled: false } : {}),
         // ⚠️ **只有显式 `true` 才算打开**（默认关，见 `AutoCheckinDoc.zcodeEnabled`）：
         // 判据与上一格正好相反，不是笔误。`'true'` / `1` 这些「不是用户点出来的值」
@@ -522,6 +523,7 @@ class FileAutoCheckinStore {
         writeFileSync(tmp, JSON.stringify({
             schema: SCHEMA,
             enabled: doc.enabled,
+            onlyOpenProviders: doc.onlyOpenProviders,
             modelscopeEnabled: doc.modelscopeEnabled,
             zcodeEnabled: doc.zcodeEnabled,
             doubaoEnabled: doc.doubaoEnabled,
@@ -800,6 +802,7 @@ export function createAutoCheckin(deps) {
         const todayKey = `${today()}#`;
         return {
             enabled: doc.enabled,
+            onlyOpenProviders: doc.onlyOpenProviders === true,
             times: [...doc.times],
             jitterMinutes: doc.jitterMinutes,
             lastSlot: doc.lastSlot,
@@ -1013,6 +1016,21 @@ export function createAutoCheckin(deps) {
             }
             totals.claimed += summary.claimed;
             totals.totalCredit += summary.totalCredit;
+            /**
+             * ★★ **有新到账 ⇒ 立刻强刷该渠道的余额缓存**
+             *（2026-12-12 独立对抗审计 P2，issue #241 的另一半）。
+             *
+             * ⚠️ 判据与手动一键签到**逐字同构**：`summary.claimed > 0`
+             *   （`computeClaimSummary` 只数 `kind === 'claimed'` 的逐账号结果）。
+             * ⚠️ **fire-and-forget**：`void` + `catch`，理由见 `AutoCheckinDeps.refreshBalances`
+             *   的注释 —— 余额刷新失败/卡住绝不能拖住签到结果与水位线。
+             * ⚠️ 放在**累加之后**：`claimed` 是本次新增领取的权威计数，先读再决定要不要刷。
+             */
+            if (summary.claimed > 0) {
+                void Promise.resolve(deps.refreshBalances?.(provider)).catch((error) => {
+                    deps.warn?.(`[jet-hub] 自动签到后强刷 ${provider} 余额失败（不影响签到结果）：${String(error)}`);
+                });
+            }
             // ★ 按单位累加（2026-10-04）：`totalByUnit` 缺省时回落到「全部按积分」，
             //   兼容尚未上报该字段的旧宿主响应 —— 与 `coversToday` 的兜底同思路。
             const byUnit = summary.totalByUnit ?? { credit: summary.totalCredit, token: 0 };
@@ -1056,6 +1074,34 @@ export function createAutoCheckin(deps) {
                 unretryable.add(provider);
                 costlyFailed.add(provider);
             }
+        }
+        if (providers.length === 0 && doc.onlyOpenProviders === true && await deps.hasAccountCandidates?.() === true) {
+            // 有账号但都被 opt-in 条件筛掉：这是本轮正常终态，不是可恢复失败。
+            // 推进水位线，避免反复退避和面板停留上一轮旧结果。
+            const finishedSlot = targetSlot === '' ? doc.lastSlot : targetSlot;
+            doc = {
+                ...doc,
+                lastDate: today(),
+                lastSlot: finishedSlot,
+                pendingSlot: '',
+                providerSlots: prunedSlots,
+                lastResult: '没有已开启且存在启用账号的可签到渠道',
+                lastAt: now(),
+                channels,
+                dismissedRunAt: 0,
+            };
+            try {
+                await deps.store.save(doc);
+                dueFailures = 0;
+                lagAttempts = 0;
+                lagSince = 0;
+            }
+            catch (error) {
+                dueFailures += 1;
+                deps.warn?.(`[jet-hub] 自动签到零目标结果写入失败: ${String(error)}`);
+            }
+            deps.warn?.(`[jet-hub] 自动签到完成（${finishedSlot || today()}）：没有已开启且存在启用账号的可签到渠道`);
+            return;
         }
         if (providers.length === 0) {
             // 一个渠道都没有：没有可领的东西，也不该推进水位线（用户随时可能加账号）。
@@ -1337,6 +1383,16 @@ export function createAutoCheckin(deps) {
             //    删键等于抹掉用户的表态、退回「跟随 registry」，面板下次打开又会显示
             //    成「没设置过」，与本仓库「设置没生效看起来像保存成功」是同一类坑。
             const next = { ...doc, doubaoEnabled: enabled };
+            await deps.store.save(next);
+            doc = next;
+        },
+        async setOnlyOpenProviders(enabled) {
+            // opt-in：开才落 true，关闭删键（缺席 = false = 保留旧行为）。
+            const next = { ...doc };
+            if (enabled)
+                next.onlyOpenProviders = true;
+            else
+                delete next.onlyOpenProviders;
             await deps.store.save(next);
             doc = next;
         },

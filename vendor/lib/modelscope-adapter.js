@@ -45,7 +45,8 @@
  *
  * @module src/modelscope-adapter.ts
  */
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { LlmError } from './llm-error-compat.js';
 import { createModelCatalog } from './model-catalog.js';
 import { MODELSCOPE, MODELSCOPE_FALLBACK_MODELS, classifyModelscopeError, findModelscopeFallback, } from './modelscope-product.js';
 import { modelscopeChatUrl, modelscopeHeaders, normalizeModelscopeModelId } from './modelscope.js';
@@ -288,13 +289,18 @@ function fallbackCatalogEntries() {
  * （opencode 的真机事故 2026-10-02：没有超时 → `listModels` 永不返回 →
  * **模型列表与徽标同时空白**）。有超时则超时后回退兜底表，UI 立刻可用。
  */
-export async function loadModelscopeCatalog(fetchCatalog, apiKey, ttlMs = DEFAULT_CATALOG_TTL_MS, signal) {
-    const cached = catalogCache.get(apiKey);
+export async function loadModelscopeCatalog(fetchCatalog, apiKey, ttlMs = DEFAULT_CATALOG_TTL_MS, signal, region) {
+    /**
+     * ⚠️ 缓存键必须**带站点**：同一个 apiKey 在不同站会看到不同目录，
+     * 只按 apiKey 缓存会让「切站后仍看到上一站的模型」。
+     */
+    const cacheKey = `${region ?? 'cn'}\u0000${apiKey}`;
+    const cached = catalogCache.get(cacheKey);
     if (cached !== undefined && ttlMs > 0 && Date.now() - cached.at < ttlMs)
         return cached.entries;
     let entries;
     try {
-        const response = await fetchCatalog(apiKey, signal);
+        const response = await fetchCatalog(apiKey, signal, region);
         if (!response.ok)
             throw new Error(`HTTP ${response.status}`);
         const parsed = parseModelscopeCatalog(await response.json());
@@ -313,7 +319,7 @@ export async function loadModelscopeCatalog(fetchCatalog, apiKey, ttlMs = DEFAUL
     catch {
         entries = fallbackCatalogEntries();
     }
-    catalogCache.set(apiKey, { at: Date.now(), entries });
+    catalogCache.set(cacheKey, { at: Date.now(), entries });
     return entries;
 }
 /** 限流退避上限：服务端再狠也不让它单次阻塞超过 30 分钟。 */
@@ -506,7 +512,12 @@ export class ModelscopeAdapter extends LlmAdapter {
         }
         // ⚠️ **不要**在适配器上再 memoize 一份：那会让目录永不过期。
         // 刷新职责交给带 TTL 的 `loadModelscopeCatalog`。
-        const entries = await loadModelscopeCatalog(this.options.fetchRemoteCatalog, slot.apiKey);
+        /**
+         * ⚠️ **region 必须传满 5 参**（issue #215，正向审计 P0-2）：它是第 5 个形参，
+         * 漏传时 `fetchRemoteCatalog` 收到 `undefined` ⇒ 目录恒打国内站、缓存键恒 `cn`
+         * ——「切站不串目录」这条**永远不生效**，而参数可选 ⇒ **tsc 全绿**。
+         */
+        const entries = await loadModelscopeCatalog(this.options.fetchRemoteCatalog, slot.apiKey, undefined, undefined, slot.region);
         // 留给 `listAllModels()`（它必须同步返回）。只记远端**成功**的结果；
         // 兜底表已由 `loadModelscopeCatalog` 在失败时返回，记不记都一样。
         this.lastCatalog = entries;
@@ -722,7 +733,8 @@ export class ModelscopeAdapter extends LlmAdapter {
                 ? { reasoningEffort: String(options.reasoningEffort) }
                 : {},
         });
-        const response = await fetch(modelscopeChatUrl(this.product), {
+        // ★ 推理 host 按**该槽的站点**解析（一个 provider 双站，issue #215）
+        const response = await fetch(modelscopeChatUrl(this.product, slot.region), {
             method: 'POST',
             headers: modelscopeHeaders(slot.apiKey, 'text/event-stream'),
             body: JSON.stringify(payload),
