@@ -12,6 +12,13 @@ import { isolate, live, skipLive } from './_iso.mjs'
 
 const iso = isolate()
 
+/** 未来 20 天的周期结束时刻。
+ *
+ * ⚠ 夹具**不能写死日期**：原来这三处写的是 `2026-11-30 23:59:59`，
+ * 到 2026-12-13 就全变成「已过期」—— 有周期的配额被渲染期重算判成作废窗，
+ * `limit` / `used` 一并消失，三条断言集体假红。改用相对当前时间的未来值。
+ */
+const futureCycleEnd = () => new Date(Date.now() + 20 * 86400000).toISOString()
 const problems = []
 const ok = (cond, msg) => { if (!cond) problems.push(msg) }
 
@@ -473,7 +480,7 @@ if (live()) {
         // toMagpieUsage 判成 wallet（只报 `N left`、不画分母），那时 display/used
         // 本来就不该有 —— 那是另一条契约，见 t-usage.mjs 后面的钱包小节。
         cycleStartTime: '2026-11-01 00:00:00',
-        cycleEndTime: '2026-11-30 23:59:59',
+        cycleEndTime: futureCycleEnd(),
       }],
     },
     error: '本次查询失败，显示的是上一次成功读到的数据（可能已过期）',
@@ -909,7 +916,7 @@ if (live()) {
 
   // 反例：有周期的配额（WorkBuddy Free Plan）即便 total==remaining、used=0 也必须画进度条
   const uWb = one([{ name: 'Free Plan', unit: 'credits', remaining: 100, total: 100, used: 0, active: true,
-    cycleStartTime: '2026-11-01 00:00:00', cycleEndTime: '2026-11-30 23:59:59' }])
+    cycleStartTime: '2026-11-01 00:00:00', cycleEndTime: futureCycleEnd() }])
   ok(uWb.windows[0]?.limit === 100 && uWb.windows[0]?.balance === undefined,
     `有周期的 Free Plan（未使用）必须仍是配额，实际 limit=${JSON.stringify(uWb.windows[0]?.limit)}`)
 
@@ -1033,7 +1040,7 @@ if (live()) {
     balance: { total: 7200, packages: [
       { name: '会员积分', unit: 'credit', remaining: 0, total: 0, used: 0, active: true },
       { name: '赠送积分', unit: 'credit', remaining: 7200, total: 7200, used: 0, active: true,
-        cycleStartTime: '2026-11-01 00:00:00', cycleEndTime: '2026-11-30 23:59:59' },
+        cycleStartTime: '2026-11-01 00:00:00', cycleEndTime: futureCycleEnd() },
     ] },
   }, 'astudio')
   ok(empty.windows.length === 1 && !empty.windows.some((w) => String(w.name).includes('会员积分')),
