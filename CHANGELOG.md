@@ -11,6 +11,10 @@
 
 ## 1.0.0（未发布）
 
+- `fix(codearts)`: **模型目录拉取跳过已过期凭据并在失败时顺延账号池**（2026-12-12）。
+  `vendor/lib/service.js` 新增 `isCredentialExpired` 与 `collectUsableCredentials`（优先启用账号、
+  按 STS 三元组去重），让 `refreshModels` 顺序尝试可用凭据并保留最优 `lastCatalogOutcome`；
+  同时调整 `persistLogin` 为先 `addAccount` 后 `refreshModels`，避免前排过期账号卡死目录拉取。
 - `fix(auth)`: **回环 OAuth 新增远程粘贴回调登录入口，并修复 OfficeAce STS 过期误判与重登清熔断**（2026-12-11）。
   - 为 6 家本机回环回调渠道（`codearts` / `lobsterai` / `trae` / `gemini` / `accio` / `autoclawintl`）
     补充两屏 `type: 'oauth'` + `method: 'code'` 远程粘贴回调方法（`loopbackPasteMethod`），

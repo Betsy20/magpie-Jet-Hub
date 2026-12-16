@@ -63,6 +63,61 @@ function parseCredential(value) {
     }
 }
 /**
+ * 判断 CodeArts 凭据的 STS 是否已过期。
+ *
+ * 凭据体内的 `expires_at` 优先于账号池条目的 `expiresAt`（池值可能陈旧）；
+ * 两者都缺失或不可解析时不判过期（避免 fail-closed）。
+ */
+function isCredentialExpired(credential, entry, now = Date.now()) {
+    const credExp = CODEARTS_EXPIRY_ACCESSORS.expiresAtOf(credential);
+    if (credExp !== undefined)
+        return credExp <= now;
+    const entryExp = entry?.expiresAt;
+    if (typeof entryExp === 'number' && Number.isFinite(entryExp) && entryExp > 0)
+        return entryExp <= now;
+    return false;
+}
+/**
+ * 收集当前可用于拉取模型目录的 CodeArts 凭据列表：
+ * 跳过损坏/缺失/已过期的凭据，优先启用账号、其次停用账号，并按 STS 三元组去重。
+ */
+async function collectUsableCredentials(ctx, pool, now = Date.now()) {
+    const enabledFresh = [];
+    const disabledFresh = [];
+    for (const entry of pool.listAccountsByProvider('codearts')) {
+        let resolved;
+        try {
+            resolved = await ctx.credentials.resolve(credentialRef(entry.credentialRef));
+        }
+        catch {
+            continue;
+        }
+        if (!resolved)
+            continue;
+        const credential = parseCredential(resolved.value);
+        if (!credential?.access_key_id || !credential.secret_access_key)
+            continue;
+        if (isCredentialExpired(credential, entry, now))
+            continue;
+        const item = { id: entry.id, credential };
+        if (entry.enabled === false)
+            disabledFresh.push(item);
+        else
+            enabledFresh.push(item);
+    }
+    const ordered = [...enabledFresh, ...disabledFresh];
+    const seen = new Set();
+    const deduped = [];
+    for (const item of ordered) {
+        const key = `${item.credential.access_key_id}\u0000${item.credential.secret_access_key}\u0000${item.credential.security_token ?? ''}`;
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        deduped.push(item);
+    }
+    return deduped;
+}
+/**
  * CodeArts 登录服务：新式 IAM OAuth（ticket 流程回退）+ refresh_token 静默续期。
  *
  * ## ⚠️ 仅支持**账号池**（单凭据模式已移除）
@@ -200,14 +255,6 @@ export class CodeArtsAuth extends Service {
         const refName = options.refName ?? CODEARTS_CREDENTIAL_REF;
         const ref = credentialRef(refName);
         await this.ctx.credentials.set(ref, flow.access);
-        // 目录是账号无关的，登录后顺手刷新一次。
-        //
-        // ⚠️ **必须捕获拒绝**：这是 fire-and-forget 调用，未处理的 rejection 会冒泡成
-        // 进程级 unhandled rejection（测试里表现为「Errors 1 error」）。
-        // 刷新失败不影响登录结果 —— 目录下次仍会重新拉。
-        if (options.pool) {
-            void this.refreshModels(options.pool).catch(() => { });
-        }
         const credential = parseCredential(flow.access);
         // 多账号：accountId 提供时自动注册到 pool
         if (options.accountId && options.pool) {
@@ -222,6 +269,15 @@ export class CodeArtsAuth extends Service {
                 expiresAt: Number.isNaN(expiresAt) ? undefined : expiresAt,
                 refreshable: Boolean(credential?.refresh_token),
             });
+        }
+        // 目录是账号无关的，登录后顺手刷新一次。
+        // 放在 addAccount 之后，确保 refreshModels 能立即看到刚入库的账号。
+        //
+        // ⚠️ **必须捕获拒绝**：这是 fire-and-forget 调用，未处理的 rejection 会冒泡成
+        // 进程级 unhandled rejection（测试里表现为「Errors 1 error」）。
+        // 刷新失败不影响登录结果 —— 目录下次仍会重新拉。
+        if (options.pool) {
+            void this.refreshModels(options.pool).catch(() => { });
         }
         return {
             access: flow.access,
@@ -530,21 +586,60 @@ export class CodeArtsAuth extends Service {
     async refreshModels(pool) {
         if (!this.active)
             return [];
-        const credential = await this.firstUsableCredential(pool);
-        if (credential === undefined) {
-            // 无凭据 ⇒ 两个来源都没取到 ⇒ 不能判成「完整」（否则残缺目录永久固化）。
+        const candidates = await collectUsableCredentials(this.ctx, pool);
+        if (candidates.length === 0) {
+            // 无可用凭据 ⇒ 两个来源都没取到 ⇒ 不能判成「完整」（否则残缺目录永久固化）。
             if (this.lastCatalogOutcome !== undefined) {
                 this.lastCatalogOutcome.gatewayOk = false;
                 this.lastCatalogOutcome.builtinOk = false;
             }
             return [];
         }
-        const models = await fetchCodeArtsRemoteModels(credential, this.fetchImpl, this.lastCatalogOutcome);
-        if (models.length > 0) {
-            setMemoryCache(models);
-            saveModelsCache(models);
+        let bestModels = [];
+        let bestOutcome = { gatewayOk: false, builtinOk: false };
+        let bestScore = -1;
+        for (let i = 0; i < candidates.length; i++) {
+            if (!this.active)
+                return [];
+            const candidate = candidates[i];
+            const attemptOutcome = { gatewayOk: false, builtinOk: false };
+            const models = await fetchCodeArtsRemoteModels(candidate.credential, this.fetchImpl, attemptOutcome);
+            const hasCatalogModels = (attemptOutcome.gatewayOk || attemptOutcome.builtinOk)
+                && models.some((m) => m.windowOnly !== true);
+            if (hasCatalogModels) {
+                if (this.lastCatalogOutcome !== undefined) {
+                    this.lastCatalogOutcome.gatewayOk = attemptOutcome.gatewayOk;
+                    this.lastCatalogOutcome.builtinOk = attemptOutcome.builtinOk;
+                }
+                if (!this.active)
+                    return [];
+                setMemoryCache(models);
+                saveModelsCache(models);
+                return models;
+            }
+            const score = (attemptOutcome.gatewayOk ? 2 : 0)
+                + (attemptOutcome.builtinOk ? 2 : 0)
+                + (models.length > 0 ? 1 : 0);
+            if (score > bestScore) {
+                bestScore = score;
+                bestModels = models;
+                bestOutcome = attemptOutcome;
+            }
+            if (i + 1 < candidates.length) {
+                this.ctx.logger?.info?.(`[codearts] 账号 ${candidate.id} 拉取模型目录失败或为空，继续尝试下一个账号`);
+            }
         }
-        return models;
+        if (this.lastCatalogOutcome !== undefined) {
+            this.lastCatalogOutcome.gatewayOk = bestOutcome.gatewayOk;
+            this.lastCatalogOutcome.builtinOk = bestOutcome.builtinOk;
+        }
+        if (!this.active)
+            return [];
+        if (bestModels.length > 0) {
+            setMemoryCache(bestModels);
+            saveModelsCache(bestModels);
+        }
+        return bestModels;
     }
     /**
      * 最近一次 {@link refreshModels} 的各来源成败（issue IKJVTF，审计 I3）。
@@ -556,22 +651,13 @@ export class CodeArtsAuth extends Service {
      */
     lastCatalogOutcome;
     /**
-     * 取账号池里第一个**凭据可解析且含 AK/SK** 的账号凭据。
+     * 取账号池里第一个**凭据可解析、含 AK/SK 且未过期**的账号凭据（优先启用账号）。
      *
-     * 按 `readAccounts()` 的既有顺序（用户的 Jet Hub 拖拽顺序）遍历，短路返回。
-     * `getAvailableAccount` 不适合这里：它会按 `enabled` 与限流状态过滤，而
-     * 「拉模型目录」既不需要账号处于启用状态、也与限流无关。
+     * 按 `readAccounts()` 的既有顺序（用户的 Jet Hub 拖拽顺序）遍历，跳过已过期与不可解析凭据。
      */
     async firstUsableCredential(pool) {
-        for (const entry of pool.listAccountsByProvider('codearts')) {
-            const resolved = await this.ctx.credentials.resolve(credentialRef(entry.credentialRef));
-            if (!resolved)
-                continue;
-            const credential = parseCredential(resolved.value);
-            if (credential?.access_key_id && credential.secret_access_key)
-                return credential;
-        }
-        return undefined;
+        const candidates = await collectUsableCredentials(this.ctx, pool);
+        return candidates[0]?.credential;
     }
 }
 //# sourceMappingURL=service.js.map
