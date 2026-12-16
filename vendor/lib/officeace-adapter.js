@@ -27,6 +27,11 @@ import { isBasicCredentialRejection, noteOfficeaceRejection, noteOfficeaceSucces
 function basicAuthFingerprint(credential) {
     return `${credential.modelAppKey}\u0000${credential.modelAppSecret}\u0000${maasBaseUrlOf(credential)}`;
 }
+/** STS 是否已过期（用于区分「续期成功但 Basic 未变」与「STS 已过期导致续期失败、根本未向云侧重验」）。 */
+function isStsExpired(credential, now = Date.now()) {
+    const exp = typeof credential?.expiresAt === 'string' ? Date.parse(credential.expiresAt) : Number.NaN;
+    return Number.isFinite(exp) && exp <= now;
+}
 /**
  * 推理/探测该用哪个 host —— **必须优先用凭据里按账号下发的 `maasBaseUrl`**。
  *
@@ -355,11 +360,13 @@ export class OfficeAceAdapter extends LlmAdapter {
         const breaker = officeaceBreakerState(credential);
         if (breaker.open) {
             const minutes = Math.max(1, Math.ceil(breaker.remainingMs / 60000));
+            const stsExpired = isStsExpired(credential);
+            const guidance = stsExpired
+                ? '该账号的 STS 会话已过期（华为 OAuth 30 天上限），请重新登录该 OfficeAce 账号以刷新 STS 并重新激活云侧 MaaS 凭据（重登成功后会自动解除熔断）。'
+                : '⚠️ 这与额度无关，**不要**去解锁永久积分；若该账号长期未重登或 STS 已失效，重新登录刷新会话可重新激活云侧 MaaS 凭据，否则请到华为云控制台核对订阅。';
             throw new Error(`OfficeAce：该账号的 Basic 凭据已被华为 MaaS 连续拒绝 ${breaker.consecutive} 次`
                 + `（最近一次：${breaker.lastReason.slice(0, 120)}），`
-                + `已临时跳过本渠道，约 ${minutes} 分钟后自动重试。`
-                + '⚠️ 这与额度无关，**不要**去解锁永久积分；重新登录也改变不了'
-                + '（云侧下发的 `modelAppKey`/`modelAppSecret` 不会变）。');
+                + `已临时跳过本渠道，约 ${minutes} 分钟后自动重试。${guidance}`);
         }
         const controller = new AbortController();
         const onAbort = () => controller.abort();
@@ -587,6 +594,9 @@ export class OfficeAceAdapter extends LlmAdapter {
                         finalStatus = retry.status;
                         finalText = await retry.text().catch(() => '');
                     }
+                    else if (isStsExpired(renewed)) {
+                        renewal = 'sts-expired';
+                    }
                     else {
                         renewal = 'unchanged';
                     }
@@ -670,13 +680,17 @@ export class OfficeAceAdapter extends LlmAdapter {
                     + '仍被拒）⇒ 更可能是该账号的 MaaS 应用凭据或模型订阅在华为云侧被撤销，'
                     + '请在华为云控制台核对。';
             }
+            if (renewal === 'sts-expired') {
+                return '华为 APIG.1009：MaaS 侧不认这对 AppKey/AppSecret，且本次自动续期失败'
+                    + '（该账号的 STS / refresh_token 已过期，未能向云侧重新校验权限）。'
+                    + '请重新登录该 OfficeAce 账号以刷新 30 天会话并重新激活云侧 MaaS 凭据。';
+            }
             if (renewal === 'unchanged') {
                 return '华为 APIG.1009：MaaS 侧不认这对 AppKey/AppSecret。'
-                    + '本次**已经发起过续期**，但凭据里的 `modelAppKey`/`modelAppSecret`/推理网关'
-                    + '**一个都没变** —— 所以**重新登录 OfficeAce 改不了这个结果**'
-                    + '（重新登录只会换掉账号与 STS，Basic 这对 key 由云侧按账号下发）。'
-                    + '请到华为云控制台核对这个账号的 MaaS 应用凭据/模型订阅，或在 Jet Hub 里'
-                    + '删除该账号后用另一个华为云账号重新登录。';
+                    + '本次**已经发起过续期**，续期后凭据里的 `modelAppKey`/`modelAppSecret`/推理网关'
+                    + '均未变化 —— 可能是云侧暂时停用该凭据或未开通对应模型订阅。'
+                    + '可尝试重新登录 OfficeAce 以重新校验云侧权限与激活 MaaS 凭据，'
+                    + '或在华为云控制台核对该账号的订阅状态。';
             }
             return '华为 APIG.1009：MaaS 侧不认这对 AppKey/AppSecret。'
                 + `本次**没有续期**（未接入续期，或 ${status} 不是续期重试路径）⇒ 可先在 Jet Hub 的`

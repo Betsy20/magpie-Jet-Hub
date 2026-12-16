@@ -11,6 +11,20 @@
 
 ## 1.0.0（未发布）
 
+- `fix(codearts)`: **模型目录拉取跳过已过期凭据并在失败时顺延账号池**（2026-12-12）。
+  `vendor/lib/service.js` 新增 `isCredentialExpired` 与 `collectUsableCredentials`（优先启用账号、
+  按 STS 三元组去重），让 `refreshModels` 顺序尝试可用凭据并保留最优 `lastCatalogOutcome`；
+  同时调整 `persistLogin` 为先 `addAccount` 后 `refreshModels`，避免前排过期账号卡死目录拉取。
+- `fix(auth)`: **回环 OAuth 新增远程粘贴回调登录入口，并修复 OfficeAce STS 过期误判与重登清熔断**（2026-12-11）。
+  - 为 6 家本机回环回调渠道（`codearts` / `lobsterai` / `trae` / `gemini` / `accio` / `autoclawintl`）
+    补充两屏 `type: 'oauth'` + `method: 'code'` 远程粘贴回调方法（`loopbackPasteMethod`），
+    分别转交 `account.submitCallback`（codearts/trae）与 `login.submitCallback`（其余 4 家），
+    解决远程/无头部署时浏览器跳回 `127.0.0.1` / `localhost` 无法完成接入的问题。
+  - `vendor/lib/officeace-adapter.js` 新增 `isStsExpired` 与 `renewal === 'sts-expired'` 诊断分支，
+    不再在 STS 30 天过期时误报「重新登录也改变不了」；并在 `vendor/lib/jet-hub-rpc.js`
+    的 `exchangeOfficeAceLogin` 与 `src/plugin.mjs` 登录收尾中调用 `noteOfficeaceSuccess` 立即清零熔断。
+  - `waitForLogin()` 的超时文案按真实等待上限报时（90 秒不再四舍五入成「等了 2 分钟」），
+    且粘贴回调那条路报「回调链接已提交，但本体还没换到凭据」，不再把用户送回已经做完的授权步骤。
 - `test(usage)`: **夹具的周期结束日改用相对时间**（2026-12-13）。`tests/t-usage.mjs` 里三处
   写死的 `cycleEndTime: '2026-11-30 23:59:59'` 在半个月后成了过去时 —— 渲染期过期重算把
   「有周期的配额」判成作废窗，`limit` / `used` 一并消失，三条断言（旧快照数据别丢 ×2、

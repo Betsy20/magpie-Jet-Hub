@@ -63,6 +63,8 @@ npm run test:all                 # 等价于第二条
 | `t-console-credits.mjs` | 控制台余额卡片：真实回包形状（`{accounts:[...]}`）摊平、三个额度字段方向（`total` 是可用合计、`expiringTotal` 是「total 中即将到期」仍可用、`expiredTotal` 是「已失效不可用」）、兼顶旧读数（`balance` + `error` 同时有值时打 `stale`）、`prefetched` 不重复发 RPC、`unsupported provider` 静默降级、每次调用重置 |
 | `t-console-baizhi-split.mjs` | 百智云积分「每日 / 长期」拆分：每日桶名字集合与上游客户端 `DAILY_POOL_NAMES` 逐字对账（且不退化子串匹配）、真 `buildBaizhiBalance` 喂截图同形钱包（916.68 ⇒ 每日 99.64 / 长期 817.04）、四条已审计边界（未领取 / 超额「总额不可知」/ 领取标记缺失「未知」/ 冻结不进长期）与 postpaid、packages 缺失-非数组-空 ⇒ null、`loadBalances` 穿透（baizhi 带 `split`、通用渠道 `split:null` 且旧三档逐字不变、兼顶行照样拆、换渠道清零）、`formatCreditAmount` 组合串 = `长期 817.04 · 每日 99.64` 与 `renderAccounts` 接线（消费 `bal.split`、null 分支保留旧串） |
 | `t-baizhi-paste-session.mjs` | 百智云「粘贴网页登录态」新建链路：粘贴形态分流（两条裸值 / 带名 / 整条 Cookie 头 / 换行分隔）、`normalizeSessionCookie` 归一化、`sk-` 只认显式前缀、`baizhi.setSession` 三态（字段缺失只读 / 空串 delete / 无凭据硬失败 / 读取抛错零写入）、插件壳两屏接线（`type:'oauth'` + `method:'code'` + `ask()` 说明 + `callback` 收文本）。⚠ 全部是**源码切段 + 剥注释后**的字符串断言（不是行为测试），宿主侧回归抓不到 |
+| `t-loopback-callback.mjs` | 回环回调 6 家（codearts / lobsterai / trae / gemini / accio / autoclawintl）的远程粘贴回调链路（两屏 `ask()` + `method:'code'` + `account.submitCallback`/`login.submitCallback` 分流 + 占位清理）与 OfficeAce STS 过期误判 / 重登清熔断行为 |
+| `t-codearts-catalog.mjs` | CodeArts 远端模型目录拉取（`vendor/lib/service.js`）：跳过过期/损坏凭据、优先启用号回退停用号、失败顺延下一号、STS 三元组去重、保留最优 `lastCatalogOutcome`，以及 `persistLogin` 先 `addAccount` 再 `refreshModels` |
 | `t-new-account.mjs` | 「在 magpie 里新建账号」链路（三家豁免、只拿 URL 就返回、三种终态） |
 | `t-key-account.mjs` | Key 型渠道（modelscope / opencode）的「贴 Key 新建」：一条 `api` + `keyless` 方法、`ask()` 收 Key、`authorize(inputs)` 里调 `*.addAccount` |
 | `t-magicrew-creds.mjs` | 超级麦吉凭据读取（在 IndexedDB 不在 localStorage；末节读真实 Edge，读到就验） |
@@ -72,7 +74,7 @@ npm run test:all                 # 等价于第二条
 | `t-model-prices.mjs` | 用量费用的目录价：价格表格式、`cost` 形状、**表里没有就不发**、真挂到 `provider.models()` 上 |
 | `t-rpc-cover.mjs` | 控制台接了本体哪些 RPC、哪些明确交给 magpie 或弃用 |
 | `t-console-strict-order.mjs` | 「严格手动顺序」开关：本体侧 RPC 契约（`{enabled}` 回包、只接布尔、不猜默认值）+ 控制台侧接线（按供应商存、切家重读、`change` 不是 `click`）+ 六个运行时行为（严格 `=== true`、**await 期间切走不许覆盖新渠道**、问不出来就置灰、空 provider 不发请求、成功/失败文案、失败后回读拨回） |
-| `t-vendor-patches.mjs` | `vendor/` 的本地补丁还在不在：gemini 两个默认 client 常量**拆成两段**（含 `.d.ts`）且拼出来长度不变、`types.d.ts` 两处 `closeProvider`、magicrew 两个 `.d.ts` 的声明与实现对齐（同步整片覆盖时这几处都是静默丢） |
+| `t-vendor-patches.mjs` | `vendor/` 的本地补丁还在不在：gemini 两个默认 client 常量**拆成两段**（含 `.d.ts`）且拼出来长度不变、`types.d.ts` 两处 `closeProvider`、magicrew 两个 `.d.ts` 的声明与实现对齐、OfficeAce STS 过期诊断与重登清熔断、CodeArts 目录拉取补丁（同步整片覆盖时这几处都是静默丢） |
 | `t-page-contract.mjs` | 侧栏页（`page/`）的结构性契约：沙箱里**不许有网络 API**（`fetch` / XHR / WebSocket / `EventSource` / `eval` / `new Function`，`connect-src 'none'` 下全是静默死代码）、HTML 无内联 `on*=`、`data-tab` 与 `data-panel` 一一对应、`data-copy` 目标存在、四种 `data-snippet` 各有**专属**实现（只判「非空 + 带网关」会被「落回 curl 分支」骗过）、控制台地址**优先取快照**（缺快照才退 18500） |
 | `t-error-shape.mjs` | 错误出口三件套：不支持的路径回 **501**（不是 404，否则 magpie 只搁置模型、换个同样坏的端点重试）、`errorResponse` 抛错也带 code、上游 404/503 原样透传、`jsonResponse` 形状 |
 | `t-hub-cors.mjs` | 控制台跨站防线：只认实际绑定的那一个端口、只认 `http`、`Host` 必须回环（挡 DNS rebinding）、跨站 Origin 与 `null`、跨站导航 403、写操作连 `same-site` 也拒、多值 `Sec-Fetch-Site` 绕不过；同源不误伤，被拦的请求不进 handler |

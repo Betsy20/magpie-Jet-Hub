@@ -103,6 +103,7 @@ import { GEMINI, geminiAccountLabel, geminiCredentialExpiresAtMs, isGeminiRefres
 // OfficeAce（华为 MaaS 云端直连）：面板状态探测 / 登录流程 / 余额查询所需的
 // 产品配置与鉴权模块（协议逆向见 `officeace-auth.ts` 模块头）。
 import { OFFICEACE, OFFICEACE_MODELS } from './officeace-product.js';
+import { noteOfficeaceSuccess } from './officeace-credential-health.js';
 import { AUTOCLAW, AUTOCLAW_INTL } from './autoclaw-product.js';
 import { isAutoclawRefreshable, autoclawDisplayNickname } from './autoclaw.js';
 import { normalizeAccioRegion } from './accio-auth.js';
@@ -3289,6 +3290,7 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                 refName: pending.credentialRef ?? entry.credentialRef,
                 credentials: ctx.credentials,
             });
+            noteOfficeaceSuccess(credential);
             accountLabel = persisted.accountId ?? credential.accountId ?? '';
         }
         catch (error) {
@@ -3440,6 +3442,7 @@ function registerJetHubEndpoints(ctx, pool, auths, modelAdapters) {
                         refName: handoverRef,
                         credentials: ctx.credentials,
                     });
+                    noteOfficeaceSuccess(credential);
                     handedOver = true;
                     await pool.updateAccount(existingDisabled ? accountId : existingDuplicateId, {
                         refreshable: true,
