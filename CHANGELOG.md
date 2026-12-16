@@ -23,6 +23,8 @@
   - `vendor/lib/officeace-adapter.js` 新增 `isStsExpired` 与 `renewal === 'sts-expired'` 诊断分支，
     不再在 STS 30 天过期时误报「重新登录也改变不了」；并在 `vendor/lib/jet-hub-rpc.js`
     的 `exchangeOfficeAceLogin` 与 `src/plugin.mjs` 登录收尾中调用 `noteOfficeaceSuccess` 立即清零熔断。
+  - `waitForLogin()` 的超时文案按真实等待上限报时（90 秒不再四舍五入成「等了 2 分钟」），
+    且粘贴回调那条路报「回调链接已提交，但本体还没换到凭据」，不再把用户送回已经做完的授权步骤。
 - `test(usage)`: **夹具的周期结束日改用相对时间**（2026-12-13）。`tests/t-usage.mjs` 里三处
   写死的 `cycleEndTime: '2026-11-30 23:59:59'` 在半个月后成了过去时 —— 渲染期过期重算把
   「有周期的配额」判成作废窗，`limit` / `used` 一并消失，三条断言（旧快照数据别丢 ×2、

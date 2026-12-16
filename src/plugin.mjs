@@ -1464,10 +1464,37 @@ async function pollLoginOnce(container, accountId) {
 }
 
 /**
+ * 超时时长的「人话」。
+ *
+ * 不是整分钟时说秒：`waitForLogin()` 的调用方用的是 9 分钟整和 90 秒，而
+ * `Math.round(90_000 / 60_000)` 会把 90 秒报成「等了 2 分钟」—— 比实际多报
+ * 30 秒，照这个去核对时间线会对不上。不足 1 分钟同理必须说秒，否则是
+ * 「等了 0 分钟」。
+ */
+function waitedLabel(waitMs) {
+  return waitMs >= 60_000 && waitMs % 60_000 === 0
+    ? `${Math.round(waitMs / 60_000)} 分钟`
+    : `${Math.round(waitMs / 1_000)} 秒`
+}
+
+/**
  * 阻塞等本体那边登录完成。
+ *
+ * `pending` 是超时文案里「等的是什么」那半句。同机 OAuth 等的是「用户在浏览器里
+ * 点完授权」；粘贴回调那条路（`finishLoopbackPasteLogin()`）等的是「本体拿粘进来
+ * 的回调链接去换凭据」—— 那时用户早已经授权完了，照抄前半句会把失败原因指到
+ * 一个他明明已经做完的动作上。
+ *
  * @returns `{ ok: true }` 或 `{ ok: false, error }`
  */
-async function waitForLogin(container, provider, accountId, log, waitMs = NEW_ACCOUNT_WAIT_MS) {
+async function waitForLogin(
+  container,
+  provider,
+  accountId,
+  log,
+  waitMs = NEW_ACCOUNT_WAIT_MS,
+  pending = '还没在浏览器里完成授权',
+) {
   const deadline = Date.now() + waitMs
   let lastError = ''
   for (;;) {
@@ -1486,13 +1513,9 @@ async function waitForLogin(container, provider, accountId, log, waitMs = NEW_AC
       lastError = String(e?.message ?? e)
     }
     if (Date.now() >= deadline) {
-      // 不足 1 分钟时说秒 —— 直接 Math.round(ms/60000) 会得到「等了 0 分钟」
-      const waited = waitMs >= 60_000
-        ? `${Math.round(waitMs / 60_000)} 分钟`
-        : `${Math.round(waitMs / 1_000)} 秒`
       return {
         ok: false,
-        error: `等了 ${waited}还没在浏览器里完成授权${lastError === '' ? '' : `（最后一次轮询失败：${lastError}）`}`,
+        error: `等了 ${waitedLabel(waitMs)}${pending}${lastError === '' ? '' : `（最后一次轮询失败：${lastError}）`}`,
       }
     }
     await new Promise((r) => setTimeout(r, LOGIN_POLL_MS))
@@ -5159,7 +5182,17 @@ async function finishLoopbackPasteLogin({ container, log, dshProvider, accountId
       }
 
       if (!alreadyDone) {
-        const waited = await waitForLogin(container, dshProvider, accountId, log, CALLBACK_EXCHANGE_WAIT_MS)
+        const waited = await waitForLogin(
+          container,
+          dshProvider,
+          accountId,
+          log,
+          CALLBACK_EXCHANGE_WAIT_MS,
+          // 走到这里时用户已经在浏览器里授权完了，等的是本体拿这条链接去换凭据 ——
+          // 再报「还没在浏览器里完成授权」会把他送回一个已经做完的步骤。
+          '，回调链接已提交，但本体还没换到凭据'
+            + '（同一条回调链接只能用一次；若授权确实完成过，请重新点这个入口生成新链接再粘一次）',
+        )
         if (!waited.ok) {
           const fate = await abandonAccount(container, dshProvider, accountId, log)
           if (fate !== 'kept') throw new Error(waited.error)

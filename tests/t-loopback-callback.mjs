@@ -118,6 +118,12 @@ const newAcctBlockRaw = sliceBetween('/**\n * 本体里**没有** `account.creat
 const labelBlock = sliceBetween('function accountLabel(', '\n/**\n * magpie 账号记录里的')
 const loopbackBlock = sliceBetween('function loopbackCallbackTextOf(', '\nexport const PLUGINS =')
 
+const waitedLabelSrc = sliceBetween('function waitedLabel(waitMs) {', '\n\n/**\n * 阻塞等本体那边登录完成。')
+const waitedLabel = new Function(`${waitedLabelSrc}\nreturn waitedLabel`)()
+ok(waitedLabel(90_000) === '90 秒', `90 秒的上限报「90 秒」而不是虚报成「2 分钟」（实际：${waitedLabel(90_000)}）`)
+ok(waitedLabel(9 * 60 * 1000) === '9 分钟', `整分钟仍按分钟报（实际：${waitedLabel(9 * 60 * 1000)}）`)
+ok(waitedLabel(30_000) === '30 秒', `不足 1 分钟按秒报（实际：${waitedLabel(30_000)}）`)
+
 let newAcctBlock = newAcctBlockRaw
   .replace('const NEW_ACCOUNT_WAIT_MS = 9 * 60 * 1000', 'const NEW_ACCOUNT_WAIT_MS = 120')
   .replace('const LOGIN_POLL_MS = 2_000', 'const LOGIN_POLL_MS = 15')
@@ -315,6 +321,28 @@ for (const prov of ['lobsterai', 'gemini', 'accio', 'autoclawintl']) {
   const res2 = await a2.callback('http://localhost:1234/oauth-callback?code=ok')
   ok(res2.type === 'success' && res2.uid === acctKept, 'submitCallback 报错但末次 poll 已成功时保留账号并返 success')
   ok(!fcKept.calls.some((c) => c.method === 'account.delete'), 'kept 场景绝不调 account.delete')
+}
+
+// 3f: 回调链接已提交、本体在等待上限内没换到凭据 -> 文案说清「链接已提交」，不再指着用户已做完的授权
+{
+  const acctId = 'codearts-slow1'
+  const fc = makeFakeContainer({
+    createResult: { accountId: acctId, loginUrl: 'https://auth.example/codearts' },
+    polls: [{ done: false }],
+    accounts: [],
+  })
+  const h = makeHarness(fc)
+  const authRes = await h.loopbackPasteMethod('codearts', fc, () => {}).authorize()
+  let msg = ''
+  try {
+    await authRes.callback('http://127.0.0.1:34197/authentication?code=slow')
+  } catch (e) {
+    msg = String(e?.message ?? e)
+  }
+  ok(msg.includes('回调链接已提交'), `换凭据超时的文案说明链接已提交（实际：${msg.slice(0, 160)}）`)
+  ok(!msg.includes('还没在浏览器里完成授权'), '换凭据超时不再把原因指向用户已经做完的授权动作')
+  ok(msg.includes('重新点这个入口'), '并给出下一步：重新点入口取新链接')
+  ok(fc.calls.some((c) => c.method === 'account.delete'), '换凭据超时仍会清掉占位账号')
 }
 
 /* ── 4. OfficeAce STS 过期误判修复 + 重登清熔断行为测试 ── */
