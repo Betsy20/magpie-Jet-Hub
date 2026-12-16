@@ -122,5 +122,19 @@ console.log('· 3  magicrew 两个 .d.ts 的声明与实现对齐（2026-11-08 P
     '… 且导出了 idbCredentialsIn(text: string)')
 }
 
-console.log(`\n${failed === 0 ? '✓ 全部通过' : `✗ ${failed} 项失败`}（${total} 项：gemini 常量拆分 + types.d.ts 契约）`)
+console.log('· 4  OfficeAce STS 过期误判修复与重登清熔断（2026-12-11 补丁）')
+{
+  const rpcSrc = read(join(ROOT, 'vendor', 'lib', 'jet-hub-rpc.js'))
+  const oaAdapterSrc = read(join(ROOT, 'vendor', 'lib', 'officeace-adapter.js'))
+  ok(/import\s*\{\s*noteOfficeaceSuccess\s*\}\s*from\s*'\.\/officeace-credential-health\.js';/.test(rpcSrc),
+    'vendor/lib/jet-hub-rpc.js 导入了 noteOfficeaceSuccess')
+  const successCalls = [...rpcSrc.matchAll(/noteOfficeaceSuccess\(credential\);/g)]
+  ok(successCalls.length >= 2,
+    'exchangeOfficeAceLogin 的普通落库与判重转写路径均调用 noteOfficeaceSuccess(credential)',
+    `实际 ${successCalls.length} 处`)
+  ok(/function isStsExpired\(/.test(oaAdapterSrc), 'vendor/lib/officeace-adapter.js 定义了 isStsExpired')
+  ok(/renewal\s*===\s*'sts-expired'/.test(oaAdapterSrc), 'officeace-adapter.js 的 diagnose 含 sts-expired 分支')
+}
+
+console.log(`\n${failed === 0 ? '✓ 全部通过' : `✗ ${failed} 项失败`}（${total} 项：gemini 常量拆分 + types.d.ts 契约 + OfficeAce 补丁）`)
 process.exit(failed === 0 ? 0 : 1)

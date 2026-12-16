@@ -138,6 +138,10 @@ const PASTE_LOGIN_PROVIDERS = new Set(
   [...(src.match(/const BROWSER_MODE_PROVIDERS = new Set\(\[([^\]]*)\]\)/)?.[1] ?? '')
     .matchAll(/'([^']+)'/g)].map((m) => `jet-hub-${m[1]}`),
 )
+const LOOPBACK_PROVIDERS = new Set(
+  [...(src.match(/const LOOPBACK_CALLBACK_PROVIDERS = new Set\(\[([^\]]*)\]\)/)?.[1] ?? '')
+    .matchAll(/'([^']+)'/g)].map((m) => `jet-hub-${m[1]}`),
+)
 
 /* ── 1. 从源码里截出新建账号那一整段原样求值 ── */
 
@@ -956,6 +960,27 @@ console.log('\noauth 方法形状：')
     const oauth = (p.auth.methods ?? []).filter((m) => m.type === 'oauth')
     if (oauth.length > 0) withOauth.push(p.auth.provider)
     else without.push(p.auth.provider)
+    if (LOOPBACK_PROVIDERS.has(p.auth.provider)) {
+      ok(oauth.length === 2, `${p.auth.provider} 应有 2 个 oauth 方法（同机自动 + 远程粘贴回调），实际 ${oauth.length}`)
+      const autoM = oauth.find((m) => m.ask === undefined)
+      const pasteM = oauth.find((m) => typeof m.ask === 'function')
+      ok(autoM !== undefined, `${p.auth.provider} 有同机自动回调 oauth 方法（ask === undefined）`)
+      ok(pasteM !== undefined, `${p.auth.provider} 有远程粘贴回调 oauth 方法（带 ask 说明屏）`)
+      if (pasteM) {
+        const asked = await pasteM.ask({})
+        ok(asked !== null && asked !== undefined && typeof asked.message === 'string' && asked.message.length > 80,
+          `${p.auth.provider} 粘贴回调第一屏写清操作步骤`)
+        const again = await pasteM.ask({ loopbackStart: 'go' })
+        ok(again === null, `${p.auth.provider} 粘贴回调 ask 点过按钮后返 null（不死循环）`)
+        ok(typeof pasteM.label === 'string' && pasteM.label.includes('新建') && pasteM.label.includes('回调'),
+          `${p.auth.provider} 粘贴回调方法标签写明「新建」与「回调」`)
+      }
+      if (autoM) {
+        ok(typeof autoM.authorize === 'function', `${p.auth.provider} 的同机 oauth 方法有 authorize`)
+        ok(typeof autoM.label === 'string' && autoM.label.includes('新建'), `${p.auth.provider} 的同机 oauth 标签说清是「新建」`)
+      }
+      continue
+    }
     for (const m of oauth) {
       ok(typeof m.authorize === 'function', `${p.auth.provider} 的 oauth 方法有 authorize`)
       if (p.auth.provider === 'jet-hub-marvis') {

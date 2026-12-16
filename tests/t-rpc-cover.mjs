@@ -491,6 +491,8 @@ const DELEGATED = new Map([
   ['model.setDisabled', 'magpie「Providers」编辑器里勾掉某个模型'],
   ['model.setAllDisabled', 'magpie「Providers」编辑器的 Select none（一个都不提供；按钮文案以 magpie 当前 UI 为准）'],
   ['model.setDisabledMany', 'magpie「Providers」编辑器的批量勾选'],
+  ['account.submitCallback', 'magpie 签入流程（src/plugin.mjs 的 loopbackPasteMethod 经此将远程粘贴的回调链接转交本体，控制台不另接）'],
+  ['login.submitCallback', 'magpie 签入流程（同上，用于本机回调服务器模式的远程粘贴回调链接提交，控制台不另接）'],
 ])
 
 // 规则 D：`DROPPED` 表里的方法**控制台主动弃用，magpie 也没有对等界面** ——
@@ -528,9 +530,6 @@ const DROPPED = new Map([
   // 别把它们归进「sessionId 拿不到」—— 那会让人以为永远接不了。
   ...['getState', 'setEnabled']
     .map((m) => [`resume.${m}`, '限流自动续跑的**全局默认**开关（「解禁后自动继续」的默认值，不带 sessionId）：能接，只是本轮没做设置项，照着同型的 loginPreferences.getEnabled / reasoningDefault.getEnabled 加即可']),
-  // 组二：登录回调提交 —— 控制台的登录链不走宿主那套 pendingManualCallbacks。
-  ['account.submitCallback', '手动粘贴 OAuth 回调：控制台登录走插件自己的 oauth 链（account.beginLogin → login.poll），没有「宿主登记回调入口再转调」这一环'],
-  ['login.submitCallback', '同上，是它的本地回调服务器版本：控制台的账号登录不用本地回调服务，也就没有状态码可转文案'],
   // 组三：控制台已有等价读数，或压根没有对应概念。
   ['account.getRotation', '轮换起点（运行时调度状态）：控制台的账号顺序由卡片拖拽表达，走的是 provider.getOrder / setOrder（已 DELEGATED 给 magpie Providers 页）；「下次从哪个账号开始轮」没有对应界面'],
   ['account.setRotation', '同上'],

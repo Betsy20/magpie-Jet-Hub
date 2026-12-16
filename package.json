@@ -84,5 +84,5 @@
       "providers:list"
     ]
   },
-  "note": "vendor/ 是上游源码 commit 6e40c8e940fd6f622e61a7504cf042262e656e63（0.3.0-rc.1）的构建产物（npm install 触发 tsc + copy-assets + client/build + sync-bootstrap-lib，0.3.0 起 tsc 已无类型错误）。npm 包 dsh-providers-hub 最新的 2.52.261212 的 gitHead 是 ec190913ed88dfa2b7bfdcccda1f84fbbea62b6b，比 master 落后 1 个提交；vendor 不含 README.md / cordis.patch.yml；lib/ 共 1431 个文件，其中 1418 个与上游逐字节一致（按文档「取法」自己构建时；拿 npm 包比是 1417 + 1 个归一化），13 个是本仓补丁（7 类）；gemini-oauth.* 两个常量拆成两段拼接（值相等）。详见 docs/vendor.md"
+  "note": "vendor/ 是上游源码 commit 6e40c8e940fd6f622e61a7504cf042262e656e63（0.3.0-rc.1）的构建产物（npm install 触发 tsc + copy-assets + client/build + sync-bootstrap-lib，0.3.0 起 tsc 已无类型错误）。npm 包 dsh-providers-hub 最新的 2.52.261212 的 gitHead 是 ec190913ed88dfa2b7bfdcccda1f84fbbea62b6b，比 master 落后 1 个提交；vendor 不含 README.md / cordis.patch.yml；lib/ 共 1431 个文件，其中 1417 个与上游逐字节一致（按文档「取法」自己构建时；拿 npm 包比是 1416 + 1 个归一化），14 个是本仓补丁（8 类）；gemini-oauth.* 两个常量拆成两段拼接（值相等）。详见 docs/vendor.md"
 }

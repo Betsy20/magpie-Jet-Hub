@@ -49,6 +49,8 @@ import { createProviderCredits, creditsOf } from '../vendor/lib/provider-credits
 // 不依赖本机有没有 Chromium —— 见 `marvisOauthMethod()` 的长注释。
 import { authorizeUrlOf } from '../vendor/lib/marvis-browser-login.js'
 import { newMarvisDeviceGuid } from '../vendor/lib/marvis-device.js'
+import { noteOfficeaceSuccess } from '../vendor/lib/officeace-credential-health.js'
+import { readCredential as readOfficeaceCredential } from '../vendor/lib/officeace-auth.js'
 import { iconFor } from './icons.mjs'
 import { syncAuthQuietly } from './auth-sync.mjs'
 // 模型目录价（USD / 1M tokens）。由 `node scripts/gen-model-prices.mjs` 生成，
@@ -99,6 +101,9 @@ export const SESSION_INPUT = 'sessionPaste'
  * ⇒ 拆成两屏：第一屏讲清楚 + 一个「开始」，第二屏才是粘贴框。
  */
 export const SESSION_START_INPUT = 'sessionStart'
+
+/** 「异机 / 远程浏览器粘贴回调链接」第一屏说明确认键（与 SESSION_START_INPUT 独立）。 */
+export const LOOPBACK_START_INPUT = 'loopbackStart'
 
 /**
  * Key 输入框的占位提示，按渠道给一句「去哪拿」。
@@ -1177,6 +1182,27 @@ const MAGICREW_CREATE_MODES = ['browser', 'local-browser']
  */
 const BROWSER_MODE_PROVIDERS = new Set(['monkeycode', 'monkeycodeintl', 'baizhi'])
 
+/**
+ * 走本机回环回调（`127.0.0.1:<port>` / `localhost:<port>`）的 6 家 OAuth 渠道。
+ * 与上游 `vendor/lib/client/jet-hub.js` 的 `PROVIDERS_WITH_LOOPBACK_CALLBACK` 一一对应。
+ * magpie 跑在远程服务器时，浏览器跳往本机回环必然「无法访问此网站」，
+ * 因此除「同机自动回调」外，再提供一条 `method: 'code'` 粘贴回调链接入口。
+ */
+const LOOPBACK_CALLBACK_PROVIDERS = new Set([
+  'codearts',
+  'lobsterai',
+  'trae',
+  'gemini',
+  'accio',
+  'autoclawintl',
+])
+/** 本体 `account.submitCallback` 直接登记了 `submitManualCallback` 的渠道。 */
+const DIRECT_MANUAL_CALLBACK_PROVIDERS = new Set(['codearts', 'trae'])
+/** 提交回调链接的单次 RPC 超时（毫秒）。 */
+const SUBMIT_CALLBACK_TIMEOUT_MS = 20_000
+/** 回调提交后等待换取凭据的上限（毫秒；magpie 对 code 型 callback 给 2 分钟）。 */
+const CALLBACK_EXCHANGE_WAIT_MS = 90_000
+
 /** 轮询 `login.poll` 的间隔（本体登录流程最短也要一两秒，2 秒够用且不吵）。 */
 const LOGIN_POLL_MS = 2_000
 
@@ -1441,8 +1467,8 @@ async function pollLoginOnce(container, accountId) {
  * 阻塞等本体那边登录完成。
  * @returns `{ ok: true }` 或 `{ ok: false, error }`
  */
-async function waitForLogin(container, provider, accountId, log) {
-  const deadline = Date.now() + NEW_ACCOUNT_WAIT_MS
+async function waitForLogin(container, provider, accountId, log, waitMs = NEW_ACCOUNT_WAIT_MS) {
+  const deadline = Date.now() + waitMs
   let lastError = ''
   for (;;) {
     try {
@@ -1461,9 +1487,9 @@ async function waitForLogin(container, provider, accountId, log) {
     }
     if (Date.now() >= deadline) {
       // 不足 1 分钟时说秒 —— 直接 Math.round(ms/60000) 会得到「等了 0 分钟」
-      const waited = NEW_ACCOUNT_WAIT_MS >= 60_000
-        ? `${Math.round(NEW_ACCOUNT_WAIT_MS / 60_000)} 分钟`
-        : `${Math.round(NEW_ACCOUNT_WAIT_MS / 1_000)} 秒`
+      const waited = waitMs >= 60_000
+        ? `${Math.round(waitMs / 60_000)} 分钟`
+        : `${Math.round(waitMs / 1_000)} 秒`
       return {
         ok: false,
         error: `等了 ${waited}还没在浏览器里完成授权${lastError === '' ? '' : `（最后一次轮询失败：${lastError}）`}`,
@@ -3611,7 +3637,9 @@ export function makePlugin(dshProvider) {
                 ? [baizhiPasteMethod(dshProvider, container, log)]
               : [{
               type: 'oauth',
-              label: `在浏览器里新建一个 ${NAMES[dshProvider] ?? dshProvider} 账号（授权后自动接入）`,
+              label: LOOPBACK_CALLBACK_PROVIDERS.has(dshProvider)
+                ? `在浏览器里新建一个 ${NAMES[dshProvider] ?? dshProvider} 账号（同机自动回调）`
+                : `在浏览器里新建一个 ${NAMES[dshProvider] ?? dshProvider} 账号（授权后自动接入）`,
 
               /**
                * 起一次登录流程，把登录页交给 magpie 打开。
@@ -3659,7 +3687,10 @@ export function makePlugin(dshProvider) {
                       : `已经从本机浏览器读到 ${NAMES[dshProvider] ?? dshProvider} 的登录态，`
                         + '正在回填这个账号；不需要在页面上做任何操作。')
                     : `在打开的页面里登录要新建的 ${NAMES[dshProvider] ?? dshProvider} 账号。`
-                      + '完成后这一行会自动变成已签入，不需要回来点什么。',
+                      + '完成后这一行会自动变成已签入，不需要回来点什么。'
+                      + (LOOPBACK_CALLBACK_PROVIDERS.has(dshProvider)
+                        ? '若浏览器与 magpie 不在同一台机器，请取消后改选「远程 / 异机浏览器（粘贴回调链接）」。'
+                        : ''),
                   opened: incognitoOpened,
                   /**
                    * 阻塞到用户授权完成。
@@ -3691,6 +3722,9 @@ export function makePlugin(dshProvider) {
                     // **存活的那条**走，否则 magpie 里多一张点不动的 `API key …` 卡。
                     const landed = await landedAccountOf(container, dshProvider, accountId, hit, log)
                     const signedId = landed.id
+                    if (dshProvider === 'officeace') {
+                      await clearOfficeaceBreakerFor(container, landed.hit, log)
+                    }
                     let wide = 0
                     // ⚠ 同样要套超时（2026-11-11 三审 P1）：`refreshFullCatalog` 走
                     //    `container.rpc()`，那条路径**不会自己超时**（`route.fetch(req)`
@@ -3724,7 +3758,11 @@ export function makePlugin(dshProvider) {
                   },
                 }
               },
-            }]),
+            },
+            ...(LOOPBACK_CALLBACK_PROVIDERS.has(dshProvider)
+              ? [loopbackPasteMethod(dshProvider, container, log)]
+              : []),
+            ]),
 
           /**
            * Key 型渠道的「新建」：贴一把 API Key 就建号。
@@ -4975,6 +5013,186 @@ function marvisCodeOf(pasted) {
   const bare = text.replace(/^["']|["']$/g, '')
   if (/^[A-Za-z0-9._~+/=%-]{8,}$/.test(bare)) return bare
   return ''
+}
+
+/**
+ * OfficeAce 登录 / 重登成功后清除进程内 Basic 凭据熔断记录（兜底）。
+ * 正常主路径在 `vendor/lib/jet-hub-rpc.js` 已调用 `noteOfficeaceSuccess`，
+ * 这里在插件层再兜一次，确保任何落盘路径后内存熔断器都立即复位。
+ */
+async function clearOfficeaceBreakerFor(container, hit, log) {
+  const ref = typeof hit?.credentialRef === 'string' ? hit.credentialRef.trim() : ''
+  if (ref === '') return
+  try {
+    const cred = await readOfficeaceCredential(ref, container.ctx?.get('credentials'))
+    if (cred !== undefined) noteOfficeaceSuccess(cred)
+  } catch (e) {
+    log?.(`[officeace] 清除凭据熔断记录失败（不影响登录结果）：${e?.message ?? e}`)
+  }
+}
+
+/**
+ * 归一化用户粘回来的回环回调地址：宿主给的通常是字符串，对象形态兜底取常见键。
+ */
+function loopbackCallbackTextOf(pasted) {
+  if (typeof pasted === 'string') return pasted
+  if (pasted === undefined || pasted === null) return ''
+  if (typeof pasted === 'object') {
+    for (const key of ['url', 'callbackUrl', 'code', 'text', 'value', 'input']) {
+      const v = pasted[key]
+      if (typeof v === 'string' && v.trim() !== '') return v
+    }
+    return ''
+  }
+  return String(pasted)
+}
+
+/**
+ * 远程 / 异机浏览器新建方法（针对走 `127.0.0.1:<port>` / `localhost:<port>` 回调的 6 家 OAuth 渠道）。
+ *
+ * magpie 部署在远程服务器时，用户在本地电脑/手机浏览器完成授权后，上游把浏览器重定向到
+ * `http://127.0.0.1:<port>/...`（或 `localhost:<port>/...`）会显示「无法访问此网站」。
+ * 本方法走两屏 `type: 'oauth'` + `method: 'code'`：
+ *   1. `ask()` 在打开授权页之前讲清原因与操作步骤；
+ *   2. `authorize()` 调用 `startNewAccountSmart` 拿到新鲜授权地址后立即返回 `method: 'code'`，
+ *      宿主渲染带复制按钮的链接与粘贴框；
+ *   3. `callback(pasted)` 将用户粘回的完整回调链接转交给 `account.submitCallback`（codearts/trae）
+ *      或 `login.submitCallback`（其余 4 家），随后轮询 `login.poll` 完成换 token 与入库。
+ */
+function loopbackPasteMethod(dshProvider, container, log) {
+  const name = NAMES[dshProvider] ?? dshProvider
+  const ttlHint = dshProvider === 'codearts' ? '（链接生成后约 3 分钟内有效）' : ''
+  return {
+    type: 'oauth',
+    label: `在远程 / 异机浏览器新建一个 ${name} 账号（粘贴回调链接）`,
+    prompts: [{ type: 'select', key: LOOPBACK_START_INPUT, message: '开始登录', options: [] }],
+    async ask(inputs = {}) {
+      if (inputs?.[LOOPBACK_START_INPUT] !== undefined) return null
+      return {
+        type: 'select',
+        key: LOOPBACK_START_INPUT,
+        message: `点下面的按钮后会生成一条 ${name} 授权链接${ttlHint}。`
+          + '请在你本机电脑或手机的浏览器里打开该链接（建议无痕窗口）并完成登录授权。'
+          + '授权完成后，浏览器会跳转到 http://127.0.0.1:端口/...（或 http://localhost:端口/...）并提示「无法访问此网站」，'
+          + '这是正常现象（回调服务监听在 magpie 服务器上）。'
+          + '请把浏览器地址栏里的完整回调链接整条复制，粘到下一步的输入框里（标着「验证码」，直接粘整条 URL 即可）。',
+        options: [{ value: 'go', label: '生成登录链接并打开授权页' }],
+      }
+    },
+    async authorize() {
+      await withDeadline(container.start(), START_TIMEOUT_MS, '本体容器启动')
+      const { accountId, loginUrl, reused, incognitoOpened } = await startNewAccountSmart(
+        container,
+        dshProvider,
+        log,
+      )
+      return {
+        url: loginUrl,
+        instructions: `请在你本机浏览器打开上面的链接并完成 ${name} 授权（建议无痕窗口）${ttlHint}。`
+          + '授权后浏览器会跳到「无法访问此网站」的 127.0.0.1 / localhost 回调页，这是正常的 —— '
+          + '把浏览器地址栏里的整条回调链接复制粘贴到下方输入框（标着「验证码」，直接粘整条链接即可）。',
+        method: 'code',
+        opened: incognitoOpened,
+        callback: (pasted) => finishLoopbackPasteLogin({
+          container,
+          log,
+          dshProvider,
+          accountId,
+          reused,
+          pasted: loopbackCallbackTextOf(pasted),
+        }),
+      }
+    },
+  }
+}
+
+/**
+ * 收下用户粘回的回环回调链接，提交给本体并等待凭据落库。
+ */
+async function finishLoopbackPasteLogin({ container, log, dshProvider, accountId, reused, pasted }) {
+  if (reused) {
+    accountsCache.delete(dshProvider)
+    log?.(`[${dshProvider}] 新账号 ${accountId} 走的是本机会话导入`)
+  } else {
+    let alreadyDone = false
+    try {
+      const s = await pollLoginOnce(container, accountId)
+      if (s.done === true && s.success !== false) alreadyDone = true
+    } catch {
+      // 忽略单次探测错误，继续按回调链接提交流程走
+    }
+
+    if (!alreadyDone) {
+      const callbackUrl = String(pasted ?? '').trim()
+      if (callbackUrl === '') {
+        const fate = await abandonAccount(container, dshProvider, accountId, log)
+        if (fate !== 'kept') {
+          throw new Error(
+            '回调链接为空：请把授权后浏览器地址栏里完整的 http://127.0.0.1:端口/...（或 http://localhost:端口/...）回调链接粘贴进来',
+          )
+        }
+        alreadyDone = true
+      } else {
+        try {
+          if (DIRECT_MANUAL_CALLBACK_PROVIDERS.has(dshProvider)) {
+            await withRpcDeadline(
+              container,
+              'account.submitCallback',
+              { accountId, callbackUrl },
+              SUBMIT_CALLBACK_TIMEOUT_MS,
+              'account.submitCallback',
+            )
+          } else {
+            await withRpcDeadline(
+              container,
+              'login.submitCallback',
+              { url: callbackUrl },
+              SUBMIT_CALLBACK_TIMEOUT_MS,
+              'login.submitCallback',
+            )
+          }
+        } catch (error) {
+          const fate = await abandonAccount(container, dshProvider, accountId, log)
+          if (fate !== 'kept') throw error
+          alreadyDone = true
+        }
+      }
+
+      if (!alreadyDone) {
+        const waited = await waitForLogin(container, dshProvider, accountId, log, CALLBACK_EXCHANGE_WAIT_MS)
+        if (!waited.ok) {
+          const fate = await abandonAccount(container, dshProvider, accountId, log)
+          if (fate !== 'kept') throw new Error(waited.error)
+        }
+      }
+    }
+  }
+
+  const hit = await accountById(container, dshProvider, accountId, log)
+  const landed = await landedAccountOf(container, dshProvider, accountId, hit, log)
+  const signedId = landed.id
+  let wide = 0
+  try {
+    wide = await withDeadline(
+      (async () => {
+        fullModels = await container.refreshFullCatalog(DSH_PROVIDERS)
+        const w = Object.keys(modelsOfFull(dshProvider, fullModels)).length
+        writeCache(log)
+        return w
+      })(),
+      START_TIMEOUT_MS,
+      '新建后刷新目录',
+    )
+  } catch { /* 全量拉不到不影响签入 */ }
+
+  return {
+    type: 'success',
+    key: `jet-hub-local:${dshProvider}/${signedId}`,
+    accountId: `${accountLabel(landed.hit ?? { id: signedId })}·已新建`
+      + (wide > 0 ? `·上游 ${wide} 个模型` : ''),
+    uid: signedId,
+    metadata: { via: 'jet-hub', provider: dshProvider, dshAccountId: signedId },
+  }
 }
 
 /** 全部 32 个工厂（`index.mjs` 逐个具名导出）。 */
