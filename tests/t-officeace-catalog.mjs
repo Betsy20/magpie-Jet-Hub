@@ -86,22 +86,42 @@ console.log('OfficeAce 实时目录')
   ok(cold.length === 0, '冷启动失败返回空目录', `实际 ${cold.length}`)
   ok(adapter.catalogAt === 0, '冷启动失败不更新 catalogAt')
 
-  // 2b. 恢复成功 → 拿到实时 3 条，并拼入倍率
+  // 2b. 恢复成功 → 拿到实时 3 条，并拼入倍率；未在倍率表里的标出提示语并排在后面
   mode = 'ok'
   const live = await adapter.loadCatalogEntries()
   ok(live.length === 3, '成功拉取实时 3 条模型', `实际 ${live.length}`)
+  ok(live[0]?.id === 'deepseek-v4.1-flash-1017', '有倍率（果办客户端官方）模型排在前面', String(live[0]?.id))
   const ds1017 = live.find((m) => m.id === 'deepseek-v4.1-flash-1017')
   ok(ds1017?.name === 'deepseek-v4.1-flash-1017 · x0.8', '实时模型正确拼接倍率', String(ds1017?.name))
   ok(ds1017?.inputModalities?.join(',') === 'text', '未实测多模态的新模型保守报 text')
   const ds = live.find((m) => m.id === 'deepseek-v4.1-flash')
   ok(ds?.inputModalities?.join(',') === 'text,image', '已实测多模态的已知模型保留 image')
+  ok(ds?.name?.includes('仅网关返回（果办未列出，可能不可用）'), '不在倍率表里的模型带未列出提示语', String(ds?.name))
 
   // 2c. syncCatalogEntries 与 listAllModels 跟随实时目录
   const all = adapter.listAllModels()
   ok(all.length === 3 && all.some((m) => m.id === 'deepseek-v4.1-flash-1017'), 'listAllModels 返回实时目录')
+  ok(all.find((m) => m.id === 'deepseek-v4.1-flash-1017')?.name === 'deepseek-v4.1-flash-1017 · x0.8', 'listAllModels 携带倍率/提示语')
   ok(!all.some((m) => m.id === 'qwen3-30b-a3b'), 'listAllModels 不再混入不在上游的旧静态条目')
   const synced = adapter.syncCatalogEntries()
   ok(synced.length === 3 && synced.some((m) => m.id === 'glm-5.3-flash'), 'syncCatalogEntries 返回实时目录')
+
+  // 2c2. 夜间优惠提示 + 倍率表为空时不误标「果办未列出」
+  const withNight = parseOfficeAceModelsPayload(
+    { data: [{ id: 'glm-5.2-router' }, { id: 'deepseek-v4.1-flash-1017' }] },
+    undefined,
+    new Map([['deepseek-v4.1-flash-1017', { coeff: 0.18, nightCoeff: 0.12 }]]),
+  )
+  ok(withNight[0]?.id === 'deepseek-v4.1-flash-1017', '夜间优惠模型排序仍靠前')
+  ok(withNight[0]?.displayName === 'deepseek-v4.1-flash-1017 · x0.18（夜间 x0.12）', '夜间优惠提示语正确', String(withNight[0]?.displayName))
+  ok(withNight[1]?.displayName === 'glm-5.2-router · 仅网关返回（果办未列出，可能不可用）', '非官方模型带未列出提示语', String(withNight[1]?.displayName))
+
+  const noRates = parseOfficeAceModelsPayload(
+    { data: [{ id: 'glm-5.2-router' }] },
+    undefined,
+    new Map(),
+  )
+  ok(noRates[0]?.displayName === 'glm-5.2-router', '倍率表为空时不误标「果办未列出」', String(noRates[0]?.displayName))
 
   // 2d. TTL 内不重复请求
   const beforeCalls = fetchCalls
