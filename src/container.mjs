@@ -24,6 +24,108 @@ import { ConnectionSeam } from './connection.mjs'
 import { startHubServer } from './hub-server.mjs'
 import { JetHubAttachmentStore } from './attachments.mjs'
 import { chatCompletion, modelsPayload, llmReady, jsonResponse, errorResponse, openAiEfforts } from './llm-bridge.mjs'
+import { OfficeAceAdapter, maasBaseUrlOf } from '../vendor/lib/officeace-adapter.js'
+import { OFFICEACE, OFFICEACE_MODELS } from '../vendor/lib/officeace-product.js'
+import { basicAuthorization, fetchModelTokenRates } from '../vendor/lib/officeace-auth.js'
+import { isCatalogFreshFor } from '../vendor/lib/model-catalog.js'
+
+/**
+ * 解析华为 MaaS `GET /v2/models` 返回的模型列表。
+ * 已知模型保留 `OFFICEACE_MODELS` 的展示名与能力元数据；上游新增模型原样纳入，
+ * 避免目录被写死成静态 8 条而漏掉 `deepseek-v4.1-flash-1017` 等可用模型。
+ */
+export function parseOfficeAceModelsPayload(payload, knownModels = OFFICEACE_MODELS) {
+  const rows = Array.isArray(payload?.data) ? payload.data : []
+  const byId = new Map(knownModels.map((m) => [m.id, m]))
+  const seen = new Set()
+  const out = []
+  for (const row of rows) {
+    const id = typeof row?.id === 'string' ? row.id.trim() : ''
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const known = byId.get(id)
+    if (known !== undefined) {
+      out.push(known)
+    } else {
+      const name = typeof row?.name === 'string' && row.name.trim() !== '' ? row.name.trim() : id
+      out.push({ id, name })
+    }
+  }
+  return out
+}
+
+/**
+ * 把 OfficeAce 的静态目录改为实时拉取 `/v2/models`（不改 `vendor/` 文件）。
+ * - 复用 `isCatalogFreshFor` 的 20 分钟 TTL 与用户失效判据；
+ * - 拉取失败时保留旧缓存（冷启动无缓存则返回空数组）；
+ * - 同步更新 `syncCatalogEntries` 与 `listAllModels`，避免 `model.list` 混入旧静态表。
+ */
+export function installLiveOfficeAceCatalog(AdapterClass = OfficeAceAdapter, deps = {}) {
+  const proto = AdapterClass?.prototype
+  if (!proto || proto.__dshHubLiveCatalog === true) return false
+  proto.__dshHubLiveCatalog = true
+
+  const getTokenRates = deps.fetchModelTokenRates ?? fetchModelTokenRates
+  const checkFresh = deps.isCatalogFreshFor ?? isCatalogFreshFor
+
+  proto.loadCatalogEntries = async function () {
+    const credential = await this.probeCredential()
+    if (credential === undefined) return []
+
+    const now = this.options.now?.() ?? Date.now()
+    const hasLive = Array.isArray(this.liveModels) && this.liveModels.length > 0
+    if (hasLive && checkFresh(OFFICEACE.id, this.catalogAt, now)) {
+      return this.liveModels.map((m) => this.toCatalogEntry(m))
+    }
+
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 8_000)
+    let parsed = []
+    try {
+      const f = this.options.fetchImpl ?? fetch
+      const r = await f(`${maasBaseUrlOf(credential)}${OFFICEACE.modelsPath}`, {
+        headers: { Authorization: basicAuthorization(credential) },
+        signal: ctrl.signal,
+      })
+      const ct = r.headers.get('content-type') ?? ''
+      if (r.ok && ct.includes('application/json')) {
+        const json = await r.json()
+        parsed = parseOfficeAceModelsPayload(json, OFFICEACE_MODELS)
+      }
+    } catch {
+      parsed = []
+    } finally {
+      clearTimeout(timer)
+    }
+
+    if (parsed.length === 0) {
+      if (this.catalogAt === 0 || !hasLive) return []
+      return this.liveModels.map((m) => this.toCatalogEntry(m))
+    }
+
+    this.liveModels = parsed
+    this.announceLater()
+    this.rateCache = await getTokenRates().catch(() => new Map())
+    this.catalogAt = this.options.now?.() ?? Date.now()
+    return parsed.map((m) => this.toCatalogEntry(m))
+  }
+
+  proto.syncCatalogEntries = function () {
+    const list = Array.isArray(this.liveModels) && this.liveModels.length > 0
+      ? this.liveModels
+      : OFFICEACE_MODELS
+    return list.map((m) => this.toCatalogEntry(m))
+  }
+
+  proto.listAllModels = function () {
+    const list = Array.isArray(this.liveModels) && this.liveModels.length > 0
+      ? this.liveModels
+      : OFFICEACE_MODELS
+    return list.map((m) => ({ id: m.id, name: m.name }))
+  }
+
+  return true
+}
 
 /** `refs:` 段头（含空段 `refs: {}` 与尾注释）。用来区分「整份文件不认识」与「认得这一段但没有这条」。 */
 const HAS_REFS_HEAD = /^refs:\s*(?:\{\s*\})?\s*(?:#.*)?$/m
@@ -276,6 +378,10 @@ export class JetHubContainer {
     //      不做缩放：本体对「没有 readImageRequest」有现成的回退）。
     this.attachments = new JetHubAttachmentStore()
     ctx.provide('attachments', this.attachments)
+
+    // 2.6) OfficeAce 目录实时化：把 vendor 里丢弃响应体的静态目录改为真实解析 /v2/models
+    //      必须在 ctx.plugin(mod) 之前安装，使首次采集就拿到实时目录。
+    installLiveOfficeAceCatalog()
 
     // 3) 本体
     // 必须转成 file:// URL：Node 的 ESM loader 拒绝裸 Windows 路径（'d:' 被当协议），
