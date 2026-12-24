@@ -34,6 +34,7 @@ import {
   collectOpenAiCompletion,
   failureToOpenAiError,
 } from '../vendor/lib/openai-gateway/stream.js'
+import { upstreamStatusOrFallback } from '../vendor/lib/openai-gateway/model-errors.js'
 import { markGatewayChannel } from '../vendor/lib/openai-gateway/channel.js'
 import {
   collectGatewayModels,
@@ -54,19 +55,93 @@ const JSON_HEADERS = {
 }
 
 /** 组一个 JSON `Response`（OpenAI 错误形状与模型目录都用它）。 */
-export function jsonResponse(status, body) {
-  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS })
+export function jsonResponse(status, body, extraHeaders) {
+  const headers = extraHeaders ? { ...JSON_HEADERS, ...extraHeaders } : JSON_HEADERS
+  return new Response(JSON.stringify(body), { status, headers })
+}
+
+/** 从错误文案或结构化字段里推断 `Retry-After` 秒数（只认明确表达，避免瞎猜）。 */
+function inferRetryAfterSeconds(message, retryAfterMs) {
+  if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+    return String(Math.max(1, Math.ceil(retryAfterMs / 1000)))
+  }
+  if (typeof message !== 'string' || message.length === 0) return undefined
+  const explicit = message.match(/retry[\s-]+after\s+(\d+)\s*s(?:ec(?:ond)?s?)?\b/i)
+  if (explicit) {
+    const secs = Number(explicit[1])
+    if (Number.isFinite(secs) && secs > 0) return String(secs)
+  }
+  if (/rate\s*limit\s+1\s+per\s+minute\b/i.test(message)) return '60'
+  if (/rate\s*limit\s+1\s+per\s+second\b/i.test(message)) return '1'
+  return undefined
+}
+
+/**
+ * 规整 OpenAI 错误对象：补回裸 `Error` 丢失的上游 HTTP 状态码（典型是 OfficeAce
+ * 的 `返回 HTTP 429：...`）与 429 限流语义，让 magpie 能正确识别限流、冷却并换号。
+ */
+function normalizeBridgeError(errObj, retryAfterMs) {
+  const message = typeof errObj?.message === 'string' && errObj.message.length > 0
+    ? errObj.message
+    : 'DSH model request failed'
+  let type = typeof errObj?.type === 'string' && errObj.type.length > 0 ? errObj.type : 'server_error'
+  let code = typeof errObj?.code === 'string' && errObj.code.length > 0 ? errObj.code : 'upstream_error'
+  let status = upstreamStatusOrFallback(errObj?.status)
+
+  if (status === 502 && (code === 'upstream_error' || code === 'UNKNOWN')) {
+    const httpMatch = message.match(/返回\s*HTTP\s*([45]\d{2})\b/i)
+    if (httpMatch) status = Number(httpMatch[1])
+  }
+  if (status === 502 && code === 'RATE_LIMIT') {
+    status = 429
+  }
+
+  let headers
+  if (status === 429) {
+    if (type === 'server_error') type = 'rate_limit_error'
+    if (code === 'upstream_error' || code === 'UNKNOWN' || code === 'RATE_LIMIT') {
+      code = 'rate_limit_exceeded'
+    }
+    const retryAfter = inferRetryAfterSeconds(message, retryAfterMs)
+    if (retryAfter !== undefined) headers = { 'retry-after': retryAfter }
+  }
+
+  return { status, body: { error: { message, type, code } }, ...(headers ? { headers } : {}) }
+}
+
+/** 把任意抛错转成规整后的 `{ status, body, headers? }`。 */
+function toBridgeErrorResponse(error) {
+  const converted = failureToOpenAiError(error)
+  const retryAfterMs = error?.failure?.providerRetryAfterMs
+  return normalizeBridgeError({ ...converted.body.error, status: converted.status }, retryAfterMs)
+}
+
+/** 判断 SSE 首帧是否为错误帧（仅在尚未产出任何 choice 时成立）。 */
+function parseSseErrorFrame(event) {
+  if (typeof event !== 'string' || !event.startsWith('data: ')) return undefined
+  const payload = event.slice(6).trim()
+  if (payload === '' || payload === '[DONE]') return undefined
+  try {
+    const parsed = JSON.parse(payload)
+    if (Array.isArray(parsed?.choices) && parsed.choices.length === 0 && parsed?.error && typeof parsed.error === 'object') {
+      return parsed.error
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
 }
 
 /**
  * 把任意抛错转成 OpenAI 错误响应。
  *
  * `failureToOpenAiError` 已经把「模型不存在」归一成 404、「凭据缺失」归一成
- * 未授权等，所以这里不自己猜状态码 —— 猜了就会把「换个模型名」显示成「上游故障」。
+ * 未授权等，所以这里不自己猜状态码；仅在它落回 502 兜底时，补读裸 `Error` 文案里的
+ * 上游 HTTP 状态码（如 OfficeAce 的 `返回 HTTP 429`）。
  */
 export function errorResponse(error) {
-  const converted = failureToOpenAiError(error)
-  return jsonResponse(converted.status, converted.body)
+  const converted = toBridgeErrorResponse(error)
+  return jsonResponse(converted.status, converted.body, converted.headers)
 }
 
 /**
@@ -137,23 +212,48 @@ export async function chatCompletion(llm, body, signal, attachments) {
   const stream = llm.stream(markGatewayChannel(generate))
 
   if (body.stream === true) {
+    // 先取首帧：若在任何输出前就失败（如上游 429 限流 / 401 / 503），
+    // 直接回真实的非 200 JSON 响应，避免锁死 HTTP 200 让 magpie 无法冷却或换号。
+    const sseIter = toOpenAiSse(stream, undefined, fullId)
+    let first
+    try {
+      first = await sseIter.next()
+    } catch (error) {
+      const converted = toBridgeErrorResponse(error)
+      return jsonResponse(converted.status, converted.body, converted.headers)
+    }
+
+    if (!first.done) {
+      const sseError = parseSseErrorFrame(first.value)
+      if (sseError !== undefined) {
+        await sseIter.return?.()
+        const converted = normalizeBridgeError(sseError)
+        return jsonResponse(converted.status, converted.body, converted.headers)
+      }
+    }
+
     const encoder = new TextEncoder()
     const readable = new ReadableStream({
       async start(controller) {
         try {
+          if (!first.done) controller.enqueue(encoder.encode(first.value))
           // `toOpenAiSse` 的四个出口都会发 `[DONE]`（上游错误 / 缺 finish /
           // 正常结束 / catch），所以这里**不再**补发 —— 补了客户端会收到两条。
-          for await (const event of toOpenAiSse(stream, undefined, fullId)) {
+          for await (const event of sseIter) {
             controller.enqueue(encoder.encode(event))
           }
         } catch (error) {
           // 生成器自身异常（不是上游 chunk 里的错误）：补一条错误帧再收尾，
           // 否则客户端收到的是**没有终止帧的半截 SSE**。
-          const converted = failureToOpenAiError(error)
+          const converted = toBridgeErrorResponse(error)
           controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: converted.body.error })}\n\n`))
           controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        } finally {
+          controller.close()
         }
-        controller.close()
+      },
+      cancel() {
+        void sseIter.return?.()
       },
     })
     return new Response(readable, { status: 200, headers: SSE_HEADERS })
@@ -165,8 +265,8 @@ export async function chatCompletion(llm, body, signal, attachments) {
   } catch (error) {
     // 上游「模型不存在」在这里已经是 404（本体 stream.js 里归一化过），
     // 原样透出状态码，客户端才能区分「换个模型名」与「上游故障」。
-    const converted = failureToOpenAiError(error)
-    return jsonResponse(converted.status, converted.body)
+    const converted = toBridgeErrorResponse(error)
+    return jsonResponse(converted.status, converted.body, converted.headers)
   }
 }
 

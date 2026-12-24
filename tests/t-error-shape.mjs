@@ -9,7 +9,7 @@
 //      `upstream_error` —— 有静态检查工具会把它误报成缺失，这里的断言就是那份证据。
 
 import { JetHubContainer } from '../src/container.mjs'
-import { errorResponse, jsonResponse } from '../src/llm-bridge.mjs'
+import { chatCompletion, errorResponse, jsonResponse } from '../src/llm-bridge.mjs'
 
 let pass = 0
 let fail = 0
@@ -77,6 +77,128 @@ console.log('错误响应形状')
   ok(res.headers.get('content-type')?.includes('application/json'), 'jsonResponse 带 application/json')
   const body = await res.json()
   ok(body.ok === 1, 'jsonResponse 原样序列化 body')
+}
+
+// ── 5. OfficeAce 裸 Error 429 与流式首帧失败：不能再锁死 200 / 502 ───────
+const OFFICEACE_429_MSG =
+  'OfficeAce (华为MaaS) 返回 HTTP 429：data:{"error":{"code":"ModelArts.81101","message":"The rate limit 1 per minute has been exceeded, or requests have been sent too frequently within a short period. Reduce the number of requests or spre（限流：稍后重试）'
+
+{
+  const res = errorResponse(new Error(OFFICEACE_429_MSG))
+  const body = await res.json()
+  ok(res.status === 429, 'OfficeAce 裸 Error 429 透出 HTTP 429', `实际 ${res.status}`)
+  ok(body?.error?.type === 'rate_limit_error', 'OfficeAce 429 type=rate_limit_error', String(body?.error?.type))
+  ok(body?.error?.code === 'rate_limit_exceeded', 'OfficeAce 429 code=rate_limit_exceeded', String(body?.error?.code))
+  ok(res.headers.get('retry-after') === '60', 'OfficeAce 1/min 429 带 Retry-After: 60', String(res.headers.get('retry-after')))
+  ok(body?.error?.message?.includes('ModelArts.81101'), '保留上游 ModelArts.81101 原文')
+}
+
+{
+  const msg = 'OfficeAce (华为MaaS) 返回 HTTP 429：data:{"error":{"code":"ModelArts.81101","message":"The rate limit 1 per second has been exceeded"}}（限流：稍后重试）'
+  const res = errorResponse(new Error(msg))
+  ok(res.status === 429, 'OfficeAce 1/sec 429 透出 HTTP 429', `实际 ${res.status}`)
+  ok(res.headers.get('retry-after') === '1', 'OfficeAce 1/sec 429 带 Retry-After: 1', String(res.headers.get('retry-after')))
+}
+
+{
+  const res = errorResponse(new Error('OfficeAce (华为MaaS) 返回 HTTP 403：未订阅'))
+  ok(res.status === 403, '裸 Error 403 透出 HTTP 403', `实际 ${res.status}`)
+}
+
+{
+  const err = Object.assign(new Error('rate limited'), {
+    failure: { status: 429, providerRetryAfterMs: 12500 },
+  })
+  const res = errorResponse(err)
+  ok(res.status === 429, 'failure.status=429 透出 HTTP 429', `实际 ${res.status}`)
+  ok(res.headers.get('retry-after') === '13', 'providerRetryAfterMs 向上取整为 Retry-After', String(res.headers.get('retry-after')))
+}
+
+{
+  const err = Object.assign(new Error('too many requests'), {
+    code: 'RATE_LIMIT',
+    failure: { code: 'RATE_LIMIT', message: 'too many requests' },
+  })
+  const res = errorResponse(err)
+  const body = await res.json()
+  ok(res.status === 429, 'RATE_LIMIT 无 status 也归一为 HTTP 429', `实际 ${res.status}`)
+  ok(body?.error?.code === 'rate_limit_exceeded', 'RATE_LIMIT code 归一为 rate_limit_exceeded', String(body?.error?.code))
+}
+
+const makeFakeLlm = (streamFactory) => ({
+  listModels: async () => [],
+  resolveModelInfo: async () => undefined,
+  stream: streamFactory,
+})
+
+// 5a. 流式首帧即抛错：返回真实 HTTP 429 JSON，而不是 200 text/event-stream
+{
+  const llm = makeFakeLlm(async function* () {
+    throw new Error(OFFICEACE_429_MSG)
+  })
+  const res = await chatCompletion(llm, {
+    model: 'officeace/deepseek-v4.1-flash',
+    messages: [{ role: 'user', content: 'hi' }],
+    stream: true,
+  })
+  const body = await res.json()
+  ok(res.status === 429, '流式首帧抛 OfficeAce 429 时回 HTTP 429（不再是 200）', `实际 ${res.status}`)
+  ok(res.headers.get('content-type')?.includes('application/json'), '流式首帧失败回 JSON')
+  ok(res.headers.get('retry-after') === '60', '流式首帧 429 带 Retry-After: 60', String(res.headers.get('retry-after')))
+  ok(body?.error?.code === 'rate_limit_exceeded', '流式首帧 429 code=rate_limit_exceeded', String(body?.error?.code))
+}
+
+// 5b. 流式首帧是 finish error（dsh-llm 把裸 Error 包装为 UNKNOWN）
+{
+  const llm = makeFakeLlm(async function* () {
+    yield {
+      type: 'finish',
+      reason: { kind: 'error', failure: { code: 'UNKNOWN', message: OFFICEACE_429_MSG } },
+    }
+  })
+  const res = await chatCompletion(llm, {
+    model: 'officeace/deepseek-v4.1-flash',
+    messages: [{ role: 'user', content: 'hi' }],
+    stream: true,
+  })
+  const body = await res.json()
+  ok(res.status === 429, '流式 finish error(UNKNOWN) 也能提取出 HTTP 429', `实际 ${res.status}`)
+  ok(body?.error?.type === 'rate_limit_error', 'finish error 429 type=rate_limit_error', String(body?.error?.type))
+  ok(res.headers.get('retry-after') === '60', 'finish error 429 带 Retry-After: 60', String(res.headers.get('retry-after')))
+}
+
+// 5c. 非流式 OfficeAce 429 抛错：回 HTTP 429 而不是 502
+{
+  const llm = makeFakeLlm(async function* () {
+    throw new Error(OFFICEACE_429_MSG)
+  })
+  const res = await chatCompletion(llm, {
+    model: 'officeace/deepseek-v4.1-flash',
+    messages: [{ role: 'user', content: 'hi' }],
+    stream: false,
+  })
+  const body = await res.json()
+  ok(res.status === 429, '非流式 OfficeAce 429 回 HTTP 429（不再是 502）', `实际 ${res.status}`)
+  ok(body?.error?.code === 'rate_limit_exceeded', '非流式 429 code=rate_limit_exceeded', String(body?.error?.code))
+}
+
+// 5d. 流式正常首帧 + 中途报错：保持 HTTP 200 SSE，且恰好一个 [DONE]
+{
+  const llm = makeFakeLlm(async function* () {
+    yield { type: 'text-delta', index: 0, text: 'hello' }
+    throw new Error(OFFICEACE_429_MSG)
+  })
+  const res = await chatCompletion(llm, {
+    model: 'officeace/deepseek-v4.1-flash',
+    messages: [{ role: 'user', content: 'hi' }],
+    stream: true,
+  })
+  const raw = await res.text()
+  const doneCount = raw.split('data: [DONE]').length - 1
+  ok(res.status === 200, '流式已吐字后报错仍保持 HTTP 200', `实际 ${res.status}`)
+  ok(raw.includes('"content":"hello"'), '流式已吐字的首帧不丢失')
+  ok(raw.includes('ModelArts.81101'), '流式中途错误帧照常透出')
+  ok(doneCount === 1, '流式中途报错也恰好一个 [DONE]', `实际 ${doneCount}`)
 }
 
 console.log(`\n${fail === 0 ? '✓ 全部通过' : '✗ 有失败'}（${pass + fail} 项：错误形状 —— status / code / message 三者齐全）`)
