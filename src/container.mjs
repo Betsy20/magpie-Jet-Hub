@@ -12,6 +12,7 @@
 //
 // 所以这里显式 `DSH_OPENAI_GATEWAY_ENABLED=0`：不占端口、不需要随机 apiKey、
 // 不需要 40 秒就绪轮询。请求由 `src/llm-bridge.mjs` 直接投给本体 llm 服务。
+import { createHash, createHmac } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Context } from '@deepseek-ai/cordis'
@@ -24,6 +25,242 @@ import { ConnectionSeam } from './connection.mjs'
 import { startHubServer } from './hub-server.mjs'
 import { JetHubAttachmentStore } from './attachments.mjs'
 import { chatCompletion, modelsPayload, llmReady, jsonResponse, errorResponse, openAiEfforts } from './llm-bridge.mjs'
+import { OfficeAceAdapter, maasBaseUrlOf } from '../vendor/lib/officeace-adapter.js'
+import { OFFICEACE, OFFICEACE_MODELS } from '../vendor/lib/officeace-product.js'
+import { basicAuthorization } from '../vendor/lib/officeace-auth.js'
+import { isCatalogFreshFor } from '../vendor/lib/model-catalog.js'
+
+/**
+ * 用给定 OfficeAce 账号凭据直连拉取 `/v1/model-token-rates`（V11 签名）。
+ * 返回 `Map<modelId, { coeff: number, nightCoeff?: number }>`；
+ * 不再依赖只读默认文件的 `officeace-auth.fetchModelTokenRates()`（多号 / Linux 服务器下常为空）。
+ */
+export async function fetchOfficeAceTokenRatesFor(credential, fetchImpl = fetch) {
+  const out = new Map()
+  if (!credential?.access || !credential?.secret || !credential?.securityToken) return out
+  try {
+    const url = `${OFFICEACE.defaultBaseUrl.replace(/\/+$/, '')}/v1/model-token-rates`
+    const region = 'cn-southwest-2'
+    const service = 'apic'
+    const pad = (n) => (n >= 10 ? String(n) : `0${n}`)
+    const now = new Date()
+    const xdate = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`
+    const enc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    const u = new URL(url)
+    const uri0 = u.pathname.split('/').map((s) => enc(decodeURIComponent(s))).join('/')
+    const uri = uri0.endsWith('/') ? uri0 : `${uri0}/`
+    const original = {
+      'x-subscription-type': 'v2',
+      'X-Sdk-Date': xdate,
+      'X-Security-Token': String(credential.securityToken).trim(),
+      Host: u.host,
+    }
+    if (credential.projectId) original['X-Project-ID'] = String(credential.projectId)
+    const lower = {}
+    for (const [k, v] of Object.entries(original)) {
+      lower[k.toLowerCase()] = String(v).trim().replace(/\s+/g, ' ')
+    }
+    const signedHeaders = Object.keys(lower).sort()
+    const canonicalHeaders = signedHeaders.map((h) => `${h}:${lower[h]}\n`).join('')
+    const payloadHash = createHash('sha256').update('', 'utf8').digest('hex')
+    const canonicalRequest = ['GET', uri, '', canonicalHeaders, signedHeaders.join(';'), payloadHash].join('\n')
+    const scope = `${xdate.slice(0, 8)}/${region}/${service}`
+    const stringToSign = ['V11-HMAC-SHA256', xdate, scope, createHash('sha256').update(canonicalRequest).digest('hex')].join('\n')
+    const u1 = createHmac('sha256', credential.access).update(credential.secret).digest()
+    const derivedKey = createHmac('sha256', u1)
+      .update(Buffer.concat([Buffer.from(scope, 'utf8'), Buffer.from([1])]))
+      .digest()
+      .subarray(0, 32)
+      .toString('hex')
+    const signature = createHmac('sha256', Buffer.from(derivedKey, 'utf8')).update(stringToSign).digest('hex')
+
+    const r = await fetchImpl(url, {
+      method: 'GET',
+      headers: {
+        ...original,
+        Authorization: `V11-HMAC-SHA256 Credential=${credential.access}/${scope}, SignedHeaders=${signedHeaders.join(';')}, Signature=${signature}`,
+      },
+      signal: AbortSignal.timeout(8_000),
+    })
+    if (!r.ok) return out
+    const j = await r.json()
+    for (const m of j?.models ?? []) {
+      const name = typeof m?.model_name === 'string' ? m.model_name
+        : typeof m?.modelName === 'string' ? m.modelName : undefined
+      const coeff = typeof m?.cost_coefficient === 'number' ? m.cost_coefficient
+        : typeof m?.costCoefficient === 'number' ? m.costCoefficient : undefined
+      if (name === undefined || coeff === undefined) continue
+      const rules = Array.isArray(m?.credit_cost_rules) ? m.credit_cost_rules : []
+      const nightRule = rules.find((rule) =>
+        rule?.condition_type === 'time'
+        && typeof rule?.credit_cost_coefficient === 'number'
+        && rule.credit_cost_coefficient < coeff
+        && /夜/.test(String(rule?.condition_name ?? '')),
+      )
+      out.set(name, {
+        coeff,
+        ...(nightRule ? { nightCoeff: nightRule.credit_cost_coefficient } : {}),
+      })
+    }
+  } catch {
+    // 凭据不可用 / 网络失败 → 优雅降级（不标「未列出」）
+  }
+  return out
+}
+
+function normalizeRateEntry(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return { coeff: value }
+  if (value && typeof value.coeff === 'number' && Number.isFinite(value.coeff)) {
+    return {
+      coeff: value.coeff,
+      ...(typeof value.nightCoeff === 'number' && Number.isFinite(value.nightCoeff)
+        ? { nightCoeff: value.nightCoeff }
+        : {}),
+    }
+  }
+  return undefined
+}
+
+const OFFICEACE_UNLISTED_HINT = '仅网关返回（果办未列出，可能不可用）'
+
+/** 拼接 OfficeAce 模型展示名：倍率 / 夜间优惠 / 未在果办客户端列出的提示语。 */
+export function formatOfficeAceModelDisplayName(baseName, rateEntry, hasRateCatalog) {
+  const rate = normalizeRateEntry(rateEntry)
+  if (rate !== undefined) {
+    const night = rate.nightCoeff !== undefined ? `（夜间 x${rate.nightCoeff}）` : ''
+    return `${baseName} · x${rate.coeff}${night}`
+  }
+  if (hasRateCatalog) {
+    return `${baseName} · ${OFFICEACE_UNLISTED_HINT}`
+  }
+  return baseName
+}
+
+/**
+ * 解析华为 MaaS `GET /v2/models` 返回的模型列表。
+ * - 已知模型保留 `OFFICEACE_MODELS` 的展示名与能力元数据；
+ * - 传入 `rateMap`（来自 `/v1/model-token-rates`）时，果办客户端官方计费模型排在前面并附倍率/夜间优惠提示，
+ *   其余仅网关返回的模型排在后面并标明「仅网关返回（果办未列出，可能不可用）」。
+ */
+export function parseOfficeAceModelsPayload(payload, knownModels = OFFICEACE_MODELS, rateMap = undefined) {
+  const rows = Array.isArray(payload?.data) ? payload.data : []
+  const byId = new Map(knownModels.map((m) => [m.id, m]))
+  const hasRateCatalog = rateMap instanceof Map && rateMap.size > 0
+  const seen = new Set()
+  const rated = []
+  const unrated = []
+  for (const row of rows) {
+    const id = typeof row?.id === 'string' ? row.id.trim() : ''
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const known = byId.get(id)
+    const baseName = known !== undefined
+      ? known.name
+      : (typeof row?.name === 'string' && row.name.trim() !== '' ? row.name.trim() : id)
+    const rateEntry = hasRateCatalog ? rateMap.get(id) : undefined
+    const isRated = normalizeRateEntry(rateEntry) !== undefined
+    const displayName = formatOfficeAceModelDisplayName(baseName, rateEntry, hasRateCatalog)
+    const entry = known !== undefined
+      ? { ...known, displayName }
+      : { id, name: baseName, displayName }
+    if (isRated) rated.push(entry)
+    else unrated.push(entry)
+  }
+  return [...rated, ...unrated]
+}
+
+/**
+ * 把 OfficeAce 的静态目录改为实时拉取 `/v2/models` + `/v1/model-token-rates`（不改 `vendor/` 文件）。
+ * - 复用 `isCatalogFreshFor` 的 20 分钟 TTL 与用户失效判据；
+ * - 拉取失败时保留旧缓存（冷启动无缓存则返回空数组）；
+ * - 同步更新 `toCatalogEntry`、`syncCatalogEntries` 与 `listAllModels`，让提示语与排序在所有入口一致。
+ */
+export function installLiveOfficeAceCatalog(AdapterClass = OfficeAceAdapter, deps = {}) {
+  const proto = AdapterClass?.prototype
+  if (!proto || proto.__dshHubLiveCatalog === true) return false
+  proto.__dshHubLiveCatalog = true
+
+  const getTokenRates = deps.fetchModelTokenRates ?? fetchOfficeAceTokenRatesFor
+  const checkFresh = deps.isCatalogFreshFor ?? isCatalogFreshFor
+  const origToCatalogEntry = proto.toCatalogEntry
+
+  proto.loadCatalogEntries = async function () {
+    const credential = await this.probeCredential()
+    if (credential === undefined) return []
+
+    const now = this.options.now?.() ?? Date.now()
+    const hasLive = Array.isArray(this.liveModels) && this.liveModels.length > 0
+    if (hasLive && checkFresh(OFFICEACE.id, this.catalogAt, now)) {
+      return this.liveModels.map((m) => this.toCatalogEntry(m))
+    }
+
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 8_000)
+    const f = this.options.fetchImpl ?? fetch
+    let rawPayload
+    try {
+      const r = await f(`${maasBaseUrlOf(credential)}${OFFICEACE.modelsPath}`, {
+        headers: { Authorization: basicAuthorization(credential) },
+        signal: ctrl.signal,
+      })
+      const ct = r.headers.get('content-type') ?? ''
+      if (r.ok && ct.includes('application/json')) {
+        rawPayload = await r.json()
+      }
+    } catch {
+      rawPayload = undefined
+    } finally {
+      clearTimeout(timer)
+    }
+
+    const rateDetails = rawPayload !== undefined
+      ? await Promise.resolve(getTokenRates(credential, f)).catch(() => new Map())
+      : new Map()
+    const parsed = rawPayload !== undefined
+      ? parseOfficeAceModelsPayload(rawPayload, OFFICEACE_MODELS, rateDetails)
+      : []
+
+    if (parsed.length === 0) {
+      if (this.catalogAt === 0 || !hasLive) return []
+      return this.liveModels.map((m) => this.toCatalogEntry(m))
+    }
+
+    const numericRates = new Map()
+    for (const [k, v] of rateDetails ?? []) {
+      const norm = normalizeRateEntry(v)
+      if (norm !== undefined) numericRates.set(k, norm.coeff)
+    }
+    this.rateCache = numericRates
+    this.liveModels = parsed
+    this.announceLater()
+    this.catalogAt = this.options.now?.() ?? Date.now()
+    return parsed.map((m) => this.toCatalogEntry(m))
+  }
+
+  proto.toCatalogEntry = function (m) {
+    const base = origToCatalogEntry.call(this, m)
+    if (typeof m?.displayName === 'string' && m.displayName.length > 0) {
+      return { ...base, name: m.displayName }
+    }
+    return base
+  }
+
+  proto.syncCatalogEntries = function () {
+    const list = Array.isArray(this.liveModels) && this.liveModels.length > 0
+      ? this.liveModels
+      : OFFICEACE_MODELS
+    return list.map((m) => this.toCatalogEntry(m))
+  }
+
+  proto.listAllModels = function () {
+    const list = Array.isArray(this.liveModels) && this.liveModels.length > 0
+      ? this.liveModels
+      : OFFICEACE_MODELS
+    return list.map((m) => ({ id: m.id, name: m.displayName ?? m.name }))
+  }
+
+  return true
+}
 
 /** `refs:` 段头（含空段 `refs: {}` 与尾注释）。用来区分「整份文件不认识」与「认得这一段但没有这条」。 */
 const HAS_REFS_HEAD = /^refs:\s*(?:\{\s*\})?\s*(?:#.*)?$/m
@@ -276,6 +513,10 @@ export class JetHubContainer {
     //      不做缩放：本体对「没有 readImageRequest」有现成的回退）。
     this.attachments = new JetHubAttachmentStore()
     ctx.provide('attachments', this.attachments)
+
+    // 2.6) OfficeAce 目录实时化：把 vendor 里丢弃响应体的静态目录改为真实解析 /v2/models
+    //      必须在 ctx.plugin(mod) 之前安装，使首次采集就拿到实时目录。
+    installLiveOfficeAceCatalog()
 
     // 3) 本体
     // 必须转成 file:// URL：Node 的 ESM loader 拒绝裸 Windows 路径（'d:' 被当协议），
